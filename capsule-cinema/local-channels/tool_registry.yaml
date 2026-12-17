@@ -1,0 +1,22 @@
+# video-local: engines that run on this PC through ComfyUI (no API key, no cost per call).
+# Merged over lib/config/tool_registry.yaml by lib/src/config_registry.py.
+version: 2
+tools:
+  LocalFlux2ImageGeneratorTool:
+    module: custom_tools.comfyui_local.image_tool
+    category: image_generation
+    provider: comfyui_local
+    status: approved
+    runtime_engine: local-flux2-klein
+  LocalWan22VideoGeneratorTool:
+    module: custom_tools.comfyui_local.video_tool
+    category: video_generation
+    provider: comfyui_local
+    status: approved
+    runtime_engine: local-wan-2.2
+  LocalWan22_14BVideoGeneratorTool:
+    module: custom_tools.comfyui_local.video_tool
+    category: video_generation
+    provider: comfyui_local
+    status: approved
+    runtime_engine: local-wan-2.2-14b

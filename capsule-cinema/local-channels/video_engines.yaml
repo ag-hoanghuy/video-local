@@ -1,0 +1,54 @@
+# video-local: local Wan 2.2 engines (ComfyUI). Merged over lib/config/video_engines.yaml.
+engines:
+  local-wan-2.2:
+    name: Wan 2.2 TI2V-5B (local ComfyUI)
+    provider: comfyui_local
+    default_model: wan2.2_ti2v_5B_fp16
+    aliases: [local_wan22, local-wan22, comfyui-wan-2.2]
+    prompt_language: en
+    status: approved
+    capabilities:
+      duration_range: [1, 5]
+      default_duration: 5
+      aspect_ratios: ["9:16", "16:9", "1:1", "4:3", "3:4"]
+      resolutions: [720p]
+      max_reference_images: 1
+      max_reference_videos: 0
+      max_reference_audios: 0
+      default_max_wait_seconds: 3600
+    features:
+      text_to_video: true
+      image_to_video: true
+      first_last_frame: false
+      multimodal_reference: false
+      native_audio: false
+      return_last_frame: false
+    best_for: [free local drafts, first-frame image-to-video, batch tests]
+    weaknesses: [5 s per clip, no audio, weaker motion than paid models]
+    cost_tier: free
+  local-wan-2.2-14b:
+    name: Wan 2.2 I2V-14B fp8 + LightX2V 4-step (local ComfyUI, optional)
+    provider: comfyui_local
+    default_model: wan2.2_i2v_14B_fp8_scaled
+    aliases: [local_wan22_14b, local-wan22-14b]
+    prompt_language: en
+    status: approved
+    capabilities:
+      duration_range: [1, 5]
+      default_duration: 5
+      aspect_ratios: ["9:16", "16:9", "1:1", "4:3", "3:4"]
+      resolutions: [480p]
+      max_reference_images: 2
+      max_reference_videos: 0
+      max_reference_audios: 0
+      default_max_wait_seconds: 3600
+    features:
+      text_to_video: false
+      image_to_video: true
+      first_last_frame: true
+      multimodal_reference: false
+      native_audio: false
+      return_last_frame: false
+    best_for: [better motion from a first frame, first + last frame]
+    weaknesses: [needs ~30 GB extra download, 480p, no text-only mode, no audio]
+    cost_tier: free

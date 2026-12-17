@@ -1,0 +1,354 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[codz]
+*$py.class
+
+# Local research and generated run artifacts
+.DS_Store
+output/
+tmp/
+artifacts/
+reports/
+analysis_outputs/
+.worktrees/
+docs/superpowers/
+docs/architecture-map.*
+
+# 胶囊分发包是本地打包产物，源 capsule 目录按 allowlist 管理
+capsules/*.capsule.zip
+
+# 本地私有 skill，不上传
+account-distillation/
+
+# 用户私有/运行时产物,不上传
+my_capsule_kit/
+local-capsules/
+private-capsules/
+.local-capsules/
+
+# 本地渠道扩展：注册表、适配器和渠道测试只在本机使用
+# local-channels/   (video-local: tracked on purpose, holds the ComfyUI overlay)
+lib/config/*.local.yaml
+lib/config/*.local.json
+
+# 个人运营资产：账号配置、launchd、飞书素材、案例文档（只留本机）
+/config/
+/config
+/qa/
+/lark-im-resources/
+/.lark-slides/
+/.omo/
+/.workbuddy/
+/xhs-self-media-review-skill/
+docs/account-replication-playbook.md
+/community-health-center-kb-training-case.md
+/self-media-compliance-review-project-overview.md
+/heart.svg
+/窗边读书.html
+/雨天咖啡馆.html
+
+# 个人业务脚本：微信/联盟监控与解密工具
+scripts/wechat_benchmark_monitor.py
+scripts/wechat_finder_decrypt.py
+scripts/alliance_traffic_pool_sync.py
+scripts/run_alliance_traffic_pool_daily.zsh
+scripts/run_wechat_benchmark_weekly.zsh
+
+# 一次性成片与实验脚本（本地生产历史，不进公共仓库）
+scripts/assemble_hand_drawn_*.py
+scripts/build_h3_*.py
+scripts/build_hand_drawn_*.py
+scripts/preview_*.py
+scripts/render_ppt_skills_*.py
+scripts/regenerate_hand_drawn_*.py
+scripts/remix_*.py
+scripts/qa_hand_drawn_*.py
+scripts/qa_autodl_*.py
+scripts/run_autodl_*.py
+scripts/person_cutout*.swift
+scripts/vision_ocr.swift
+scripts/render_film_subtitles.py
+scripts/render_ai_agent_*.py
+scripts/render_designer_ai_*.py
+scripts/render_office_skills_*.py
+scripts/render_gpt_image2_*.py
+scripts/render_repo_showcase_compare_pure_samples.py
+scripts/render_stockholder_skills_compare_video.py
+scripts/make_monkey_wine_video.py
+scripts/make_universe_*.py
+scripts/render_universe_*.py
+scripts/render_civ_atlas_*.py
+scripts/remotion_video/
+
+# 本地内容情报能力：从 video_workflow 迁移的账号诊断、搜索/采集工具
+# 保留在本机供个人工作流使用，不进入公共仓库。
+.claude/skills/account-diagnostic/
+/lib/custom_tools/content_crawler/
+/lib/custom_tools/extract_content/
+/lib/src/utils/feigua_hot_utils.py
+
+# 测试套件仅在本地维护，不进入公开仓库
+tests/
+
+# 非公开渠道适配器（使用中性本地文件名，保留本机但不进入公开仓库）
+/lib/custom_tools/**/local_*_adapter*.py
+/lib/custom_tools/**/local_*_analyzer*.py
+
+# 输出目录
+output/
+
+# 内置胶囊显式 allowlist；其它本地/私有胶囊不上传
+capsules/*/
+capsules/*.capsule/
+# 私有胶囊可能是指向本机私有仓库的链接，链接不算目录，单独忽略
+capsules/*.capsule
+!capsules/life_sim.capsule/
+!capsules/life_sim.capsule/**
+!capsules/ecommerce_product_showcase.capsule/
+!capsules/ecommerce_product_showcase.capsule/**
+!capsules/art_motion.capsule/
+!capsules/art_motion.capsule/**
+!capsules/guofeng_history.capsule/
+!capsules/guofeng_history.capsule/**
+!capsules/felt_asmr.capsule/
+!capsules/felt_asmr.capsule/**
+!capsules/high_abstraction_growth_card.capsule/
+!capsules/high_abstraction_growth_card.capsule/**
+!capsules/repo_signal_grid.capsule/
+!capsules/repo_signal_grid.capsule/**
+!capsules/dual_role_real_screen_recording.capsule/
+!capsules/dual_role_real_screen_recording.capsule/**
+!capsules/tool_demo_presenter.capsule/
+!capsules/tool_demo_presenter.capsule/**
+!capsules/x_lai_animal_fable.capsule/
+!capsules/x_lai_animal_fable.capsule/**
+!capsules/plush_diorama_science.capsule/
+!capsules/plush_diorama_science.capsule/**
+!capsules/dark_gold_knowledge_film.capsule/
+!capsules/dark_gold_knowledge_film.capsule/**
+!capsules/vibe_probability_lab.capsule/
+!capsules/vibe_probability_lab.capsule/**
+!capsules/vibe_decision_poem.capsule/
+!capsules/vibe_decision_poem.capsule/**
+!capsules/vibe_system_blueprint.capsule/
+!capsules/vibe_system_blueprint.capsule/**
+!capsules/vibe_learning_workbench.capsule/
+!capsules/vibe_learning_workbench.capsule/**
+# repo_signal_grid 可公开运行，但本地测试音乐不随仓库分发；用户可传入已授权 BGM。
+capsules/repo_signal_grid.capsule/assets/*.mp3
+capsules/**/__pycache__/
+capsules/**/*.py[codz]
+
+# 一次性迁移脚本不入仓（本地保留即可）
+scripts/migrate_*.py
+
+# C extensions
+*.so
+
+# Distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+# 保留根目录 lib/（Python 工具库需要被 git 追踪）
+!/lib/
+# 但忽略 lib 内的编译缓存
+/lib/**/__pycache__/
+/lib/art_styles/tmp/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# PyInstaller
+#  Usually these files are written by a python script from a template
+#  before PyInstaller builds the exe, so as to inject date/other infos into it.
+*.manifest
+*.spec
+
+# Installer logs
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Unit test / coverage reports
+htmlcov/
+.tox/
+.nox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.py.cover
+.hypothesis/
+.pytest_cache/
+cover/
+
+# Translations
+*.mo
+*.pot
+
+# Django stuff:
+*.log
+local_settings.py
+db.sqlite3
+db.sqlite3-journal
+
+# Flask stuff:
+instance/
+.webassets-cache
+
+# Scrapy stuff:
+.scrapy
+
+# Sphinx documentation
+docs/_build/
+
+# PyBuilder
+.pybuilder/
+target/
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# IPython
+profile_default/
+ipython_config.py
+
+# pyenv
+#   For a library or package, you might want to ignore these files since the code is
+#   intended to run in multiple environments; otherwise, check them in:
+# .python-version
+
+# pipenv
+#   According to pypa/pipenv#598, it is recommended to include Pipfile.lock in version control.
+#   However, in case of collaboration, if having platform-specific dependencies or dependencies
+#   having no cross-platform support, pipenv may install dependencies that don't work, or not
+#   install all needed dependencies.
+#Pipfile.lock
+
+# UV
+#   Similar to Pipfile.lock, it is generally recommended to include uv.lock in version control.
+#   This is especially recommended for binary packages to ensure reproducibility, and is more
+#   commonly ignored for libraries.
+#uv.lock
+
+# poetry
+#   Similar to Pipfile.lock, it is generally recommended to include poetry.lock in version control.
+#   This is especially recommended for binary packages to ensure reproducibility, and is more
+#   commonly ignored for libraries.
+#   https://python-poetry.org/docs/basic-usage/#commit-your-poetrylock-file-to-version-control
+#poetry.lock
+#poetry.toml
+
+# pdm
+#   Similar to Pipfile.lock, it is generally recommended to include pdm.lock in version control.
+#   pdm recommends including project-wide configuration in pdm.toml, but excluding .pdm-python.
+#   https://pdm-project.org/en/latest/usage/project/#working-with-version-control
+#pdm.lock
+#pdm.toml
+.pdm-python
+.pdm-build/
+
+# pixi
+#   Similar to Pipfile.lock, it is generally recommended to include pixi.lock in version control.
+#pixi.lock
+#   Pixi creates a virtual environment in the .pixi directory, just like venv module creates one
+#   in the .venv directory. It is recommended not to include this directory in version control.
+.pixi
+
+# PEP 582; used by e.g. github.com/David-OConnor/pyflow and github.com/pdm-project/pdm
+__pypackages__/
+
+# Celery stuff
+celerybeat-schedule
+celerybeat.pid
+
+# SageMath parsed files
+*.sage.py
+
+# Environments
+.env
+.envrc
+.venv
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Spyder project settings
+.spyderproject
+.spyproject
+
+# Rope project settings
+.ropeproject
+
+# mkdocs documentation
+/site
+
+# mypy
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# Pyre type checker
+.pyre/
+
+# pytype static type analyzer
+.pytype/
+
+# Cython debug symbols
+cython_debug/
+
+# PyCharm
+#  JetBrains specific template is maintained in a separate JetBrains.gitignore that can
+#  be found at https://github.com/github/gitignore/blob/main/Global/JetBrains.gitignore
+#  and can be added to the global gitignore or merged into this file.  For a more nuclear
+#  option (not recommended) you can uncomment the following to ignore the entire idea folder.
+#.idea/
+
+# Abstra
+# Abstra is an AI-powered process automation framework.
+# Ignore directories containing user credentials, local state, and settings.
+# Learn more at https://abstra.io/docs
+.abstra/
+
+# Visual Studio Code
+#  Visual Studio Code specific template is maintained in a separate VisualStudioCode.gitignore 
+#  that can be found at https://github.com/github/gitignore/blob/main/Global/VisualStudioCode.gitignore
+#  and can be added to the global gitignore or merged into this file. However, if you prefer, 
+#  you could uncomment the following to ignore the entire vscode folder
+# .vscode/
+
+# Ruff stuff:
+.ruff_cache/
+
+# PyPI configuration file
+.pypirc
+
+# Cursor
+#  Cursor is an AI-powered code editor. `.cursorignore` specifies files/directories to
+#  exclude from AI features like autocomplete and code analysis. Recommended for sensitive data
+#  refer to https://docs.cursor.com/context/ignore-files
+.cursorignore
+.cursorindexingignore
+
+# Marimo
+marimo/_static/
+marimo/_lsp/
+__marimo__/
+
+!capsules/industry_workflow_explainer.capsule/
+!capsules/industry_workflow_explainer.capsule/**

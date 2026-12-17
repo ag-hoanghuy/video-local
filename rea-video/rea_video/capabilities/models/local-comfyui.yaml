@@ -1,0 +1,54 @@
+# video-local: models that run on this PC through ComfyUI (no API key, no cost per call).
+# Executed by capsule-cinema's local engines (capsule-cinema/local-channels/). Same layout as video.yaml.
+
+models:
+  - id: local-wan-2.2
+    name: Wan 2.2 TI2V-5B（本机 ComfyUI / chạy trên máy）
+    vendor: Alibaba (open weights, run locally)
+    category: video
+    release: 2025-07
+    status: ga
+    access: [open-weights]
+    primitives: [video.t2v, video.i2v_first_frame]
+    limits:
+      duration_s: {min: 1, max: 5}
+      resolutions: [720p]
+    audio: {native: false}
+    planning: {strategy: frames}
+    strengths:
+      - Apache 2.0；本机 ComfyUI 运行，没有调用费用
+      - 首帧图生视频，适合先用 local-flux2-klein 画好首帧再生成
+    weaknesses:
+      - 每段最长 5 秒（24 fps），没有声音
+      - 动作和画质不如付费模型
+    cost: {usd_per_s: 0, note: "local GPU, electricity only"}
+    license: {commercial: true, note: Apache 2.0}
+    sources:
+      - https://huggingface.co/Comfy-Org/Wan-2.2
+      - https://github.com/Wan-Video/Wan2.2
+    verified: {date: 2026-12-17, basis: vendor}
+    confidence: medium
+
+  - id: local-wan-2.2-14b
+    name: Wan 2.2 I2V-14B fp8（本机 ComfyUI，可选 / tùy chọn）
+    vendor: Alibaba (open weights, run locally)
+    category: video
+    release: 2025-07
+    status: ga
+    access: [open-weights]
+    primitives: [video.i2v_first_frame, video.i2v_first_last]
+    limits:
+      duration_s: {min: 1, max: 5}
+      resolutions: [480p]
+    audio: {native: false}
+    planning: {strategy: frames}
+    strengths:
+      - Apache 2.0；动作比 5B 好，支持首尾帧
+    weaknesses:
+      - 需要额外下载约 30 GB；480p；必须有首帧；没有声音
+    cost: {usd_per_s: 0, note: "local GPU, electricity only"}
+    license: {commercial: true, note: Apache 2.0}
+    sources:
+      - https://huggingface.co/Comfy-Org/Wan-2.2
+    verified: {date: 2026-12-17, basis: vendor}
+    confidence: medium

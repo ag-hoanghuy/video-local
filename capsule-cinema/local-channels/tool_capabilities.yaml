@@ -1,0 +1,48 @@
+# video-local: capability notes for the local ComfyUI tools. Merged over lib/config/tool_capabilities.yaml.
+version: 2
+tools:
+  LocalFlux2ImageGeneratorTool:
+    module: custom_tools.comfyui_local.image_tool
+    modality: image
+    provider: comfyui_local
+    status: approved
+    model: FLUX.2 klein 4B (Apache-2.0)
+    description: Local text-to-image and reference editing in ComfyUI; keeps a face, outfit or product from up to 4 reference images
+    best_for: [character_reference, product_reference, first_frames, no_api_key]
+    inputs:
+      prompt: {type: string, required: true}
+      output_path: {type: string, required: true}
+      aspect_ratio: {type: string, required: false}
+      reference_image_paths: {type: list, required: false}
+    outputs: {image: local_file_path}
+    provides:
+      flags: {text_to_image: true, image_to_image: true, character_reference: true}
+      enums: {text_rendering: partial, prompt_language: en}
+      limits: {aspect_ratios: ["9:16", "16:9", "1:1", "4:3", "3:4", "2:3", "3:2", "21:9"], max_reference_images: 4}
+    requires_env: []
+    cost_tier: free
+    capability_source: comfyui_official_template
+  LocalWan22VideoGeneratorTool:
+    module: custom_tools.comfyui_local.video_tool
+    modality: video
+    provider: comfyui_local
+    status: approved
+    model: Wan 2.2 TI2V-5B (Apache-2.0)
+    provides:
+      flags: {text_to_video: true, image_to_video: true, first_last_frame: false, native_audio: false}
+      limits: {duration_options: [1, 2, 3, 4, 5], aspect_ratios: ["9:16", "16:9", "1:1", "4:3", "3:4"]}
+    requires_env: []
+    cost_tier: free
+    capability_source: comfyui_official_template
+  LocalWan22_14BVideoGeneratorTool:
+    module: custom_tools.comfyui_local.video_tool
+    modality: video
+    provider: comfyui_local
+    status: approved
+    model: Wan 2.2 I2V-14B fp8 + LightX2V 4-step LoRA (Apache-2.0)
+    provides:
+      flags: {text_to_video: false, image_to_video: true, first_last_frame: true, native_audio: false}
+      limits: {duration_options: [1, 2, 3, 4, 5], aspect_ratios: ["9:16", "16:9", "1:1", "4:3", "3:4"]}
+    requires_env: []
+    cost_tier: free
+    capability_source: comfyui_official_template

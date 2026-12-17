@@ -1,0 +1,12 @@
+# video-local: never push models, environments, outputs or keys
+ComfyUI/
+**/.venv/
+.env
+**/.env
+*.part
+setup.log
+output/
+capsule-cinema/output/
+HANDOFF*.md
+__pycache__/
+*.pyc
