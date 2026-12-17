@@ -34,7 +34,23 @@ rea-video remake-run out\video1\remake\jobs.json
 rea-video assemble out\video1\breakdown.json out\video1\remake\results.json -o out\video1\final
 ```
 
-Video xong nằm ở `out\video1\final\remake.mp4`.
+Video xong nằm ở `out\video1\final\remake.mp4`, **chưa có tiếng** (không lấy tiếng của video gốc).
+
+## Thêm giọng đọc
+
+Dùng Edge TTS, có giọng nữ (HoaiMy) và nam (NamMinh) tiếng Việt. Miễn phí, cần mạng.
+
+```
+python tools\make_voice.py out\video1
+```
+
+Lệnh này tạo `out\video1\remake\loi_thoai.txt`, mỗi dòng là thời điểm và chỗ để viết câu đọc. Câu gốc nằm ở dòng `# gốc:` để tham khảo. Viết câu mới, rồi chạy:
+
+```
+python tools\make_voice.py out\video1 --giong nu
+```
+
+Ra file `out\video1\final\remake_co_tieng.mp4`. Câu nào dài quá thì nó báo, sửa ngắn lại rồi chạy lại. Câu không đổi thì không phải đọc lại. Đổi sang giọng nam: `--giong nam`.
 
 ## Đổi nội dung
 
@@ -54,6 +70,6 @@ Hoặc mở Claude Code trong thư mục này rồi nói việc cần làm.
 
 ## Lưu ý
 
-- Wan chưa tạo tiếng; giọng và nhạc thêm ở bước ghép.
+- Chưa có nhạc nền.
 - Không đưa `.env`, `ComfyUI/`, `output/` lên git.
 - Nguồn và giấy phép: `NOTICE.md`.

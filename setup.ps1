@@ -121,7 +121,7 @@ $ReaPy = Join-Path $Rea ".venv\Scripts\python.exe"
 $CapPy = Join-Path $Cap ".venv\Scripts\python.exe"
 if (-not (Test-Path $ReaPy)) { Run $Py @("-m", "venv", (Join-Path $Rea ".venv")) "Tạo môi trường cho rea-video" }
 Run $ReaPy @("-m", "pip", "install", "--upgrade", "pip") "Nâng pip (rea-video)"
-Run $ReaPy @("-m", "pip", "install", "-e", "$Rea[ocr]") "Cài rea-video"
+Run $ReaPy @("-m", "pip", "install", "-e", "$Rea[ocr,asr]") "Cài rea-video"
 & $ReaPy -m pip show opencv-python *> $null
 if ($LASTEXITCODE -eq 0) {   # rapidocr kéo theo opencv-python, trùng với bản headless (giống scripts/install_skill.sh)
     Run $ReaPy @("-m", "pip", "uninstall", "-y", "opencv-python") "Gỡ opencv trùng"

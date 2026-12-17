@@ -483,10 +483,9 @@ def assemble(pkg_path: str | Path, *, results_path: str | Path | None = None, mi
                 except subprocess.CalledProcessError as exc:
                     overlay_log["error"] = f"ffmpeg ass filter failed ({exc.returncode}); burn overlays_remake.ass in another editor"
     final = out / "remake.mp4"
-    if hand.get("has_audio"):
-        _ff(["-i", str(picture), "-i", str(src), "-map", "0:v", "-map", "1:a?", "-c:v", "copy", "-c:a", "aac", "-shortest", str(final)])
-    else:
-        _ff(["-i", str(picture), "-c", "copy", str(final)])
+    # video-local: the remake never carries the source's sound (voice or music); new voice is added by
+    # tools/make_voice.py. compare.mp4 below keeps the source sound, for side-by-side checking only.
+    _ff(["-i", str(picture), "-map", "0:v", "-c:v", "copy", "-an", str(final)])
     compare = out / "compare.mp4"
     _compare_video(src, final, compare, size[1])
     status = write_status(out, shots, legend, final, str(pkg["card"].get("lang") or "zh"))

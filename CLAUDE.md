@@ -22,6 +22,12 @@ Run these commands in order:
    - Look at every frame before going on.
 4. `rea-video remake-plan out\<name>\breakdown.json`, then `rea-video remake-run out\<name>\remake\jobs.json`
 5. `rea-video assemble out\<name>\breakdown.json out\<name>\remake\results.json -o out\<name>\final`
+   - `final\remake.mp4` has no sound: the original voice and music are never copied.
+6. Voice-over (Vietnamese, Edge TTS, needs internet):
+   - `python tools\make_voice.py out\<name>` writes `remake\loi_thoai.txt` (one `start-end | line` per spoken line, original words as `# gốc:` comments).
+   - Write the user's new lines there (short enough for each slot), then `python tools\make_voice.py out\<name> --giong nu` (or `nam`).
+   - Output: `final\remake_co_tieng.mp4`. Read the warnings: a line longer than its slot pushes the next ones back.
+   - No background music yet.
 
 One image or clip on its own (output paths are relative to capsule-cinema and must be under capsule-cinema/output):
 

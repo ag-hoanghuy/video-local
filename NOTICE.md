@@ -14,6 +14,12 @@ Những chỗ video-local đã thay đổi (theo Apache-2.0 mục 4b):
 - `capsule-cinema/.gitignore`: bỏ dòng `local-channels/` để thư mục overlay được đưa lên git.
 - `capsule-cinema/lib/custom_tools/image_generation/reference_image_tool.py`: engine mặc định lấy từ `CAPSULE_CINEMA_DEFAULT_IMAGE_ENGINE`, không còn gắn cứng Seedream. Đã thêm `local-flux2-klein` vào nhóm prompt tiếng Anh.
 - `rea-video/rea_video/capabilities/models/local-comfyui.yaml` (mới): khai báo model `local-wan-2.2` và `local-wan-2.2-14b`.
+- `rea-video/rea_video/remake.py` và `capsule-cinema/lib/src/remake_assembly.py`: bước ghép không chép tiếng của video gốc vào `remake.mp4` nữa (video ra không có tiếng). `compare.mp4` vẫn giữ tiếng gốc để so sánh.
+
+## Thư viện giọng đọc
+
+- `tools/make_voice.py` dùng `edge-tts` (LGPL-3.0 / MIT, đã có trong thư viện của capsule-cinema), gọi dịch vụ đọc chữ của Microsoft Edge qua mạng.
+  - Đây không phải API chính thức có hợp đồng: Microsoft có thể đổi hoặc chặn bất cứ lúc nào. Dùng cho quảng cáo thương mại thì tự kiểm tra điều khoản.
 
 ## Tải về khi chạy setup (không nằm trong repo)
 

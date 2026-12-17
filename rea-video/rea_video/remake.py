@@ -443,12 +443,9 @@ def assemble(breakdown_path: Path, results_path: Path, out_dir: Path | None = No
                 overlay_log["error"] = f"ffmpeg ass filter failed ({exc.returncode}); overlays_remake.ass can be burned in another editor"
                 LOG.warning(overlay_log["error"])
     final = out_dir / "remake.mp4"
-    if b["source"].get("has_audio"):
-        total = sum(n for _, n in bounds.values())
-        _ff(["-i", str(silent), "-i", str(src), "-map", "0:v", "-map", "1:a?", "-c:v", "copy", "-c:a", "aac",
-             "-t", f"{total / fps:.6f}", str(final)])
-    else:
-        final = silent
+    # video-local: the remake never carries the source's sound (voice or music); new voice is added by
+    # tools/make_voice.py. compare.mp4 below keeps the source sound, for side-by-side checking only.
+    _ff(["-i", str(silent), "-map", "0:v", "-c:v", "copy", "-an", str(final)])
     compare = out_dir / "compare.mp4"
     ch = 720 if h >= 720 else h - h % 2
     label = ",drawtext=text='{t}':x=10:y=10:fontcolor=white:box=1:boxcolor=black@0.5"
