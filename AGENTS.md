@@ -1,0 +1,69 @@
+# video-local: guide for coding agents (Codex, Claude Code, ...)
+
+Everything runs on this PC: Ollama (Qwen3-VL 8B) for reading videos, ComfyUI for images and video.
+Use only the local engines unless the user asks for a paid one. The user writes Vietnamese: answer in simple Vietnamese.
+
+- Engines:
+  - `local-flux2-klein` for images: text-to-image, or editing with up to 4 reference images.
+  - `local-wan-2.2` for video: text or first frame, up to 5 s, 720p.
+  - `local-wan-2.2-14b` for video, optional: first frame or first + last frame, up to 5 s, 480p. Only present if `setup.bat full` was run.
+- ComfyUI must be running. Check it with `python tools\check_comfyui.py`. If it is not running, ask the user to run `start-comfyui.bat`.
+
+## Shell setup
+
+`open-terminal.bat` sets this up for a person. In your own shell (PowerShell), run this first, from the repo root:
+
+```
+$env:PATH = "$PWD\capsule-cinema\.venv\Scripts;$PWD\rea-video\.venv\Scripts;$env:PATH"; $env:PYTHONUTF8 = "1"
+```
+
+Then `python` is capsule-cinema's Python and `rea-video` is on PATH (the remake commands need both).
+
+The commands reach local services: ComfyUI at http://127.0.0.1:8188 and Ollama at http://localhost:11434.
+`tools\make_voice.py` also needs the internet (Edge TTS). If your sandbox blocks network access, these commands fail
+with connection errors: ask the user to allow network access, or to run the command themselves.
+
+## Remake flow
+
+Run these commands in order. Show the user the result of each step before the slow ones (3 and 4).
+
+1. `rea-video decompose <video> -o out\<name> --vlm`
+   - Read `out\<name>\report.md` (or `rea-video summary out\<name>`) to see the shots, people and products.
+2. `rea-video plan out\<name> --model local-wan-2.2 --generate all`
+   - To change the content (new person, product, story): edit `out\<name>\remake\intent.yaml` first:
+     `swaps:` items with `from` (what is in the original), `to` (in English) and `image` (a reference file), and `notes:`
+     for the whole story. Keep the lines already there. Then run plan again with `--rewrite-prompts`.
+   - Write or fix the final prompts in `out\<name>\remake\prompts.json` (`{"G1": "..."}`). Wan prompts are in English.
+     The remake keeps the original's shots, timing and camera: check that every prompt fits the new story.
+3. `python tools\make_first_frames.py out\<name> --ref <character.png> --ref <product.png> --skip-source --overwrite`
+   - This writes `remake\redrawn\shotNNN.png`. Look at every frame and show them to the user before going on.
+   - Without `--ref`, every shot gets a different face. If the user has no reference images, draw them first
+     (see "One image" below), let the user pick, then use them as `--ref` and as `image:` in intent.yaml.
+4. `rea-video remake-plan out\<name>\breakdown.json`, then `rea-video remake-run out\<name>\remake\jobs.json`
+   - About 2 to 4 minutes per clip on a 16 GB card: run it in the background or with a long timeout.
+5. `rea-video assemble out\<name>\breakdown.json out\<name>\remake\results.json -o out\<name>\final`
+   - `final\remake.mp4` has no sound: the original voice and music are never copied.
+6. Voice-over (Vietnamese, Edge TTS, needs internet):
+   - `python tools\make_voice.py out\<name>` writes `remake\loi_thoai.txt` (one `start-end | line` per spoken line, original words as `# gốc:` comments).
+   - Write the user's new lines there (short enough for each slot), then `python tools\make_voice.py out\<name> --giong nu` (or `nam`).
+   - Output: `final\remake_co_tieng.mp4`. Read the warnings: a line longer than its slot pushes the next ones back.
+   - No background music yet.
+
+## One image
+
+Output paths are relative to capsule-cinema and must be under `capsule-cinema/output`:
+
+```
+python capsule-cinema\scripts\run_tool.py --tool LocalFlux2ImageGeneratorTool --params "{\"prompt\": \"...\", \"output_path\": \"output/x.png\"}"
+```
+
+Add `\"reference_image_paths\": [\"...\"]` (up to 4) to edit from references. Each run gives a different picture.
+
+## Rules
+
+- Do not reuse the original video's people, images or audio.
+  - Keep `--skip-source`, and redraw people from the user's own references.
+- Do not replace a moving shot with a zoom or pan over a still image.
+- Never write API keys into files, chat or reports. Never open `.env` files to read their values.
+- Do not commit `out/`, `output/`, `ComfyUI/`, `.venv/` or `.env` files.
+- Tests (no GPU needed): `capsule-cinema\.venv\Scripts\python.exe -m pytest tests`

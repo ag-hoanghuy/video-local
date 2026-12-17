@@ -6,6 +6,7 @@ ComfyUI/
 *.part
 setup.log
 output/
+/out/
 capsule-cinema/output/
 HANDOFF*.md
 __pycache__/

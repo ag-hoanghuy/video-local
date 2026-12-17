@@ -66,7 +66,7 @@ notes: bối cảnh phòng khách, tông sáng
 
 Chạy lại `plan` (thêm `--rewrite-prompts`), rồi chạy các bước sau. Bước `make_first_frames` thì thêm `--overwrite`.
 
-Hoặc mở Claude Code trong thư mục này rồi nói việc cần làm.
+Hoặc mở Claude Code hay Codex trong thư mục này rồi nói việc cần làm (hướng dẫn cho AI nằm trong `AGENTS.md`).
 
 ## Lưu ý
 
