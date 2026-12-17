@@ -106,7 +106,8 @@ if ($hasCuda -ne "1") {
     Write-Host "    cài PyTorch bản CUDA (khoảng 3 GB)..."
     Run $ComfyPy @("-m", "pip", "install", "--upgrade", "pip") "Nâng pip"
     Run $ComfyPy @("-m", "pip", "uninstall", "-y", "torch", "torchvision", "torchaudio") "Gỡ torch cũ"
-    Run $ComfyPy @("-m", "pip", "install", "torch", "torchvision", "torchaudio", "--extra-index-url", $TorchIndex) "Cài PyTorch CUDA"
+    Run $ComfyPy @("-m", "pip", "install", "torch", "torchvision", "torchaudio", "--index-url", $TorchIndex) "Cài PyTorch CUDA"
+    # --index-url, không dùng --extra-index-url: PyPI có thể có bản torch mới hơn bản CUDA, mà trên Windows bản PyPI chỉ chạy CPU
 }
 Run $ComfyPy @("-m", "pip", "install", "-r", (Join-Path $Comfy "requirements.txt")) "Cài thư viện ComfyUI"
 $hasCuda = & $ComfyPy -c "import torch,sys; sys.stdout.write('1' if torch.cuda.is_available() else '0')"
