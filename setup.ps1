@@ -121,7 +121,10 @@ $ReaPy = Join-Path $Rea ".venv\Scripts\python.exe"
 $CapPy = Join-Path $Cap ".venv\Scripts\python.exe"
 if (-not (Test-Path $ReaPy)) { Run $Py @("-m", "venv", (Join-Path $Rea ".venv")) "Tạo môi trường cho rea-video" }
 Run $ReaPy @("-m", "pip", "install", "--upgrade", "pip") "Nâng pip (rea-video)"
-Run $ReaPy @("-m", "pip", "install", "-e", "$Rea[ocr,asr]") "Cài rea-video"
+Run $ReaPy @("-m", "pip", "install", "-e", "$Rea[ocr]") "Cài rea-video"
+# Nhận dạng giọng nói (lấy lời gốc cho tools\make_voice.py) là phần thêm: cài không được thì vẫn chạy tiếp
+& $ReaPy -m pip install "sherpa-onnx>=1.12"
+if ($LASTEXITCODE -ne 0) { Warn "Không cài được sherpa-onnx (nhận dạng giọng nói). Vẫn dùng được, chỉ không lấy được lời gốc của video." }
 & $ReaPy -m pip show opencv-python *> $null
 if ($LASTEXITCODE -eq 0) {   # rapidocr kéo theo opencv-python, trùng với bản headless (giống scripts/install_skill.sh)
     Run $ReaPy @("-m", "pip", "uninstall", "-y", "opencv-python") "Gỡ opencv trùng"
