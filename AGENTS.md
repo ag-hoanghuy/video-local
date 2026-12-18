@@ -43,9 +43,11 @@ Run these commands in order. Show the user the result of each step before the sl
    - About 2 to 4 minutes per clip on a 16 GB card: run it in the background or with a long timeout.
 5. `rea-video assemble out\<name>\breakdown.json out\<name>\remake\results.json -o out\<name>\final`
    - `final\remake.mp4` has no sound: the original voice and music are never copied.
-6. Voice-over (Vietnamese, Edge TTS, needs internet):
+6. Voice-over (Vietnamese): Edge TTS (default, needs internet) or VieNeu (`--engine vieneu`, local CPU, 25 voices):
    - `python tools\make_voice.py out\<name>` writes `remake\loi_thoai.txt` (one `start-end | line` per spoken line, original words as `# gốc:` comments).
    - Write the user's new lines there (short enough for each slot), then `python tools\make_voice.py out\<name> --giong nu` (or `nam`).
+   - VieNeu: `python tools\make_voice.py out\<name> --engine vieneu --giong "Hải Đăng"` (a voice name, or `nu` / `nam`).
+     List the voices with `vieneu\.venv\Scripts\python.exe tools\vieneu_say.py --list`. Never clone a real person's voice without their consent.
    - Output: `final\remake_co_tieng.mp4`. Read the warnings: a line longer than its slot pushes the next ones back.
    - No background music yet.
 

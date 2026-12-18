@@ -199,3 +199,59 @@ def test_line_after_the_end_is_refused(tmp_path, monkeypatch):
     (pkg / "remake" / mv.SCRIPT_NAME).write_text("5.0 | quá muộn\n", encoding="utf-8")
     monkeypatch.setattr(mv, "synth", lambda *a: pytest.fail("should not synthesise"))
     assert mv.main([str(pkg), "--giong", "nu"]) == 2
+
+
+# ------------------------------------------------------------------ VieNeu (local voices)
+@needs_ffmpeg
+def test_vieneu_reads_missing_lines_in_one_run_and_applies_the_rate_afterwards(tmp_path, monkeypatch):
+    pkg = package(tmp_path, {})
+    (pkg / "final").mkdir()
+    silent_video(pkg / "final" / "remake.mp4", 4.0)
+    (pkg / "remake").mkdir()
+    (pkg / "remake" / mv.SCRIPT_NAME).write_text("0.2-2.0 | một\n2.2-3.9 | hai\n", encoding="utf-8")
+    runs = []
+
+    def fake_vieneu(jobs, voice, work):
+        runs.append((voice, [t for t, _ in jobs]))
+        for _, dest in jobs:
+            assert dest.suffix == ".wav"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+                            str(dest)], check=True)
+
+    monkeypatch.setattr(mv, "synth_vieneu", fake_vieneu)
+    monkeypatch.setattr(mv, "synth", lambda *a: pytest.fail("Edge must not be used"))
+    assert mv.main([str(pkg), "--engine", "vieneu", "--giong", "nam"]) == 0
+    assert runs == [("Hải Đăng", ["một", "hai"])]
+    log = json.loads((pkg / "remake" / "voice" / "voice_log.json").read_text(encoding="utf-8"))
+    assert log["engine"] == "vieneu" and log["voice"] == "Hải Đăng"
+    assert sorted(streams(pkg / "final" / "remake_co_tieng.mp4")) == ["audio", "video"]
+
+    runs.clear()  # a new rate reuses the read lines: only ffmpeg changes the speed
+    assert mv.main([str(pkg), "--engine", "vieneu", "--giong", "nam", "--toc-do", "+25%"]) == 0 and runs == []
+    log = json.loads((pkg / "remake" / "voice" / "voice_log.json").read_text(encoding="utf-8"))
+    first = pkg / "remake" / "voice" / log["lines"][0]["file"]
+    assert ".rate+25" in first.name and mv.duration(first) == pytest.approx(0.8, abs=0.05)
+
+    (pkg / "remake" / mv.SCRIPT_NAME).write_text("0.2-2.0 | một\n2.2-3.9 | ba\n", encoding="utf-8")
+    assert mv.main([str(pkg), "--engine", "vieneu", "--giong", "Ngọc Linh"]) == 0  # a voice by name
+    assert runs == [("Ngọc Linh", ["một", "ba"])]
+
+
+def test_voice_names_go_with_their_engine(tmp_path, monkeypatch):
+    pkg = package(tmp_path, {})
+    (pkg / "remake").mkdir()
+    (pkg / "remake" / mv.SCRIPT_NAME).write_text("0.2 | một\n", encoding="utf-8")
+    assert mv.main([str(pkg), "--giong", "Hải Đăng"]) == 2  # a VieNeu voice without --engine vieneu
+    assert mv.main([str(pkg), "--engine", "vieneu", "--voice", "vi-VN-NamMinhNeural"]) == 2
+
+
+@needs_ffmpeg
+def test_vieneu_not_installed_says_so(tmp_path, monkeypatch, capsys):
+    pkg = package(tmp_path, {})
+    (pkg / "final").mkdir()
+    silent_video(pkg / "final" / "remake.mp4", 2.0)
+    (pkg / "remake").mkdir()
+    (pkg / "remake" / mv.SCRIPT_NAME).write_text("0.2 | một\n", encoding="utf-8")
+    monkeypatch.setattr(mv, "vieneu_python", lambda: tmp_path / "missing" / "python.exe")
+    assert mv.main([str(pkg), "--engine", "vieneu", "--giong", "nu"]) == 1
+    assert "chưa cài VieNeu" in capsys.readouterr().err

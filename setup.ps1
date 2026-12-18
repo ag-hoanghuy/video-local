@@ -135,6 +135,15 @@ if (-not (Test-Path $CapPy)) { Run $Py @("-m", "venv", (Join-Path $Cap ".venv"))
 Run $CapPy @("-m", "pip", "install", "--upgrade", "pip") "Nâng pip (capsule-cinema)"
 Run $CapPy @("-m", "pip", "install", "-r", (Join-Path $Cap "lib\requirements.txt")) "Cài capsule-cinema"
 Ok "capsule-cinema"
+# Giọng đọc VieNeu (tools\make_voice.py --engine vieneu) chạy trên CPU, môi trường riêng để không đụng PyTorch của ComfyUI.
+# Là phần thêm: cài không được thì vẫn dùng giọng Edge. Model (~0.5 GB) tải ở lần đọc đầu tiên.
+$VnPy = Join-Path $Root "vieneu\.venv\Scripts\python.exe"
+if (-not (Test-Path $VnPy)) { & $Py -m venv (Join-Path $Root "vieneu\.venv") }
+if (Test-Path $VnPy) {
+    # tokenizers 1.x đổi cách gọi, VieNeu 3.8.7 chạy lỗi với nó
+    & $VnPy -m pip install "vieneu>=3.8,<4" "tokenizers>=0.20,<1"
+    if ($LASTEXITCODE -eq 0) { Ok "giọng đọc VieNeu" } else { Warn "Không cài được VieNeu. Vẫn dùng được giọng Edge." }
+} else { Warn "Không tạo được môi trường cho VieNeu. Vẫn dùng được giọng Edge." }
 
 # ------------------------------------------------------------------ 5. cấu hình (không có key nào)
 Say "5/8 Ghi cấu hình"

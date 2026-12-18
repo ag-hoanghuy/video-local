@@ -38,7 +38,10 @@ Video xong nằm ở `out\video1\final\remake.mp4`, **chưa có tiếng** (khôn
 
 ## Thêm giọng đọc
 
-Dùng Edge TTS, có giọng nữ (HoaiMy) và nam (NamMinh) tiếng Việt. Miễn phí, cần mạng.
+Có hai loại giọng tiếng Việt, đều miễn phí:
+
+- **Edge** (mặc định): giọng nữ HoaiMy và nam NamMinh. Cần mạng.
+- **VieNeu**: 25 giọng, chạy ngay trên máy, không cần mạng. Lần đầu tự tải model khoảng 0.5GB.
 
 ```
 python tools\make_voice.py out\video1
@@ -50,7 +53,15 @@ Lệnh này tạo `out\video1\remake\loi_thoai.txt`, mỗi dòng là thời đi�
 python tools\make_voice.py out\video1 --giong nu
 ```
 
-Ra file `out\video1\final\remake_co_tieng.mp4`. Câu nào dài quá thì nó báo, sửa ngắn lại rồi chạy lại. Câu không đổi thì không phải đọc lại. Đổi sang giọng nam: `--giong nam`.
+Ra file `out\video1\final\remake_co_tieng.mp4`. Câu nào dài quá thì nó báo, sửa ngắn lại rồi chạy lại. Câu không đổi thì không phải đọc lại. Đổi sang giọng nam: `--giong nam`. Đọc nhanh hơn: `--toc-do +10%`.
+
+Dùng VieNeu:
+
+```
+python tools\make_voice.py out\video1 --engine vieneu --giong "Hải Đăng"
+```
+
+`--giong nu` là Trúc Ly, `--giong nam` là Hải Đăng. Xem đủ 25 giọng: `vieneu\.venv\Scripts\python.exe tools\vieneu_say.py --list`
 
 ## Đổi nội dung
 

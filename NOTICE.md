@@ -20,6 +20,9 @@ Những chỗ video-local đã thay đổi (theo Apache-2.0 mục 4b):
 
 - `tools/make_voice.py` dùng `edge-tts` (LGPL-3.0 / MIT, đã có trong thư viện của capsule-cinema), gọi dịch vụ đọc chữ của Microsoft Edge qua mạng.
   - Đây không phải API chính thức có hợp đồng: Microsoft có thể đổi hoặc chặn bất cứ lúc nào. Dùng cho quảng cáo thương mại thì tự kiểm tra điều khoản.
+- `tools/make_voice.py --engine vieneu` dùng VieNeu-TTS v3 Turbo (`pip install vieneu`, https://github.com/pnnbao97/VieNeu-TTS), Apache-2.0.
+  - Cài vào môi trường riêng `vieneu\.venv`; model tải từ https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo khi đọc lần đầu.
+  - Theo trang model: giọng có sẵn và âm thanh tạo ra được dùng cho nội dung thương mại; không nhái giọng người thật khi chưa được người đó đồng ý.
 
 ## Tải về khi chạy setup (không nằm trong repo)
 

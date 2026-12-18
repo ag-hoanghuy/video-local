@@ -1,4 +1,6 @@
-"""Vietnamese voice-over for a remake, with Edge TTS (free, needs internet; voices HoaiMy = female, NamMinh = male).
+"""Vietnamese voice-over for a remake, with one of two voice engines:
+  - Edge TTS (default): free, needs internet; voices HoaiMy = female, NamMinh = male.
+  - VieNeu-TTS (--engine vieneu): runs on this PC (CPU), 25 voices, needs `vieneu\\.venv` from setup.bat.
 
 The remake from `rea-video assemble` has no sound: the original voice and music are never reused.
 This script adds a new voice in two runs:
@@ -7,6 +9,7 @@ This script adds a new voice in two runs:
      writes <package>/remake/loi_thoai.txt: one line per thing said in the original, with its time.
      The original words (when rea-video found them) are kept as "# goc:" comments; you write the new line.
   2. python tools/make_voice.py <package dir> --giong nu        (or --giong nam)
+     python tools/make_voice.py <package dir> --engine vieneu --giong "Hải Đăng"   (a VieNeu voice, or nu / nam)
      reads every line, synthesises it, fits it into its time slot and writes remake_co_tieng.mp4
      next to the remake video.
 
@@ -15,7 +18,7 @@ Line format in loi_thoai.txt (lines starting with # are ignored):
     8.00 | Không ghi giây kết thúc thì được đọc tới câu sau
 
 --video        the remake video (default: <package>/final/remake.mp4, else the newest remake.mp4 in the package)
---toc-do       Edge speaking rate, e.g. +10% or -5% (default +0%)
+--toc-do       speaking rate, e.g. +10% or -5% (default +0%)
 --lam-lai-file write loi_thoai.txt again from the analysis (the old file is kept as loi_thoai.bak.txt)
 """
 
@@ -32,6 +35,8 @@ import time
 from pathlib import Path
 
 VOICES = {"nu": "vi-VN-HoaiMyNeural", "nam": "vi-VN-NamMinhNeural"}
+VIENEU_VOICES = {"nu": "Trúc Ly", "nam": "Hải Đăng"}  # both Northern, natural style; any VieNeu voice name works too
+ROOT = Path(__file__).resolve().parent.parent
 PLACEHOLDER = "VIẾT CÂU ĐỌC Ở ĐÂY"
 SCRIPT_NAME = "loi_thoai.txt"
 MAX_SPEEDUP = 1.35  # faster than this sounds rushed: the line has to be shortened instead
@@ -138,11 +143,32 @@ def synth_retry(text: str, voice: str, rate: str, dest: Path, tries: int = 12) -
     raise RuntimeError(f"không tạo được giọng sau {tries} lần thử (cần mạng; chạy lại lệnh, câu nào đã có sẽ được giữ): {last}")
 
 
-def clip_name(i: int, text: str, voice: str, rate: str) -> str:
+def vieneu_python() -> Path:
+    win = ROOT / "vieneu" / ".venv" / "Scripts" / "python.exe"
+    return win if win.is_file() or sys.platform == "win32" else ROOT / "vieneu" / ".venv" / "bin" / "python"
+
+
+def synth_vieneu(jobs: list[tuple[str, Path]], voice: str, work: Path) -> None:
+    """Every missing line in one VieNeu run (loading the model takes a few seconds). Raises on failure."""
+    py = vieneu_python()
+    if not py.is_file():
+        raise RuntimeError("chưa cài VieNeu (không thấy vieneu\\.venv). Chạy lại setup.bat, hoặc dùng giọng Edge (bỏ --engine vieneu).")
+    job_file = work / "vieneu_jobs.json"
+    job_file.write_text(json.dumps({"voice": voice, "items": [{"text": t, "dest": str(d)} for t, d in jobs]},
+                                   ensure_ascii=False), encoding="utf-8")
+    done = subprocess.run([str(py), "-X", "utf8", str(ROOT / "tools" / "vieneu_say.py"), str(job_file)])
+    if done.returncode != 0:
+        raise RuntimeError(f"VieNeu dừng với mã lỗi {done.returncode} (xem thông báo ở trên)")
+    missing = [str(d) for _, d in jobs if not (d.is_file() and d.stat().st_size > 0)]
+    if missing:
+        raise RuntimeError(f"VieNeu không tạo ra {missing[0]}")
+
+
+def clip_name(i: int, text: str, voice: str, rate: str, ext: str = ".mp3") -> str:
     """Same line, voice and rate -> same file, so a run that stopped half way picks up where it was."""
     import hashlib
 
-    return f"line_{i:02d}_{hashlib.sha1(f'{voice}|{rate}|{text}'.encode('utf-8')).hexdigest()[:8]}.mp3"
+    return f"line_{i:02d}_{hashlib.sha1(f'{voice}|{rate}|{text}'.encode('utf-8')).hexdigest()[:8]}{ext}"
 
 
 TRIM = ("silenceremove=start_periods=1:start_threshold=-50dB,areverse,"
@@ -156,6 +182,17 @@ def trim_silence(src: Path) -> Path:
     if not (out.is_file() and out.stat().st_size > 0):
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-af", TRIM, str(out)], check=True)
     return out if duration(out) > 0.05 else src
+
+
+def change_rate(src: Path, rate: str) -> Path:
+    """VieNeu has no speaking-rate setting: speed the clip up or down with ffmpeg (pitch kept)."""
+    factor = max(0.5, min(2.0, 1 + int(rate.rstrip("%")) / 100))
+    if abs(factor - 1) < 1e-6:
+        return src
+    out = src.with_name(f"{src.stem}.rate{rate.rstrip('%')}.wav")
+    if not (out.is_file() and out.stat().st_size > 0):
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-af", f"atempo={factor:.4f}", str(out)], check=True)
+    return out
 
 
 def duration(path: Path) -> float:
@@ -186,7 +223,8 @@ def fit(spoken_s: float, slot_s: float) -> tuple[float, bool]:
 
 
 def mix(video: Path, clips: list[dict], out: Path, video_s: float) -> None:
-    """Put every clip at its start time over the silent remake and write out (video stream copied)."""
+    """Put every clip at its start time over the silent remake and write out (video stream copied).
+    The padding has a fixed length: an endless apad now and then left ffmpeg running forever."""
     args = ["ffmpeg", "-v", "error", "-y", "-i", str(video)]
     parts = []
     for i, c in enumerate(clips, 1):
@@ -195,7 +233,8 @@ def mix(video: Path, clips: list[dict], out: Path, video_s: float) -> None:
         tempo = f"atempo={c['speed']:.4f}," if c["speed"] > 1.0 else ""
         parts.append(f"[{i}:a]aresample=48000,{tempo}adelay={ms}:all=1[a{i}]")
     labels = "".join(f"[a{i}]" for i in range(1, len(clips) + 1))
-    parts.append(f"{labels}amix=inputs={len(clips)}:normalize=0:dropout_transition=0,apad,atrim=0:{video_s:.3f}[voice]")
+    parts.append(f"{labels}amix=inputs={len(clips)}:normalize=0:dropout_transition=0,"
+                 f"apad=whole_dur={video_s:.3f},atrim=0:{video_s:.3f}[voice]")
     args += ["-filter_complex", ";".join(parts), "-map", "0:v", "-map", "[voice]", "-c:v", "copy",
              "-c:a", "aac", "-b:a", "192k", "-t", f"{video_s:.3f}", str(out)]
     subprocess.run(args, check=True)
@@ -213,9 +252,11 @@ def find_video(pkg: Path) -> Path | None:
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("package", help="thư mục rea-video (có breakdown.json), ví dụ out\\video1")
-    ap.add_argument("--giong", choices=sorted(VOICES), help="nu (HoaiMy) hoặc nam (NamMinh): có thì tạo giọng")
+    ap.add_argument("--engine", choices=["edge", "vieneu"], default="edge",
+                    help="edge (mặc định, cần mạng) hoặc vieneu (chạy trên máy, nhiều giọng hơn)")
+    ap.add_argument("--giong", help="nu hoặc nam; với --engine vieneu thì được ghi tên giọng, ví dụ \"Hải Đăng\"")
     ap.add_argument("--voice", help="tên giọng Edge khác, ví dụ vi-VN-NamMinhNeural (thay cho --giong)")
-    ap.add_argument("--toc-do", default="+0%", help="tốc độ đọc của Edge, ví dụ +10%% hoặc -5%%")
+    ap.add_argument("--toc-do", default="+0%", help="tốc độ đọc, ví dụ +10%% hoặc -5%%")
     ap.add_argument("--video", help="video làm lại (mặc định <package>/final/remake.mp4)")
     ap.add_argument("--out", help="file ra (mặc định remake_co_tieng.mp4 cạnh video)")
     ap.add_argument("--lam-lai-file", action="store_true", help="tạo lại loi_thoai.txt từ kết quả phân tích")
@@ -245,7 +286,16 @@ def main(argv: list[str] | None = None) -> int:
         print("Mở file đó, viết câu đọc mới cho từng dòng, rồi chạy lại lệnh này với --giong nu hoặc --giong nam.")
         return 0
 
-    voice = a.voice or (VOICES[a.giong] if a.giong else None)
+    if a.engine == "vieneu":
+        if a.voice:
+            print("LỖI: --voice chỉ dùng cho giọng Edge; với VieNeu hãy dùng --giong \"tên giọng\"", file=sys.stderr)
+            return 2
+        voice = VIENEU_VOICES.get(a.giong, a.giong) if a.giong else None
+    else:
+        if a.giong and a.giong not in VOICES:
+            print(f"LỖI: giọng Edge chỉ có --giong nu hoặc nam (giọng '{a.giong}' thì thêm --engine vieneu)", file=sys.stderr)
+            return 2
+        voice = a.voice or (VOICES[a.giong] if a.giong else None)
     if not voice:
         print(f"Đã có {script}. Sửa xong thì chạy lại với --giong nu hoặc --giong nam để tạo giọng.")
         return 0
@@ -269,11 +319,23 @@ def main(argv: list[str] | None = None) -> int:
 
     work = pkg / "remake" / "voice"
     work.mkdir(parents=True, exist_ok=True)
+    slots = plan_slots(items, video_s)
+    if a.engine == "vieneu":  # the rate is applied afterwards, so the same words are not read again for a new rate
+        files = [work / clip_name(i, it["text"], "vieneu:" + voice, "", ".wav") for i, it in enumerate(slots, 1)]
+        todo = [(it["text"], f) for it, f in zip(slots, files) if not (f.is_file() and f.stat().st_size > 0)]
+        if todo:
+            print(f"  VieNeu ({voice}) đọc {len(todo)} câu, lần đầu phải tải model khoảng 0.5 GB...", flush=True)
+            try:
+                synth_vieneu(todo, voice, work)
+            except RuntimeError as exc:
+                print(f"LỖI: {exc}", file=sys.stderr)
+                return 1
+    else:
+        files = [work / clip_name(i, it["text"], voice, a.toc_do) for i, it in enumerate(slots, 1)]
     clips = []
     warnings = []
     cursor = 0.0
-    for i, it in enumerate(plan_slots(items, video_s), 1):
-        dest = work / clip_name(i, it["text"], voice, a.toc_do)
+    for i, (it, dest) in enumerate(zip(slots, files), 1):
         print(f"  [{i}/{len(items)}] {it['start']:.2f}s  {it['text']}")
         if not (dest.is_file() and dest.stat().st_size > 0):
             try:
@@ -282,6 +344,8 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"LỖI ở dòng {it['line_no']}: {exc}", file=sys.stderr)
                 return 1
         dest = trim_silence(dest)
+        if a.engine == "vieneu":
+            dest = change_rate(dest, a.toc_do)
         spoken = duration(dest)
         speed, too_long = fit(spoken, it["slot"])
         if too_long:
@@ -306,7 +370,7 @@ def main(argv: list[str] | None = None) -> int:
     out = Path(a.out).resolve() if a.out else video.with_name("remake_co_tieng.mp4")
     mix(video, clips, out, video_s)
     (work / "voice_log.json").write_text(json.dumps({
-        "voice": voice, "rate": a.toc_do, "video": str(video), "out": str(out),
+        "engine": a.engine, "voice": voice, "rate": a.toc_do, "video": str(video), "out": str(out),
         "lines": [{"start": c["start"], "speed": round(c["speed"], 3), "file": c["file"].name} for c in clips],
         "warnings": warnings}, ensure_ascii=False, indent=2), encoding="utf-8")
     for w in warnings:
