@@ -51,6 +51,21 @@ Run these commands in order. Show the user the result of each step before the sl
    - Output: `final\remake_co_tieng.mp4`. Read the warnings: a line longer than its slot pushes the next ones back.
    - No background music yet.
 
+## Text-and-graphics shots in code (HyperFrames)
+
+For videos made of text, cards, icons and charts (shots labeled `code_render` in `breakdown.json`), do not use Wan:
+
+1. `rea-video decompose <video> -o out\<name>` (no `--vlm` needed for these).
+2. `python tools\dung_code.py out\<name> --chu-de "<new topic>"` (add `--tat-ca` to build every shot in code).
+   It creates the HyperFrames project `out\<name>\code\hyperframes\` and the brief `out\<name>\code\DE_BAI.md`.
+3. Read `DE_BAI.md` and follow it: write the new lines, build the scenes, check with snapshots, render.
+   Always run HyperFrames through `tools\dung_code.py` (`--kiem-tra`, `--hf <command>`, `--render`): it turns telemetry off
+   and refuses paid or account commands (reverse, cloud, auth, tts, publish, ...).
+4. All shots in code: `--render` also writes `final\remake.mp4`; then voice it with `tools\make_voice.py`.
+   Mixed with Wan shots: run the Wan steps, then `rea-video assemble` uses `code\remake.mp4` for the code shots.
+
+Never put the original's frames, audio, creator name, logo or brand into the HTML.
+
 ## One image
 
 Output paths are relative to capsule-cinema and must be under `capsule-cinema/output`:

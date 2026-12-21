@@ -24,6 +24,14 @@ Những chỗ video-local đã thay đổi (theo Apache-2.0 mục 4b):
   - Cài vào môi trường riêng `vieneu\.venv`; model tải từ https://huggingface.co/pnnbao-ump/VieNeu-TTS-v3-Turbo khi đọc lần đầu.
   - Theo trang model: giọng có sẵn và âm thanh tạo ra được dùng cho nội dung thương mại; không nhái giọng người thật khi chưa được người đó đồng ý.
 
+## Dựng cảnh bằng code
+
+- `tools/dung_code.py` dùng HyperFrames `0.10.58` (https://github.com/heygen-com/hyperframes), Apache-2.0.
+  - Cài bằng npm vào `hyperframes/node_modules` (không đưa lên git), phiên bản ghim trong `hyperframes/package.json` và `package-lock.json`.
+  - Trình duyệt để render (chrome-headless-shell của Google) tải vào `%USERPROFILE%\.cache\hyperframes`.
+  - Chỉ dùng phần mã nguồn mở chạy trên máy. Không dùng các phần trả phí của HeyGen (Studio, reverse-any-video, render trên cloud, avatar, giọng đọc). Thống kê sử dụng luôn tắt.
+- Cảnh dựng bằng code nạp GSAP (https://gsap.com, giấy phép GSAP "Standard No Charge", dùng thương mại được) và font Google Fonts từ mạng khi render.
+
 ## Tải về khi chạy setup (không nằm trong repo)
 
 - ComfyUI `v0.49.0`, https://github.com/Comfy-Org/ComfyUI, GPL-3.0.

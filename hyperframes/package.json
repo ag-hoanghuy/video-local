@@ -1,0 +1,8 @@
+{
+  "name": "video-local-hyperframes",
+  "private": true,
+  "description": "HyperFrames CLI for tools/dung_code.py (pinned version)",
+  "dependencies": {
+    "hyperframes": "0.10.58"
+  }
+}

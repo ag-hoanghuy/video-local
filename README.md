@@ -63,6 +63,25 @@ python tools\make_voice.py out\video1 --engine vieneu --giong "Hải Đăng"
 
 `--giong nu` là Trúc Ly, `--giong nam` là Hải Đăng. Xem đủ 25 giọng: `vieneu\.venv\Scripts\python.exe tools\vieneu_say.py --list`
 
+## Video chữ + đồ họa (không cần Wan)
+
+Video mẫu chỉ có chữ, thẻ, biểu tượng (kiểu hướng dẫn, mẹo, danh sách) thì dựng lại bằng code với HyperFrames, nhanh và chữ không bị méo. Cần Node.js 22.19 trở lên (setup tự cài phần còn lại).
+
+```
+rea-video decompose video_mau.mp4 -o out\video2
+python tools\dung_code.py out\video2 --chu-de "Làm cá kho làng Vũ Đại 3 bước"
+```
+
+Rồi mở Claude Code hoặc Codex ở thư mục này, gõ: `Đọc out\video2\code\DE_BAI.md và làm theo.` AI sẽ viết lời đọc vào `loi_thoai.txt`, dựng các cảnh và render. Xong thì lồng giọng:
+
+```
+python tools\make_voice.py out\video2 --engine vieneu --giong nam
+```
+
+- Thêm `--tat-ca` nếu muốn dựng cả video bằng code (khi rea-video không nhận ra là video chữ).
+- Video có cả cảnh người thật: các cảnh chữ dựng bằng code, cảnh người đi Wan, rồi `rea-video assemble` tự ghép.
+- Render cần mạng (tải GSAP và font). Video 1 phút render khoảng 1 phút.
+
 ## Đổi nội dung
 
 Sau bước `plan`, sửa `out\video1\remake\intent.yaml`:

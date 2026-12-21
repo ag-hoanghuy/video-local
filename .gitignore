@@ -11,3 +11,4 @@ capsule-cinema/output/
 HANDOFF*.md
 __pycache__/
 *.pyc
+**/node_modules/

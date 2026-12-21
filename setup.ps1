@@ -144,6 +144,28 @@ if (Test-Path $VnPy) {
     & $VnPy -m pip install "vieneu>=3.8,<4" "tokenizers>=0.20,<1"
     if ($LASTEXITCODE -eq 0) { Ok "giọng đọc VieNeu" } else { Warn "Không cài được VieNeu. Vẫn dùng được giọng Edge." }
 } else { Warn "Không tạo được môi trường cho VieNeu. Vẫn dùng được giọng Edge." }
+# Dựng cảnh chữ + đồ họa bằng code (tools\dung_code.py): HyperFrames, cần Node.js 22.19 trở lên.
+# Là phần thêm: không có Node thì bỏ qua. Tải khoảng 100 MB thư viện + 200 MB trình duyệt để render.
+$env:HYPERFRAMES_NO_TELEMETRY = "1"; $env:DO_NOT_TRACK = "1"; $env:HYPERFRAMES_SKIP_SKILLS = "1"
+$HfDir = Join-Path $Root "hyperframes"
+$HfBin = Join-Path $HfDir "node_modules\.bin\hyperframes.cmd"
+$NodeOk = $false
+if (Has "node") {
+    try { $NodeOk = ([version]((& node --version) -replace '^v', '')) -ge ([version]"22.19.0") } catch { $NodeOk = $false }
+}
+if (-not $NodeOk) {
+    Warn "Chưa có Node.js 22.19 trở lên nên bỏ qua HyperFrames (tools\dung_code.py). Cần thì cài Node từ nodejs.org rồi chạy lại setup.bat."
+} else {
+    Push-Location $HfDir
+    & npm ci --no-audit --no-fund
+    Pop-Location
+    if (Test-Path $HfBin) {
+        & $HfBin browser ensure
+        $HfOk = ($LASTEXITCODE -eq 0)
+        & $HfBin telemetry disable | Out-Null
+        if ($HfOk) { Ok "HyperFrames (dựng cảnh bằng code)" } else { Warn "HyperFrames chưa tải được trình duyệt để render. Chạy lại setup.bat." }
+    } else { Warn "Không cài được HyperFrames. Phần còn lại vẫn dùng được." }
+}
 
 # ------------------------------------------------------------------ 5. cấu hình (không có key nào)
 Say "5/8 Ghi cấu hình"
