@@ -17,12 +17,14 @@ from starlette.responses import FileResponse, JSONResponse
 from starlette.routing import Route
 
 from studio import cong_cu, dieu_phoi, giong, may
+from studio import ke_hoach as ke_hoach_
 from studio.du_an import DUOI_ANH, DUOI_VIDEO, DuAn
 from studio.may import LoiStudio
 
 WEB = Path(__file__).parent / "web"
 MAX_VIDEO, MAX_ANH = 2 << 30, 30 << 20
 CHU_SUA = {"ten", "loi", "anh", "chuyen_dong", "tieu_de"}
+CHOT_CHU, CHOT_DS = ke_hoach_.CHOT_CHU, ke_hoach_.CHOT_DS
 dp = dieu_phoi.DieuPhoi()
 
 
@@ -166,6 +168,8 @@ async def them_anh(req):
     except Exception:
         dich.unlink(missing_ok=True)
         raise LoiStudio("Không đọc được ảnh này.") from None
+    d.da.get("loai_anh", {}).pop(ten, None)  # ảnh mới cùng tên thì phải xem lại
+    d.luu()
     return gon(d)
 
 
@@ -174,6 +178,8 @@ async def bo_anh(req):
     for p in d.anh_tai_len():
         if p.name == req.query_params.get("ten"):
             p.unlink()
+            d.da.get("loai_anh", {}).pop(p.name, None)
+    d.luu()
     return gon(d)
 
 
@@ -184,8 +190,35 @@ async def ke_hoach(req):
         raise LoiStudio("Viết yêu cầu trước.")
     if not d.da["canh"]:
         raise LoiStudio("Chưa phân tích xong video mẫu.")
-    d.luu(yeu_cau=yc, giong=await chon_giong(d, x), giu_phong_cach=bool(x["giu_phong_cach"]), giu_chuyen_dong=bool(x["giu_chuyen_dong"]))
+    d.luu(yeu_cau=yc, giong=await chon_giong(d, x), giu_phong_cach=bool(x["giu_phong_cach"]), giu_chuyen_dong=bool(x["giu_chuyen_dong"]),
+          giu_chot=bool(x.get("giu_chot") and d.da.get("chot")))
     dp.giao(d, "lap")
+    return gon(d)
+
+
+async def sua_chot(req):
+    """Người dùng sửa phần "máy hiểu là"; bấm viết lại thì kịch bản theo bản này."""
+    d, x = lay(req), await req.json()
+    if not d.da.get("chot"):
+        raise LoiStudio("Chưa có kế hoạch.")
+    chot = {**d.da["chot"], **{k: str(x[k]).strip()[:200] for k in CHOT_CHU if k in x},
+            **{k: ke_hoach_.cat(x[k], 12) for k in CHOT_DS if k in x}}
+    if not chot["chu_the"]:
+        raise LoiStudio("Phải ghi video nói về gì.")
+    d.luu(chot=chot)
+    return gon(d)
+
+
+async def van_dung(req):
+    """Người dùng xem cảnh bị chấm chưa đạt và thấy ổn."""
+    d = lay(req)
+    c = d.lay_canh(req.path_params["so"])
+    if not c.get("chua_dat"):
+        raise LoiStudio("Cảnh này không bị chấm lỗi.")
+    c["chap_nhan"] = True
+    c["xong"] = d.clip(c).is_file()
+    con = any(x.get("chua_dat") and not x.get("chap_nhan") for x in d.da["canh"])
+    d.luu(**({} if con else {"trang_thai": "dung", "loi": ""}))
     return gon(d)
 
 
@@ -202,8 +235,12 @@ async def sua_canh(req):
         cc = cong_cu.doc().get(x["cong_cu"])
         if not cc or not cong_cu.co(cc):
             raise LoiStudio("Công cụ này chưa có trên máy.")
-        c["cong_cu"] = x["cong_cu"]
+        c.update(cong_cu=x["cong_cu"], cc_tay=True)
         d.xoa_clip(c)
+    if "co_san_pham" in x and bool(x["co_san_pham"]) != bool(c.get("co_san_pham")):
+        c["co_san_pham"] = bool(x["co_san_pham"])
+        if c["cong_cu"] == "wan":
+            d.xoa_clip(c)
     for k in CHU_SUA & x.keys():
         moi_ = str(x[k]).strip()[:1500]
         if moi_ != c.get(k):
@@ -233,7 +270,7 @@ async def clip_rieng(req):
         tam.replace(d.thu_muc(c) / f"rieng{d_}")
     finally:
         tam.unlink(missing_ok=True)
-    c["cong_cu"] = "tai_len"
+    c.update(cong_cu="tai_len", cc_tay=True)
     c["ngan"] = dai < c["giay"] - 0.1
     d.luu()
     return gon(d)
@@ -311,10 +348,10 @@ app = Starlette(routes=[
     _r("/api/giong", cac_giong, "GET"), Route("/api/giong/nghe", nghe_thu),
     _r(DA, doi_ten, "PATCH"), _r(DA, xoa, "DELETE"), _r(DA + "/nhan-ban", nhan_ban, "POST"),
     _r(DA, xem, "GET"), _r(DA + "/anh", them_anh, "PUT"), _r(DA + "/anh", bo_anh, "DELETE"),
-    _r(DA + "/ke-hoach", ke_hoach, "POST"), _r(DA + "/giong", dat_giong, "PATCH"), _r(DA + "/tao", tao, "POST"),
+    _r(DA + "/ke-hoach", ke_hoach, "POST"), _r(DA + "/chot", sua_chot, "PATCH"), _r(DA + "/giong", dat_giong, "PATCH"), _r(DA + "/tao", tao, "POST"),
     _r(DA + "/tiep", tiep, "POST"), _r(DA + "/dung", dung, "POST"), _r(DA + "/capcut", capcut, "POST"),
     _r(DA + "/canh/{so:int}", sua_canh, "PATCH"), _r(DA + "/canh/{so:int}/clip", clip_rieng, "PUT"),
-    _r(DA + "/canh/{so:int}/lam-lai", lam_lai, "POST"), Route(DA + "/tep/{duong:path}", tep),
+    _r(DA + "/canh/{so:int}/lam-lai", lam_lai, "POST"), _r(DA + "/canh/{so:int}/van-dung", van_dung, "POST"), Route(DA + "/tep/{duong:path}", tep),
 ], middleware=[Middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"]), Middleware(CungTrang)])
 
 

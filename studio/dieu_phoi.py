@@ -15,13 +15,15 @@ import time
 import traceback
 from pathlib import Path
 
-from studio import cong_cu, ke_hoach, kiem_tra, may
+from studio import cong_cu, ke_hoach, kiem_hinh, kiem_tra, may
+from studio.cong_cu import wan
 from studio.du_an import DuAn, kho
 from studio.may import GOC, DaDung, LoiStudio
 
 import make_voice
 
-LAM_LAI = 2  # số lần tự làm lại khi clip lỗi
+LAM_LAI = 2  # số lần tự làm lại khi clip lỗi hoặc ảnh chưa đúng yêu cầu
+LAM_LAI_CLIP = 1  # clip mất vài phút mỗi cảnh nên chỉ tự làm lại một lần
 TEN_BUOC = {"survey": "Tìm cảnh", "cut_check": "Tìm cảnh", "local": "Đo từng cảnh", "look": "Xem từng cảnh", "finish": "Tổng hợp"}
 
 
@@ -130,53 +132,194 @@ def phan_tich(d: DuAn) -> None:
 
 
 # ------------------------------------------------------------------ 2. kế hoạch
+def xem_anh_gui(d: DuAn) -> None:
+    """Nhận ra ảnh người dùng gửi là người, sản phẩm hay bối cảnh. Mỗi ảnh chỉ xem một lần."""
+    biet = d.da.get("loai_anh", {})
+    moi = [p for p in d.anh_tai_len() if p != d.logo() and p.name not in biet]
+    if moi:
+        d.luu(buoc="Xem ảnh bạn gửi")
+        d.luu(loai_anh={**biet, **{p.name: kiem_hinh.xem_anh_gui(p, d.dung) for p in moi}})
+
+
 def lap(d: DuAn) -> None:
     may.nha_comfy()
+    xem_anh_gui(d)
 
-    def tien(x, n):
-        d.luu(buoc="Viết kịch bản", tien=[x, n])
+    def tien(x, n, b="Viết kịch bản"):
+        d.luu(buoc=b, tien=[x, n])
 
     d.luu(buoc="Hiểu yêu cầu")
     nhap = copy.deepcopy(d.da)  # viết xong hết mới thay kế hoạch cũ, lỗi giữa chừng thì không để lại kế hoạch dở
-    ke_hoach.lap(nhap, d.dung, tien)
-    d.luu(canh=nhap["canh"], chung=nhap["chung"], **({} if d.da.get("ten_rieng") else {"ten": nhap["ten"]}))
+    ke_hoach.lap(nhap, d.dung, tien, bool(d.da.get("giu_chot")))
+    d.luu(canh=nhap["canh"], chung=nhap["chung"], chot=nhap["chot"], giu_chot=False,
+          **({} if d.da.get("ten_rieng") else {"ten": nhap["ten"]}))
     for c in d.da["canh"]:
         d.xoa_clip(c)
-    (d.goc / "nhan_vat.png").unlink(missing_ok=True)
+    for ten in ("nhan_vat.png", "san_pham.png"):
+        (d.goc / ten).unlink(missing_ok=True)
 
 
 # ------------------------------------------------------------------ 3. tạo video
+def da_lam(d: DuAn, c: dict) -> bool:
+    return bool(c["xong"] and d.clip(c).is_file())
+
+
+def bo_ban_hong(d: DuAn, c: dict) -> None:
+    """Bỏ thứ vừa bị chấm chưa đạt để làm lại: clip hỏng thì giữ ảnh, ảnh hỏng thì vẽ lại."""
+    nhac = c.get("nhac", "")
+    d.xoa_clip(c, ca_anh=not d.clip(c).is_file())
+    c["nhac"] = nhac
+
+
+def cham(d: DuAn, c: dict, hinh: list[Path]) -> bool:
+    """Qwen chấm một cảnh, ghi lý do nếu chưa đạt."""
+    chung = d.da["chung"]
+    vat = chung.get("ten_vat", "") if c.get("co_san_pham") else ""
+    chuan = wan.anh_chuan(d, "san_pham")[:1] if vat else []
+    c.pop("chua_kiem", None)
+    ta = f"{c['anh']} {c['chuyen_dong'] if len(hinh) > 1 else ''}"
+    try:
+        loi, nhac = kiem_hinh.cham(hinh, ta, vat, d.dung, chuan[0] if chuan else None, bool(vat and d.anh_loai("san_pham")))
+    except LoiStudio as exc:  # Qwen trả lời hỏng thì không bỏ cảnh, nhưng phải báo là chưa kiểm
+        c["chua_kiem"] = str(exc)[:120]
+        loi, nhac = [], []
+    c.update(chua_dat="; ".join(loi), nhac=". ".join(nhac))
+    if loi:
+        with d.nhat_ky.open("a", encoding="utf-8") as fh:
+            fh.write(f"cảnh {c['so']} chưa đạt ({'clip' if len(hinh) > 1 else 'ảnh'}): {c['chua_dat']}\n")
+    return not loi
+
+
+def thu_goc(d: DuAn, ten: str, nhac: str) -> None:
+    (d.goc / f"{ten}.png").unlink(missing_ok=True)
+    try:
+        wan.ve_goc(d, ten, nhac)
+    except (DaDung, LoiStudio):
+        raise
+    except Exception as exc:  # thiếu ảnh chuẩn vẫn làm được từng cảnh
+        with d.nhat_ky.open("a", encoding="utf-8") as fh:
+            fh.write(f"ảnh chuẩn {ten}: {exc}\n")
+
+
+def ve_goc(d: DuAn, kiem: bool) -> None:
+    """Vẽ và kiểm ảnh chuẩn của nhân vật, sản phẩm trước, vì mọi cảnh đều theo nó."""
+    can = [t for t in wan.can_anh_goc(d) if t not in d.da["chung"].get("goc_dat", [])]
+    nhac: dict[str, str] = {}
+    for _ in range(LAM_LAI + 1):
+        for t in can:
+            if d.dung():
+                raise DaDung
+            d.luu(buoc="Vẽ nhân vật, sản phẩm", tien=[0, 0])
+            if t in nhac or not (d.goc / f"{t}.png").is_file():
+                thu_goc(d, t, nhac.get(t, ""))
+        if not (can and kiem):
+            return
+        may.nha_comfy()
+        d.luu(buoc="Kiểm ảnh")
+        for t in [t for t in can if (d.goc / f"{t}.png").is_file()]:
+            vat = d.da["chung"]["ten_vat"] if t == "san_pham" else ""
+            try:
+                loi, nh = kiem_hinh.cham([d.goc / f"{t}.png"], d.da["chung"][t], vat, d.dung)
+            except LoiStudio:
+                loi, nh = [], []
+            if loi:
+                nhac[t] = ". ".join(nh)
+            else:
+                can.remove(t)
+                d.da["chung"]["goc_dat"] = [*d.da["chung"].get("goc_dat", []), t]
+        may.nha_ollama()
+        d.luu()
+    for t in can:  # ảnh chuẩn sai thì cảnh nào cũng sai theo: thà không dùng
+        (d.goc / f"{t}.png").unlink(missing_ok=True)
+
+
+def ve_anh(d: DuAn, can: list[dict], ds: dict, kiem: bool) -> None:
+    """Vẽ hết ảnh rồi mới kiểm hết, để card chỉ phải đổi model một lần mỗi vòng. Cảnh chưa đạt thì vẽ lại."""
+    for lan in range(LAM_LAI + 1):
+        can = [c for c in can if not c.get("anh_dat") and not (c.get("chap_nhan") and (d.thu_muc(c) / "anh.png").is_file())]
+        for i, c in enumerate(can):
+            d.luu(buoc="Vẽ lại ảnh chưa đạt" if lan else "Vẽ ảnh", tien=[i, len(can)])
+            if c.get("chua_dat"):
+                bo_ban_hong(d, c)
+            thu(d, c, lambda c=c: cong_cu.nap(ds[c["cong_cu"]]).chuan_bi(c, d))
+        can = [c for c in can if not c["loi_bao"]]
+        if not (can and kiem):
+            return
+        may.nha_comfy()
+        for i, c in enumerate(can):
+            d.luu(buoc="Kiểm ảnh", tien=[i, len(can)])
+            c["anh_dat"] = cham(d, c, [d.thu_muc(c) / "anh.png"])
+        may.nha_ollama()
+        d.luu()
+
+
+def lam_clip(d: DuAn, can: list[dict], ds: dict, kiem: bool) -> None:
+    for lan in range(LAM_LAI_CLIP + 1):
+        for i, c in enumerate(can):
+            d.luu(buoc="Làm lại cảnh chưa đạt" if lan else "Làm cảnh", tien=[i, len(can)], dang_lam=c["so"])
+            if c.get("chua_dat") and not c.get("chap_nhan"):
+                bo_ban_hong(d, c)
+            if not c["loi_bao"] and not da_lam(d, c):
+                if kiem and hasattr(cong_cu.nap(ds[c["cong_cu"]]), "chuan_bi") and not c.get("chap_nhan"):
+                    c["clip_dat"] = False  # chưa kiểm; tắt máy lúc này thì lần sau vẫn kiểm
+                thu(d, c, lambda c=c: lam_canh(d, c, cong_cu.nap(ds[c["cong_cu"]])))
+        can = [c for c in can if da_lam(d, c) and c.get("clip_dat") is False]
+        if not (can and kiem):
+            return
+        may.nha_comfy()
+        for i, c in enumerate(can):
+            d.luu(buoc="Kiểm clip", tien=[i, len(can)])
+            c["clip_dat"] = cham(d, c, kiem_tra.khung_xem(d.clip(c), d.thu_muc(c), d.giay_canh(c)))
+        may.nha_ollama()
+        can = [c for c in can if not c["clip_dat"]]
+        for c in can:
+            c["xong"] = False
+        d.luu()
+
+
 def tao(d: DuAn) -> None:
     ds = cong_cu.doc()
-    con = [c for c in d.da["canh"] if not (c["xong"] and d.clip(c).is_file())]
+    con = [c for c in d.da["canh"] if not da_lam(d, c) or c.get("clip_dat") is False and not c.get("chap_nhan")]
     for c in con:
         if not cong_cu.co(ds[c["cong_cu"]]):
             raise LoiStudio(f"Cảnh {c['so']}: công cụ này chưa có trên máy.")
         if c["cong_cu"] == "tai_len" and not d.clip_rieng(c):
             raise LoiStudio(f"Cảnh {c['so']} chưa có clip. Tải clip lên hoặc đổi cách làm.")
-    if any("comfyui" in ds[c["cong_cu"]]["can"] for c in con):
+    ai = [c for c in con if hasattr(cong_cu.nap(ds[c["cong_cu"]]), "chuan_bi")]
+    kiem = bool(ai) and may.ollama_chay()
+    if ai:
         if not may.comfy_chay():
             raise LoiStudio("Chưa bật ComfyUI. Chạy start-studio.bat rồi bấm Tiếp tục.")
+        if kiem:
+            xem_anh_gui(d)
+        else:
+            for c in ai:
+                c["chua_kiem"] = "Ollama chưa bật"
         may.nha_ollama()
-
-    chuan_bi = [c for c in con if hasattr(cong_cu.nap(ds[c["cong_cu"]]), "chuan_bi")]
-    for i, c in enumerate(chuan_bi):  # vẽ hết ảnh trước, để card chỉ phải đổi model một lần
-        d.luu(buoc="Vẽ ảnh", tien=[i, len(chuan_bi)])
-        thu(d, c, lambda c=c: cong_cu.nap(ds[c["cong_cu"]]).chuan_bi(c, d))
-    for i, c in enumerate(con):
-        d.luu(buoc="Làm cảnh", tien=[i, len(con)], dang_lam=c["so"])
-        if not c["loi_bao"]:
-            thu(d, c, lambda c=c: lam_canh(d, c, cong_cu.nap(ds[c["cong_cu"]])))
+        ve_goc(d, kiem)
+        ve_anh(d, [c for c in ai if not d.clip(c).is_file()], ds, kiem)
+    lam_clip(d, [c for c in con if not c.get("chua_dat") or c.get("chap_nhan") or d.clip(c).is_file()], ds, kiem)
     hong = [c["so"] for c in d.da["canh"] if not c["xong"]]
     if hong:
         for c in con:
             if c["loi_bao"]:
                 print(f"cảnh {c['so']}: {c['loi_bao']}", flush=True)
             c["loi_bao"] = ""  # bấm Tiếp tục thì được thử lại
-        raise LoiStudio(f"Cảnh {', '.join(map(str, hong))} chưa làm được. Bấm Tiếp tục để thử lại, hoặc đổi cách làm.")
-    if "comfyui" in {x for c in con for x in ds[c["cong_cu"]]["can"]}:
+        chua_dat = [c["so"] for c in d.da["canh"] if c.get("chua_dat") and not c["xong"]]
+        may_loi = [so for so in hong if so not in chua_dat]
+        cau = []
+        if may_loi:
+            cau.append(f"Cảnh {', '.join(map(str, may_loi))} chưa làm được. Bấm Tiếp tục để thử lại, hoặc đổi cách làm.")
+        if chua_dat:
+            goi_y = " Thêm ảnh thật của sản phẩm sẽ dễ đúng hơn." if d.da["chung"].get("ten_vat") and not d.anh_loai("san_pham") else ""
+            cau.append(f"Cảnh {', '.join(map(str, chua_dat))} chưa đúng yêu cầu. Bấm Vẫn dùng nếu thấy ổn, hoặc Tiếp tục để làm lại.{goi_y}")
+        raise LoiStudio(" ".join(cau))
+    if ai:
         may.nha_comfy()
     ghep(d)
+    chua = [str(c["so"]) for c in d.da["canh"] if c.get("chua_kiem")]
+    if chua:
+        d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(chua)}: Qwen chưa kiểm được hình, tự xem lại."])
 
 
 def thu(d: DuAn, c: dict, viec) -> None:

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import base64
+import io
 import json
 import os
 import re
@@ -127,19 +129,32 @@ def thong_tin(video: Path) -> dict:
 
 
 # ------------------------------------------------------------------ Qwen
-def hoi_qwen(he_thong: str, cau: str, khuon: dict, kiem=lambda d: None, dung=lambda: False, lan: int = 3) -> dict:
+def anh_nho(p: Path, canh: int = 768) -> str:
+    """Ảnh thu nhỏ, mã base64 để gửi cho Qwen."""
+    from PIL import Image
+
+    with Image.open(p) as im:
+        im = im.convert("RGB")
+        im.thumbnail((canh, canh))
+        b = io.BytesIO()
+        im.save(b, "JPEG", quality=88)
+    return base64.b64encode(b.getvalue()).decode()
+
+
+def hoi_qwen(he_thong: str, cau: str, khuon: dict, kiem=lambda d: None, dung=lambda: False, lan: int = 3,
+             anh: list[Path] = (), nong: float = 0.6) -> dict:
     """Hỏi Qwen, bắt trả JSON theo khuôn; `kiem` ném ValueError nếu nội dung chưa đạt thì hỏi lại."""
-    loi = ""
+    loi, hinh = "", [anh_nho(p) for p in anh]
     for i in range(lan):
         if dung():
             raise DaDung
-        tin = [{"role": "system", "content": he_thong}, {"role": "user", "content": cau}]
+        tin = [{"role": "system", "content": he_thong}, {"role": "user", "content": cau, **({"images": hinh} if hinh else {})}]
         if loi:
             tin.append({"role": "user", "content": f"Lần trước sai: {loi}. Trả lại JSON đầy đủ, đúng yêu cầu."})
         try:
             r = requests.post(ollama_url() + "/api/chat", timeout=900, json={
                 "model": model_qwen(), "messages": tin, "stream": False, "think": False, "format": khuon,
-                "keep_alive": "5m", "options": {"num_ctx": 16384, "temperature": 0.6 + 0.1 * i}})
+                "keep_alive": "5m", "options": {"num_ctx": 16384, "temperature": nong + 0.1 * i}})
         except requests.Timeout:
             raise LoiStudio("Qwen trả lời quá lâu. Thử lại.") from None
         except requests.RequestException:

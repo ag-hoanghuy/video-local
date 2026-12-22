@@ -17,10 +17,12 @@ Bấm đúp `setup.bat` rồi chờ. Lỗi mạng giữa chừng thì chạy l�
 Bấm đúp `start-studio.bat`, trình duyệt tự mở. Bấm **Tạo dự án**, rồi:
 
 1. **Phân tích:** thả video mẫu vào.
-2. **Sáng tạo:** viết muốn đổi thành gì, bấm **Lập kế hoạch**. Xem từng cảnh: bấm tên cảnh để sửa lời, đổi cách làm, hoặc dùng clip của mình. Rồi bấm **Tạo video**.
+2. **Sáng tạo:** viết muốn đổi thành gì, bấm **Lập kế hoạch**. Xem ô **Máy hiểu là**, sai thì bấm **Sửa** rồi **Viết lại theo đây**. Bấm tên cảnh để sửa lời, đổi cách làm, hoặc dùng clip của mình. Rồi bấm **Tạo video**.
 3. **Xuất bản:** xem, làm lại cảnh xấu, tải MP4 hoặc mở thư mục cho CapCut.
 
 - Thêm ảnh nhân vật, sản phẩm để giữ đúng mặt và đồ. File tên có chữ `logo` thì được đặt vào cảnh logo.
+- Studio tự xem lại từng ảnh, từng clip. Sai yêu cầu thì tự làm lại, vẫn sai thì báo đỏ kèm lý do: bấm **Vẫn dùng** hoặc **Làm lại**.
+- Bán sản phẩm thật thì nên **Thêm ảnh** của nó, máy tự vẽ dễ sai hình dáng.
 - **Giọng đọc:** 25 giọng VieNeu, gõ để tìm, bấm **Nghe thử**. Chọn **Tắt lời** nếu không cần.
 - Nhiều dự án thì xếp hàng chạy lần lượt. Nhân bản để thử hướng khác mà không mất bản cũ.
 - Tắt giữa chừng thì mở lại, chọn dự án, bấm **Tiếp tục**.

@@ -135,8 +135,10 @@ class DuAn:
     def anh_tai_len(self) -> list[Path]:
         return sorted((self.goc / "anh").glob("*")) if (self.goc / "anh").is_dir() else []
 
-    def anh_tham_khao(self) -> list[Path]:
-        return [p for p in self.anh_tai_len() if "logo" not in p.stem.lower()]
+    def anh_loai(self, loai: str) -> list[Path]:
+        """Ảnh người dùng gửi theo loại Qwen nhận ra (nguoi, san_pham, boi_canh); chưa nhận được thì coi như loại nào cũng hợp."""
+        biet = self.da.get("loai_anh", {})
+        return [p for p in self.anh_tai_len() if p != self.logo() and biet.get(p.name, {}).get("loai", loai) == loai]
 
     def logo(self) -> Path | None:
         return next((p for p in self.anh_tai_len() if "logo" in p.stem.lower()), None)
@@ -160,19 +162,25 @@ class DuAn:
     def giay_canh(self, canh: dict) -> float:
         return canh["khung"] / dung_code.fps_value(self.da["fps"])
 
+    def bo_ket_qua(self, canh: dict, ca_anh: bool) -> None:
+        """Bỏ dấu đạt / chưa đạt của lần kiểm trước."""
+        for k in ("chua_dat", "nhac", "chap_nhan", "clip_dat", "chua_kiem", *(["anh_dat"] if ca_anh else [])):
+            canh.pop(k, None)
+        canh.update(xong=False, loi_bao="")
+
     def xoa_clip(self, canh: dict, ca_anh: bool = True) -> None:
         """Bỏ kết quả cũ của một cảnh (giữ clip người dùng tải lên)."""
         for p in self.thu_muc(canh).iterdir():
             if p.is_file() and not p.name.startswith("rieng.") and (ca_anh or p.name != "anh.png"):
                 p.unlink()
-        canh.update(xong=False, loi_bao="")
+        self.bo_ket_qua(canh, ca_anh)
 
     def xoa_clip_tru(self, canh: dict, giu: Path) -> None:
         """Thay clip người dùng tải lên: bỏ clip cũ và kết quả cũ, giữ file vừa nhận."""
         for p in self.thu_muc(canh).iterdir():
             if p.is_file() and p != giu:
                 p.unlink()
-        canh.update(xong=False, loi_bao="")
+        self.bo_ket_qua(canh, True)
 
     def lay_canh(self, so: int) -> dict:
         for c in self.da["canh"]:

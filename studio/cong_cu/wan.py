@@ -51,27 +51,50 @@ def _anh(nc, dest: Path, prompt: str, refs: list[Path]) -> None:
          seed=random.randint(1, 2**48))
 
 
+def can_anh_goc(nc) -> list[str]:
+    """Ảnh chuẩn cần vẽ trước để người và sản phẩm giống nhau ở mọi cảnh. Có ảnh thật người dùng gửi thì khỏi vẽ."""
+    chung, canh = nc.da["chung"], [c for c in nc.da["canh"] if c["cong_cu"] == "wan"]
+    return [ten for ten, can in (
+        ("nhan_vat", chung["nhan_vat"] and any(c.get("co_nguoi") for c in canh) and not nc.anh_loai("nguoi")),
+        ("san_pham", chung.get("ten_vat") and any(c.get("co_san_pham") for c in canh) and not nc.anh_loai("san_pham"))) if can]
+
+
+def ve_goc(nc, ten: str, nhac: str = "") -> Path:
+    chung, dest = nc.da["chung"], nc.goc / f"{ten}.png"
+    ta = (f"Portrait, waist up, facing camera, empty hands, plain background. {chung['nhan_vat']}" if ten == "nhan_vat" else
+          f"Product photo of one {chung['ten_vat']}, whole object in frame, plain light background. {chung['san_pham']}. No people, no text, no logo")
+    _anh(nc, dest, f"{ta}. {chung['phong_cach']}. {nhac}".strip(), [])
+    return dest
+
+
+def anh_chuan(nc, ten: str) -> list[Path]:
+    """Ảnh thật của người dùng, không có thì ảnh chuẩn máy đã vẽ."""
+    p = nc.goc / f"{ten}.png"
+    return nc.anh_loai({"nhan_vat": "nguoi"}.get(ten, ten))[:2] or ([p] if p.is_file() else [])
+
+
 def chuan_bi(canh: dict, nc) -> None:
     dest = nc.thu_muc(canh) / "anh.png"
     if dest.is_file():
         return
     chung = nc.da["chung"]
-    refs = nc.anh_tham_khao()
-    nguoi = canh.get("co_nguoi") and chung["nhan_vat"]
-    if nguoi and not refs:  # một ảnh gốc của nhân vật để mọi cảnh cùng một khuôn mặt
-        goc = nc.goc / "nhan_vat.png"
-        if not goc.is_file():
-            _anh(nc, goc, f"Portrait, waist up, facing camera, plain background. {chung['nhan_vat']}. {chung['phong_cach']}", [])
-        refs = [goc]
-    phan = [canh["anh"]]
+    nguoi, vat = canh.get("co_nguoi") and chung["nhan_vat"], canh.get("co_san_pham") and chung.get("ten_vat")
+    refs, phan = [], [canh["anh"]]
+
+    def them(ds: list[Path], cau: str) -> str:
+        moi = [p for p in ds if p not in refs][:4 - len(refs)]
+        refs.extend(moi)
+        return f" ({cau} image {refs.index(moi[0]) + 1})" if moi else ""
+
     if nguoi:
-        phan.append(f"The person: {chung['nhan_vat']}" + (", same face, hair and outfit as in the reference image" if refs else ""))
-    if chung["san_pham"]:
-        phan.append(f"Main subject if visible: {chung['san_pham']}")
-    phan += [f"Setting: {chung['boi_canh']}" if chung["boi_canh"] else "", chung["phong_cach"],
-             canh["kieu"] if nc.da["giu_phong_cach"] and canh["kieu"].isascii() else "",
+        phan.append(f"The person: {chung['nhan_vat']}" + them(anh_chuan(nc, "nhan_vat"), "same face, hair and outfit as in reference"))
+    if vat:
+        phan.append(f"The {chung['ten_vat']}: {chung['san_pham']}" + them(anh_chuan(nc, "san_pham"), "exactly the same object as in reference"))
+    dia_diem = them([p for p in nc.anh_loai("boi_canh") if nc.da.get("loai_anh", {}).get(p.name)], "same place as in reference")
+    phan += [f"Setting: {chung['boi_canh']}{dia_diem}" if chung["boi_canh"] else "", chung["phong_cach"],
+             canh["kieu"] if nc.da["giu_phong_cach"] and canh["kieu"].isascii() else "", canh.get("nhac", ""),
              "No text, no letters, no logo, no watermark"]
-    _anh(nc, dest, ". ".join(p.strip().rstrip(".") for p in phan if p.strip()) + ".", refs[:4])
+    _anh(nc, dest, ". ".join(p.strip().rstrip(".") for p in phan if p.strip()) + ".", refs)
 
 
 def lam(canh: dict, nc) -> None:

@@ -32,3 +32,13 @@ def loi_clip(video: Path, giay: float, rong: int, cao: int, xet_dung_hinh: bool 
     if xet_dung_hinh and len(k) > 2 and np.abs(np.diff(k, axis=0)).mean() < 0.05:
         return "hình đứng im"
     return ""
+
+
+def khung_xem(video: Path, thu_muc: Path, giay: float) -> list[Path]:
+    """Ba khung hình đầu, giữa, cuối của clip để Qwen xem."""
+    ra = []
+    for i, phan in enumerate((0.15, 0.5, 0.9), 1):
+        p = thu_muc / f"xem_{i}.jpg"
+        may.ffmpeg("-ss", f"{giay * phan:.2f}", "-i", video, "-frames:v", "1", "-vf", "scale=-2:768", "-update", "1", p)
+        ra.append(p)
+    return ra
