@@ -25,7 +25,7 @@ Bấm đúp `start-studio.bat`, trình duyệt tự mở. Bấm **Tạo dự án
 - Nhiều dự án thì xếp hàng chạy lần lượt. Nhân bản để thử hướng khác mà không mất bản cũ.
 - Tắt giữa chừng thì mở lại, chọn dự án, bấm **Tiếp tục**.
 - Mỗi dự án nằm ở `out\studio\<mã>`. Lỗi thì xem `nhat_ky.txt` trong đó.
-- Chưa có: nhạc nền, khớp miệng, bắt chước động tác, quay web, 3D (trên web hiện mờ).
+- Chưa có: nhạc nền, khớp miệng, bắt chước động tác, quay web, 3D.
 
 Muốn tự gõ từng lệnh thì xem tiếp bên dưới.
 

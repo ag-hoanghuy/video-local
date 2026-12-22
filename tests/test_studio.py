@@ -139,6 +139,11 @@ def test_chon_cong_cu():
     assert ke_hoach.chon_cong_cu("live_action", "R04-precise-motion", qt, ds) == ("wan", "wan_animate")
 
 
+def test_web_chi_hien_cong_cu_da_noi(moi_truong):
+    ds = moi_truong[0].get("/api/may").json()["cong_cu"]
+    assert {c["id"] for c in ds} == {"wan", "code", "tai_len"}
+
+
 def test_quy_tac_chi_goi_cong_cu_co_khai_bao():
     qt, ds = ke_hoach.doc_quy_tac(), cong_cu.doc()
     for uu_tien in [*qt["nhan"].values(), *qt["quy_tac_rea"].values(), qt["mac_dinh"]]:

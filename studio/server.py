@@ -87,7 +87,7 @@ async def trang(req):
 async def may_nay(req):
     ol, cf = await run_in_threadpool(may.ollama_chay), await run_in_threadpool(may.comfy_chay)
     return {"ollama": ol, "comfyui": cf,
-            "cong_cu": [{"id": c["id"], "ten": c["ten"], "co": cong_cu.co(c)} for c in cong_cu.doc().values()]}
+            "cong_cu": [{"id": c["id"], "ten": c["ten"], "co": cong_cu.co(c)} for c in cong_cu.doc().values() if c.get("code")]}
 
 
 async def danh_sach(req):
