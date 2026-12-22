@@ -30,7 +30,7 @@ HELP = {
     "decompose.engine": "video model to plan the remake for (an id from rea-video models); defaults to prefs engine, then minimax-h3",
     "decompose.meta": 'platform metadata JSON, for example {"aigc": true, "music": {"title": "xx", "author": "yy", "is_original": false, "popular": true}}',
     "decompose.no_asr": "skip local speech recognition (runs only with rea-video[asr]: transcribes lines and timing from the vocal stem; downloads about 160 MB on first use)",
-    "decompose.asr_lang": "speech language: auto (default, SenseVoice detects Chinese / English / Japanese / Korean / Cantonese), bn Bengali (downloads about 90 MB on first use); set a default with prefs asr_lang",
+    "decompose.asr_lang": "speech language: auto (default, SenseVoice detects Chinese / English / Japanese / Korean / Cantonese), bn Bengali (downloads about 90 MB on first use), vi Vietnamese (Whisper turbo, downloads about 560 MB on first use); set a default with prefs asr_lang",
     "decompose.no_speakers": "skip speaker separation (runs only with rea-video[asr]: finds who speaks when and writes stems/voice_S1.wav per speaker; downloads about 35 MB on first use)",
     "decompose.no_survey": "with VLM, skip the overview and close-up pass (use only the cut detector's cuts)",
     "decompose.no_stems": "skip voice / music separation (by default writes stems/original.wav, vocals.wav, music.wav)",

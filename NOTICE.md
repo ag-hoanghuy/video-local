@@ -14,6 +14,7 @@ Những chỗ video-local đã thay đổi (theo Apache-2.0 mục 4b):
 - `capsule-cinema/.gitignore`: bỏ dòng `local-channels/` để thư mục overlay được đưa lên git.
 - `capsule-cinema/lib/custom_tools/image_generation/reference_image_tool.py`: engine mặc định lấy từ `CAPSULE_CINEMA_DEFAULT_IMAGE_ENGINE`, không còn gắn cứng Seedream. Đã thêm `local-flux2-klein` vào nhóm prompt tiếng Anh.
 - `rea-video/rea_video/capabilities/models/local-comfyui.yaml` (mới): khai báo model `local-wan-2.2` và `local-wan-2.2-14b`.
+- `rea-video/rea_video/speech.py` (kèm `util.py`, `cli.py`, `cli_en.py`, `memory.py`): thêm `--asr-lang vi` (nghe tiếng Việt bằng Whisper turbo), sửa cách đếm từ có dấu tiếng Việt.
 - `rea-video/rea_video/remake.py` và `capsule-cinema/lib/src/remake_assembly.py`: bước ghép không chép tiếng của video gốc vào `remake.mp4` nữa (video ra không có tiếng). `compare.mp4` vẫn giữ tiếng gốc để so sánh.
 
 ## Thư viện giọng đọc
@@ -37,6 +38,8 @@ Những chỗ video-local đã thay đổi (theo Apache-2.0 mục 4b):
 - ComfyUI `v0.49.0`, https://github.com/Comfy-Org/ComfyUI, GPL-3.0.
   - Repo này không sửa và không kèm theo ComfyUI, chỉ gọi nó qua HTTP.
 - Model đọc video: Qwen3-VL 8B qua Ollama (`qwen3-vl:8b`), Apache-2.0.
+- Model nghe tiếng Việt: OpenAI Whisper large-v3-turbo, MIT, bản onnx của sherpa-onnx (https://github.com/k2-fsa/sherpa-onnx, Apache-2.0).
+  - Chỉ tải khi dùng `--asr-lang vi` lần đầu, vào `%USERPROFILE%\.cache\rea-video\models`.
 - FLUX.2 klein 4B, Apache-2.0: https://huggingface.co/Comfy-Org/Flux-2-Klein-4B
   - Tải về ba file: model, text encoder Qwen3 4B, VAE.
 - Wan 2.2 TI2V-5B và I2V-14B, Apache-2.0: https://huggingface.co/Comfy-Org/Wan-2.2

@@ -8,6 +8,7 @@ makes a recognizer invent words.
 
 SenseVoice has no Bengali: it hears Bengali as English, Japanese or Korean and writes nonsense in those. `--asr-lang bn`
 ($REA_ASR_LANG) swaps in a Bengali streaming zipformer (about 90 MB, from Vosk) behind the same voice-activity cuts.
+It has no Vietnamese either: `--asr-lang vi` swaps in Whisper large-v3-turbo (int8, about 560 MB, on the CPU).
 
 The text is a machine transcript. On-screen subtitles and a VLM's transcript outrank it wherever they exist.
 """
@@ -41,6 +42,14 @@ LANGS = ("zh", "en", "ja", "ko", "yue")
 BN_MODEL_DIR = "sherpa-onnx-streaming-zipformer-bn-vosk-2026-02-09"
 BN_ARCHIVE_SHA256 = "1bc89d81ee33ba7ddef8454736aeeb55e3cc1593274272485c6da342202b4b18"
 BN_MODEL_FILES = ("encoder.onnx", "decoder.onnx", "joiner.onnx", "tokens.txt")
+# --asr-lang vi: OpenAI Whisper large-v3-turbo, exported to onnx by sherpa-onnx (video-local addition)
+VI_MODEL_DIR = "sherpa-onnx-whisper-turbo"
+VI_ARCHIVE_SHA256 = "b11acbbcd660b44a8e0df33724feb5aaa709cf65668f2823d59f656312544f22"
+VI_MIN_SHERPA = (2, 0, 2)  # the first release whose Whisper token limit can be raised
+# Whisper stops after 6 tokens per second of sound by default. Vietnamese accents take several tokens a word, so every line
+# came out cut short; at 20 the limit is out of the way and the decoder stops at its own end-of-text.
+VI_TOKENS_PER_S = "20"
+VI_MODEL_FILES = ("turbo-encoder.int8.onnx", "turbo-decoder.int8.onnx", "turbo-tokens.txt")
 TAIL_PAD_S = 0.66  # silence fed after a stretch: a streaming encoder holds back its last frames until it sees what follows
 
 
@@ -120,6 +129,18 @@ def ensure_bn_models() -> tuple[Path, Path]:
     return _ensure_archive(BN_MODEL_DIR, BN_ARCHIVE_SHA256, BN_MODEL_FILES, "90 MB"), vad
 
 
+def ensure_vi_models() -> tuple[Path, Path]:
+    """-> (folder with Whisper turbo's encoder / decoder / tokens, vad model)."""
+    vad = _ensure_vad()
+    return _ensure_archive(VI_MODEL_DIR, VI_ARCHIVE_SHA256, VI_MODEL_FILES, "560 MB"), vad
+
+
+def _sherpa_version() -> tuple[int, ...]:
+    from importlib.metadata import version
+
+    return tuple(int(n) for n in re.findall(r"\d+", version("sherpa-onnx"))[:3])
+
+
 def _stretches(x: np.ndarray, vad_model: Path) -> list[tuple[float, np.ndarray]]:
     """Spoken stretches of a 16 kHz mono track: (start second, samples)."""
     import sherpa_onnx
@@ -192,10 +213,12 @@ def _sentences(start: float, end: float, text: str) -> list[dict]:
     return out
 
 
-def _decode(rec, samples: np.ndarray, streaming: bool) -> tuple[str, str, str, str]:
+def _decode(rec, samples: np.ndarray, streaming: bool, options: dict[str, str] | None = None) -> tuple[str, str, str, str]:
     """One spoken stretch -> (text, language heard, emotion heard, sound event heard: laughter / applause / cry); the last
     three empty when the recognizer does not say."""
     st = rec.create_stream()
+    for k, v in (options or {}).items():
+        st.set_option(k, v)
     st.accept_waveform(SR, samples)
     if streaming:
         st.accept_waveform(SR, np.zeros(int(TAIL_PAD_S * SR), dtype=np.float32))
@@ -208,10 +231,19 @@ def _decode(rec, samples: np.ndarray, streaming: bool) -> tuple[str, str, str, s
             emotion_tag(getattr(st.result, "emotion", "")), event_tag(getattr(st.result, "event", "")))
 
 
+def _once(text: str) -> str:
+    """Whisper sometimes writes a whole line two or more times over: keep it once. Under four words it may be real speech."""
+    words = text.split()
+    for n in range(4, len(words) // 2 + 1):
+        if len(words) % n == 0 and words == words[:n] * (len(words) // n):
+            return " ".join(words[:n])
+    return text
+
+
 def transcribe(audio: str | Path, language: str | None = None, threads: int = 2, turns: list[dict] | None = None) -> dict:
     """{"ok", "engine", "language", "lines": [{"start", "end", "text"}]}; ok=False with a reason when it cannot run.
-    language: None follows --asr-lang ($REA_ASR_LANG, default auto); "bn" is the Bengali model, anything else is a hint
-    for SenseVoice ("auto" lets it detect each line).
+    language: None follows --asr-lang ($REA_ASR_LANG, default auto); "bn" is the Bengali model, "vi" is Whisper in
+    Vietnamese, anything else is a hint for SenseVoice ("auto" lets it detect each line).
     turns: who speaks when (speakers.diarize). A stretch of speech is then cut where the speaker changes, so two
     people answering each other without a pause become two lines, and every line carries its "speaker"."""
     if not available():
@@ -223,12 +255,22 @@ def transcribe(audio: str | Path, language: str | None = None, threads: int = 2,
         import sherpa_onnx
 
         lang = language or asr_lang()
+        options: dict[str, str] = {}
         if lang == "bn":
             d, vad_model = ensure_bn_models()
             rec = sherpa_onnx.OnlineRecognizer.from_transducer(
                 tokens=str(d / "tokens.txt"), encoder=str(d / "encoder.onnx"), decoder=str(d / "decoder.onnx"),
                 joiner=str(d / "joiner.onnx"), num_threads=threads, sample_rate=SR, feature_dim=80)
             engine = "zipformer-bn-vosk (sherpa-onnx)"
+        elif lang == "vi":
+            if _sherpa_version() < VI_MIN_SHERPA:
+                raise RuntimeError("sherpa-onnx is too old for vi: pip install -U sherpa-onnx")
+            options = {"max_tokens_per_second": VI_TOKENS_PER_S}
+            d, vad_model = ensure_vi_models()
+            enc, dec, tok = (str(d / f) for f in VI_MODEL_FILES)
+            rec = sherpa_onnx.OfflineRecognizer.from_whisper(encoder=enc, decoder=dec, tokens=tok, language="vi", task="transcribe",
+                                                             num_threads=max(threads, min(6, (os.cpu_count() or 2) // 2)))
+            engine = "whisper-large-v3-turbo-int8 (sherpa-onnx)"
         else:
             model, tokens, vad_model = ensure_models()
             rec = sherpa_onnx.OfflineRecognizer.from_sense_voice(model=str(model), tokens=str(tokens), num_threads=threads, use_itn=True,
@@ -236,7 +278,9 @@ def transcribe(audio: str | Path, language: str | None = None, threads: int = 2,
             engine = "sensevoice-small-int8 (sherpa-onnx)"
         lines, langs = [], []
         for start, samples in _by_speaker(_stretches(x, vad_model), turns):
-            text, heard, emotion, event = _decode(rec, samples, streaming=lang == "bn")
+            text, heard, emotion, event = _decode(rec, samples, streaming=lang == "bn", options=options)
+            if lang == "vi":
+                text = _once(text)
             if len(text.strip("。，、！？.,!? ")) < 1:
                 continue
             got = _sentences(start, start + len(samples) / SR, text)
@@ -257,17 +301,17 @@ def transcribe(audio: str | Path, language: str | None = None, threads: int = 2,
     except Exception as exc:  # offline on first use, a broken wheel: the breakdown goes on without a transcript
         LOG.warning("speech recognition failed: %s", str(exc)[:200])
         return {"ok": False, "reason": f"{type(exc).__name__}: {str(exc)[:120]}"}
-    return {"ok": True, "engine": engine, "language": "bn" if lang == "bn" else (max(set(langs), key=langs.count) if langs else ""),
+    return {"ok": True, "engine": engine, "language": lang if lang in ("bn", "vi") else (max(set(langs), key=langs.count) if langs else ""),
             "lines": lines}
 
 
 CJK = re.compile(r"[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]")
-SCRIPT_OF = {"zh": "han", "yue": "han", "ja": "kana", "ko": "hangul", "en": "latin"}
+SCRIPT_OF = {"zh": "han", "yue": "han", "ja": "kana", "ko": "hangul", "en": "latin", "vi": "latin"}
 
 
 def _size(text: str) -> int:
     """How much was said: CJK / kana / hangul characters, plus Latin-script words."""
-    return len(CJK.findall(text)) + len(re.findall(r"[A-Za-z\u00c0-\u024f\u0980-\u09ff]+", CJK.sub(" ", text)))
+    return len(CJK.findall(text)) + len(re.findall(r"[A-Za-z\u00c0-\u024f\u0300-\u036f\u1e00-\u1eff\u0980-\u09ff]+", CJK.sub(" ", text)))
 
 
 def _script(text: str) -> str:
