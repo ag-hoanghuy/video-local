@@ -6,6 +6,7 @@ import json
 import os
 import re
 import secrets
+import shutil
 import threading
 import time
 from pathlib import Path
@@ -14,6 +15,7 @@ from studio import may
 from studio.may import GOC, LoiStudio
 
 import dung_code
+import make_voice
 
 KHOA = threading.RLock()
 DANG_CHAY = ("phan_tich", "lap", "tao")
@@ -34,6 +36,7 @@ class DuAn:
         if not f.is_file():
             raise KeyError(ma)
         self.da = json.loads(f.read_text(encoding="utf-8"))
+        self.da["giong"] = make_voice.VIENEU_VOICES.get(self.da["giong"], self.da["giong"])  # dự án cũ ghi nu / nam
         self._dung = threading.Event()
 
     @classmethod
@@ -43,9 +46,37 @@ class DuAn:
         goc.mkdir(parents=True)
         da = {"ma": ma, "ten": Path(ten).stem[:60], "luc": time.time(), "tieng": tieng, "trang_thai": "moi", "viec": "",
               "buoc": "", "tien": [0, 0], "loi": "", "yeu_cau": "", "giu_phong_cach": True, "giu_chuyen_dong": True,
-              "giong": "nu", "canh": [], "chung": {}, "chu_y": []}
+              "giong": make_voice.VIENEU_VOICES["nu"], "canh": [], "chung": {}, "chu_y": []}
         (goc / "du_an.json").write_text(json.dumps(da, ensure_ascii=False), encoding="utf-8")
         return cls(ma)
+
+    def nhan_ban(self) -> "DuAn":
+        """Dự án mới giữ phân tích, kế hoạch và clip đã làm; chưa có bản xuất."""
+        ma = time.strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(2)
+        tam, goc = kho() / f".chep-{ma}", kho() / ma
+        try:
+            shutil.copytree(self.goc, tam, ignore=lambda p, _: {"xuat", "nhat_ky.txt"} if Path(p) == self.goc else set())
+            tam.rename(goc)
+        except OSError:
+            shutil.rmtree(tam, ignore_errors=True)
+            raise LoiStudio("Không chép được dự án. Kiểm tra chỗ trống trên ổ đĩa.") from None
+        d = DuAn(ma)
+        tt, viec = (("ke_hoach", "lap") if d.da["chung"] else ("cho_yeu_cau", "phan_tich") if d.da["canh"] else ("dung", "phan_tich"))
+        d.luu(ma=ma, ten=f"{d.da['ten']} (bản sao)"[:80], luc=time.time(), trang_thai=tt, viec=viec, loi="", buoc="", chu_y=[])
+        return d
+
+    def xoa(self) -> None:
+        """Xóa hẳn thư mục dự án. Đổi tên trước: file nào đang mở thì dừng lại, không để dự án mất một nửa."""
+        di = kho() / f".xoa-{self.ma}"
+        for i in range(8):
+            try:
+                self.goc.rename(di)
+                break
+            except OSError:
+                time.sleep(0.1 * (i + 1))
+        else:
+            raise LoiStudio("File của dự án đang mở ở chỗ khác. Đóng lại rồi thử.")
+        shutil.rmtree(di, ignore_errors=True)
 
     # ---------------------------------------------------------------- lưu
     def luu(self, **doi) -> None:
@@ -87,6 +118,19 @@ class DuAn:
 
     def clip_rieng(self, canh: dict) -> Path | None:
         return next(iter(self.thu_muc(canh).glob("rieng.*")), None)
+
+    def ban_xuat(self) -> list[str]:
+        """Các bản đã xuất, cũ trước mới sau."""
+        x = self.goc / "xuat"
+        return sorted(p.name for p in x.glob("ban_*.mp4")) or (["video.mp4"] if (x / "video.mp4").is_file() else [])
+
+    def anh_bia(self) -> str:
+        """Ảnh đại diện (đường dẫn trong dự án); chưa có ảnh nào thì là video mẫu."""
+        so = [self.da["canh"][0].get("anh_mau")] if self.da["canh"] else []
+        for p in ("xuat/bia.jpg", "canh/01/anh.png", *[f"phan_tich/{s}" for s in so if s]):
+            if (self.goc / p).is_file():
+                return p
+        return next((p.name for p in self.goc.glob("mau.*") if p.suffix != ".part"), "")
 
     def anh_tai_len(self) -> list[Path]:
         return sorted((self.goc / "anh").glob("*")) if (self.goc / "anh").is_dir() else []

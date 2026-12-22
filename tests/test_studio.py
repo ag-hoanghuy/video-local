@@ -17,7 +17,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 from fake_comfyui import FakeComfyUI  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
-from studio import cong_cu, dieu_phoi, ke_hoach, kiem_tra, may, server  # noqa: E402
+from studio import cong_cu, dieu_phoi, giong, ke_hoach, kiem_tra, may, server  # noqa: E402
 from studio.cong_cu import code, wan  # noqa: E402
 from studio.du_an import DuAn  # noqa: E402
 
@@ -281,7 +281,7 @@ def test_giong_va_phu_de(moi_truong):
     web, _, _, tmp = moi_truong
     ma = den_ke_hoach(web, tmp)["ma"]
     d = server.dp.lay(ma)
-    d.luu(giong="nu")
+    d.luu(giong="Trúc Ly")
     tm = d.goc / "giong"
     tm.mkdir()
     ten = dieu_phoi.make_voice.clip_name(1, "Mời bạn", "vieneu:" + dieu_phoi.make_voice.VIENEU_VOICES["nu"], "", ".wav")
@@ -293,6 +293,49 @@ def test_giong_va_phu_de(moi_truong):
                        capture_output=True, text=True).stdout.split()
     assert r == ["video", "audio"]
     assert "00:00:00,150 --> 00:00:01," in (d.goc / "xuat/capcut/phu_de.srt").read_text(encoding="utf-8-sig")
+
+
+# ------------------------------------------------------------------ dự án, giọng
+def test_nhan_ban_xoa_doi_ten(moi_truong):
+    web, _, cf, tmp = moi_truong
+    ma = den_ke_hoach(web, tmp)["ma"]
+    for _ in range(2):
+        web.post(f"/api/du-an/{ma}/tao")
+        assert cho(web, ma)["trang_thai"] == "xong"
+    assert web.get(f"/api/du-an/{ma}").json()["ban_xuat"] == ["ban_01.mp4", "ban_02.mp4"]
+    assert web.patch(f"/api/du-an/{ma}", json={"ten": "Tết"}).json()["ten"] == "Tết"
+    so = len(cf.prompts)
+    m = web.post(f"/api/du-an/{ma}/nhan-ban").json()
+    assert m["ma"] != ma and m["ten"] == "Tết (bản sao)" and m["trang_thai"] == "ke_hoach" and m["ban_xuat"] == []
+    ds = {x["ma"]: x for x in web.get("/api/du-an").json()}
+    assert (ds[ma]["so_canh"], ds[ma]["so_ban"], ds[ma]["bia"]) == (3, 2, "xuat/bia.jpg") and ds[m["ma"]]["so_ban"] == 0
+    assert web.delete(f"/api/du-an/{ma}").status_code == 200
+    assert web.get(f"/api/du-an/{ma}").status_code == 404 and not DuAn(m["ma"]).goc.with_name(ma).exists()
+    web.post(f"/api/du-an/{m['ma']}/tao")  # bản sao tự đứng được, clip đã có thì không làm lại
+    assert cho(web, m["ma"])["trang_thai"] == "xong" and len(cf.prompts) == so
+
+
+def test_dang_chay_thi_khong_xoa(moi_truong, monkeypatch):
+    web, _, _, tmp = moi_truong
+    ma = den_ke_hoach(web, tmp)["ma"]
+    cham = threading.Event()
+    monkeypatch.setattr(code, "lam", lambda c, nc: cham.wait(20))
+    web.post(f"/api/du-an/{ma}/tao")
+    assert web.delete(f"/api/du-an/{ma}").status_code == 409 and web.post(f"/api/du-an/{ma}/nhan-ban").status_code == 409
+    web.post(f"/api/du-an/{ma}/dung")
+    cham.set()
+    cho(web, ma)
+
+
+def test_giong(moi_truong, monkeypatch):
+    web, _, _, tmp = moi_truong
+    assert giong.tach("⭐ Trúc Ly — Nữ · Bắc · Phong cách tự nhiên") == {"ten": "Trúc Ly", "gioi": "Nữ", "vung": "Bắc", "kieu": "Phong cách tự nhiên"}
+    assert giong.tach("Loading model") is None
+    monkeypatch.setattr(giong, "_ds", [giong.tach("Đức Trí — Nam · Nam · x")])
+    ma = den_ke_hoach(web, tmp)["ma"]
+    assert web.patch(f"/api/du-an/{ma}/giong", json={"giong": "Đức Trí"}).json()["giong"] == "Đức Trí"
+    assert web.patch(f"/api/du-an/{ma}/giong", json={"giong": "Ai Đó"}).status_code == 409
+    assert web.get("/api/giong/nghe?ten=Ai Đó").status_code == 409
 
 
 # ------------------------------------------------------------------ an toàn

@@ -49,6 +49,15 @@ class DieuPhoi:
                 continue
         return ds
 
+    def nhan_ban(self, d: DuAn) -> DuAn:
+        m = d.nhan_ban()
+        self.mo[m.ma] = m
+        return m
+
+    def xoa(self, d: DuAn) -> None:
+        d.xoa()
+        self.mo.pop(d.ma, None)
+
     def giao(self, d: DuAn, viec: str) -> None:
         if d.dang_chay():
             raise LoiStudio("Dự án này đang chạy.")
@@ -130,7 +139,7 @@ def lap(d: DuAn) -> None:
     d.luu(buoc="Hiểu yêu cầu")
     nhap = copy.deepcopy(d.da)  # viết xong hết mới thay kế hoạch cũ, lỗi giữa chừng thì không để lại kế hoạch dở
     ke_hoach.lap(nhap, d.dung, tien)
-    d.luu(canh=nhap["canh"], chung=nhap["chung"], ten=nhap["ten"])
+    d.luu(canh=nhap["canh"], chung=nhap["chung"], **({} if d.da.get("ten_rieng") else {"ten": nhap["ten"]}))
     for c in d.da["canh"]:
         d.xoa_clip(c)
     (d.goc / "nhan_vat.png").unlink(missing_ok=True)
@@ -212,7 +221,7 @@ def giong(d: DuAn, tong: float) -> list[dict]:
         t += giay
     if d.da["giong"] == "khong" or not muc:
         return []
-    ten = make_voice.VIENEU_VOICES[d.da["giong"]]
+    ten = d.da["giong"]
     tm = d.goc / "giong"
     tm.mkdir(exist_ok=True)
     for m in muc:
@@ -221,7 +230,7 @@ def giong(d: DuAn, tong: float) -> list[dict]:
     if thieu:
         py = make_voice.vieneu_python()
         if not py.is_file():
-            raise LoiStudio("Chưa cài giọng VieNeu. Chạy lại setup.bat, hoặc chọn Không giọng.")
+            raise LoiStudio("Chưa cài giọng VieNeu. Chạy lại setup.bat, hoặc chọn Tắt lời.")
         jobs = tm / "viec.json"
         jobs.write_text(json.dumps({"voice": ten, "items": [{"text": t, "dest": str(f)} for t, f in thieu]},
                                    ensure_ascii=False), encoding="utf-8")
@@ -272,7 +281,12 @@ def ghep(d: DuAn) -> None:
         make_voice.mix(cam, cau, tam, dai)
     else:
         shutil.copyfile(cam, tam)
+    if (tm / "video.mp4").is_file() and not list(tm.glob("ban_*.mp4")):  # bản làm trước khi Studio biết giữ nhiều bản
+        shutil.copyfile(tm / "video.mp4", tm / "ban_01.mp4")
+    so = max((int(p.stem[4:]) for p in tm.glob("ban_*.mp4") if p.stem[4:].isdigit()), default=0) + 1
+    shutil.copyfile(tam, tm / f"ban_{so:02d}.mp4")
     tam.replace(tm / "video.mp4")
+    may.ffmpeg("-ss", f"{min(1.5, dai / 2):.2f}", "-i", tm / "video.mp4", "-frames:v", "1", "-vf", "scale=-2:480", "-update", "1", tm / "bia.jpg")
     srt = "\n".join(f"{i}\n{gio_srt(c['start'])} --> {gio_srt(min(tong, c['start'] + c['dai']))}\n{c['text']}\n"
                     for i, c in enumerate(cau, 1))
     # thư mục kéo vào CapCut: clip đánh số theo thứ tự, giọng từng cảnh, phụ đề

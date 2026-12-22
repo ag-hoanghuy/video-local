@@ -16,7 +16,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse
 from starlette.routing import Route
 
-from studio import cong_cu, dieu_phoi, may
+from studio import cong_cu, dieu_phoi, giong, may
 from studio.du_an import DUOI_ANH, DUOI_VIDEO, DuAn
 from studio.may import LoiStudio
 
@@ -28,7 +28,7 @@ dp = dieu_phoi.DieuPhoi()
 
 def gon(d: DuAn) -> dict:
     ds = {**d.da, "dang_chay": d.dang_chay(), "dang_dung": d.dang_chay() and d.dung(),
-          "anh_tai_len": [p.name for p in d.anh_tai_len()], "co_video": (d.goc / "xuat" / "video.mp4").is_file()}
+          "anh_tai_len": [p.name for p in d.anh_tai_len()], "ban_xuat": d.ban_xuat(), "mau": next((p.name for p in d.goc.glob("mau.*") if p.suffix != ".part"), ""), "co_video": (d.goc / "xuat" / "video.mp4").is_file()}
     ds["canh"] = [{**c, "co_clip_rieng": bool(d.clip_rieng(c)), "co_clip": d.clip(c).is_file(),
                    "co_anh": (d.thu_muc(c) / "anh.png").is_file()} for c in d.da["canh"]]
     return ds
@@ -91,7 +91,46 @@ async def may_nay(req):
 
 
 async def danh_sach(req):
-    return [{k: d.da[k] for k in ("ma", "ten", "trang_thai", "luc")} for d in await run_in_threadpool(dp.tat_ca)]
+    def doc():
+        return [{**{k: d.da[k] for k in ("ma", "ten", "trang_thai", "luc", "buoc", "tien")}, "ban": d.da.get("ban", 0),
+                 "dang_chay": d.dang_chay(), "so_canh": len(d.da["canh"]), "so_ban": len(d.ban_xuat()), "bia": d.anh_bia()}
+                for d in dp.tat_ca()]
+    return await run_in_threadpool(doc)
+
+
+async def doi_ten(req):
+    d, x = lay(req, False), await req.json()
+    ten = str(x["ten"]).strip()[:80]
+    if not ten:
+        raise LoiStudio("Tên không được để trống.")
+    d.luu(ten=ten, ten_rieng=True)
+    return gon(d)
+
+
+async def nhan_ban(req):
+    return gon(await run_in_threadpool(dp.nhan_ban, lay(req)))
+
+
+async def xoa(req):
+    await run_in_threadpool(dp.xoa, lay(req))
+    return {"xoa": True}
+
+
+async def cac_giong(req):
+    return await run_in_threadpool(giong.danh_sach)
+
+
+async def nghe_thu(req):
+    try:
+        p = await run_in_threadpool(giong.nghe_thu, req.query_params.get("ten", ""))
+    except LoiStudio as exc:
+        return JSONResponse({"loi": str(exc)}, 409)
+    return FileResponse(p, media_type="audio/wav")
+
+
+async def chon_giong(d: DuAn, x: dict) -> str:
+    ten = str(x["giong"])
+    return ten if ten == d.da["giong"] else await run_in_threadpool(giong.kiem, ten)
 
 
 async def moi(req):
@@ -145,18 +184,14 @@ async def ke_hoach(req):
         raise LoiStudio("Viết yêu cầu trước.")
     if not d.da["canh"]:
         raise LoiStudio("Chưa phân tích xong video mẫu.")
-    if x["giong"] not in ("nu", "nam", "khong"):
-        raise ValueError
-    d.luu(yeu_cau=yc, giong=x["giong"], giu_phong_cach=bool(x["giu_phong_cach"]), giu_chuyen_dong=bool(x["giu_chuyen_dong"]))
+    d.luu(yeu_cau=yc, giong=await chon_giong(d, x), giu_phong_cach=bool(x["giu_phong_cach"]), giu_chuyen_dong=bool(x["giu_chuyen_dong"]))
     dp.giao(d, "lap")
     return gon(d)
 
 
 async def dat_giong(req):
     d, x = lay(req), await req.json()
-    if x["giong"] not in ("nu", "nam", "khong"):
-        raise ValueError
-    d.luu(giong=x["giong"])
+    d.luu(giong=await chon_giong(d, x))
     return gon(d)
 
 
@@ -273,6 +308,8 @@ def _r(duong, ham, cach):
 DA = "/api/du-an/{ma}"
 app = Starlette(routes=[
     Route("/", trang), _r("/api/may", may_nay, "GET"), _r("/api/du-an", danh_sach, "GET"), _r("/api/du-an", moi, "PUT"),
+    _r("/api/giong", cac_giong, "GET"), Route("/api/giong/nghe", nghe_thu),
+    _r(DA, doi_ten, "PATCH"), _r(DA, xoa, "DELETE"), _r(DA + "/nhan-ban", nhan_ban, "POST"),
     _r(DA, xem, "GET"), _r(DA + "/anh", them_anh, "PUT"), _r(DA + "/anh", bo_anh, "DELETE"),
     _r(DA + "/ke-hoach", ke_hoach, "POST"), _r(DA + "/giong", dat_giong, "PATCH"), _r(DA + "/tao", tao, "POST"),
     _r(DA + "/tiep", tiep, "POST"), _r(DA + "/dung", dung, "POST"), _r(DA + "/capcut", capcut, "POST"),
