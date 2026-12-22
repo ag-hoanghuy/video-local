@@ -1,0 +1,34 @@
+"""Kiểm tra máy móc cho từng clip: đúng độ dài, đúng khung, không đen, không đứng hình. Mặt méo, tay lỗi thì người xem tự bắt."""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+import numpy as np
+
+from studio import may
+
+
+def khung_nho(video: Path, giay: float, n: int = 8) -> np.ndarray:
+    r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(video), "-vf", f"fps={n / max(giay, 0.1):.4f},scale=48:48,format=gray",
+                        "-f", "rawvideo", "-"], capture_output=True, stdin=subprocess.DEVNULL, creationflags=may.KHONG_CUA_SO)
+    d = np.frombuffer(r.stdout, np.uint8)
+    return d[: len(d) // 2304 * 2304].reshape(-1, 48, 48).astype(float)
+
+
+def loi_clip(video: Path, giay: float, rong: int, cao: int, xet_dung_hinh: bool = True) -> str:
+    """Câu báo lỗi, rỗng nếu đạt."""
+    t = may.thong_tin(video)
+    if abs(t["dai"] - giay) > 0.12:
+        return f"dài {t['dai']:.1f} giây, cần {giay:.1f}"
+    if (t["rong"], t["cao"]) != (rong, cao):
+        return f"sai khung {t['rong']}x{t['cao']}"
+    k = khung_nho(video, giay)
+    if not len(k):
+        return "không đọc được hình"
+    if np.mean((k.mean(axis=(1, 2)) < 8) & (k.std(axis=(1, 2)) < 4)) > 0.5:
+        return "hình bị đen"
+    if xet_dung_hinh and len(k) > 2 and np.abs(np.diff(k, axis=0)).mean() < 0.05:
+        return "hình đứng im"
+    return ""

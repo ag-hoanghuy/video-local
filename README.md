@@ -12,7 +12,22 @@ Bấm đúp `setup.bat` rồi chờ. Lỗi mạng giữa chừng thì chạy l�
 
 - `setup.bat full`: tải thêm Wan 14B, chuyển động đẹp hơn, nặng thêm khoảng 31GB.
 
-## Dùng
+## Studio (dễ nhất)
+
+Bấm đúp `start-studio.bat`, trình duyệt tự mở.
+
+1. **Phân tích:** thả video mẫu vào.
+2. **Sáng tạo:** viết muốn đổi thành gì, bấm **Lập kế hoạch**. Xem từng cảnh: bấm tên cảnh để sửa lời, đổi cách làm, hoặc dùng clip của mình. Rồi bấm **Tạo video**.
+3. **Xuất bản:** xem, làm lại cảnh xấu, tải MP4 hoặc mở thư mục cho CapCut.
+
+- Thêm ảnh nhân vật, sản phẩm để giữ đúng mặt và đồ. File tên có chữ `logo` thì được đặt vào cảnh logo.
+- Tắt giữa chừng thì mở lại, chọn dự án, bấm **Tiếp tục**.
+- Mỗi dự án nằm ở `out\studio\<mã>`. Lỗi thì xem `nhat_ky.txt` trong đó.
+- Chưa có: nhạc nền, khớp miệng, bắt chước động tác, quay web, 3D (trên web hiện mờ).
+
+Muốn tự gõ từng lệnh thì xem tiếp bên dưới.
+
+## Dùng bằng lệnh
 
 1. Bấm `start-comfyui.bat`, để cửa sổ đó chạy.
 2. Bấm `open-terminal.bat` rồi gõ lệnh trong đó.
@@ -35,6 +50,16 @@ rea-video assemble out\video1\breakdown.json out\video1\remake\results.json -o o
 ```
 
 Video xong nằm ở `out\video1\final\remake.mp4`, **chưa có tiếng** (không lấy tiếng của video gốc).
+
+## Video mẫu nói tiếng Việt
+
+Thêm `--asr-lang vi` vào lệnh phân tích để lấy được lời gốc (không thêm thì ra chữ sai):
+
+```
+rea-video decompose video_mau.mp4 -o out\video1 --vlm --asr-lang vi
+```
+
+Lần đầu tự tải model nghe (Whisper turbo) khoảng 560MB, chạy bằng CPU. Máy vẫn nghe nhầm vài từ, nên đọc lại lời gốc trước khi dùng.
 
 ## Thêm giọng đọc
 

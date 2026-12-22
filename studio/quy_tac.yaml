@@ -1,0 +1,30 @@
+# Loại cảnh (nhãn của rea-video) -> công cụ, ưu tiên từ trái sang phải.
+# Công cụ chưa có trên máy thì Studio lấy công cụ kế tiếp. Người dùng luôn đổi được trên web.
+nhan:
+  live_action: [wan]
+  ai_video: [wan]
+  film_footage: [wan]
+  avatar: [mc_noi, wan]
+  cg_3d: [do_hoa_3d, wan]
+  code_render: [code]
+  screen_capture: [quay_web, code]
+  still_motion: [wan]
+  static_hold: [wan]
+  anim_2d: [wan]
+  stop_motion: [wan]
+# Quy tắc rea-video cần bám đúng động tác (nhảy, võ...) thì xét trước nhãn.
+quy_tac_rea:
+  R04-precise-motion: [wan_animate, wan]
+mac_dinh: [wan]
+ten_nhan:
+  live_action: Quay thật
+  ai_video: Video AI
+  film_footage: Trích phim
+  avatar: MC ảo
+  cg_3d: Đồ họa 3D
+  code_render: Chữ, đồ họa
+  screen_capture: Quay màn hình
+  still_motion: Ảnh tĩnh
+  static_hold: Ảnh tĩnh
+  anim_2d: Hoạt hình 2D
+  stop_motion: Stop motion

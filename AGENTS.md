@@ -28,6 +28,9 @@ with connection errors: ask the user to allow network access, or to run the comm
 Run these commands in order. Show the user the result of each step before the slow ones (3 and 4).
 
 1. `rea-video decompose <video> -o out\<name> --vlm`
+   - Add `--asr-lang vi` when the original is spoken in Vietnamese: the default recognizer does not know Vietnamese and
+     writes nonsense in other languages. First use downloads Whisper turbo (about 560 MB, runs on the CPU). It still
+     mishears some words: check the lines with the user.
    - Read `out\<name>\report.md` (or `rea-video summary out\<name>`) to see the shots, people and products.
 2. `rea-video plan out\<name> --model local-wan-2.2 --generate all`
    - To change the content (new person, product, story): edit `out\<name>\remake\intent.yaml` first:
@@ -50,6 +53,19 @@ Run these commands in order. Show the user the result of each step before the sl
      List the voices with `vieneu\.venv\Scripts\python.exe tools\vieneu_say.py --list`. Never clone a real person's voice without their consent.
    - Output: `final\remake_co_tieng.mp4`. Read the warnings: a line longer than its slot pushes the next ones back.
    - No background music yet.
+
+## Studio (local web app)
+
+`start-studio.bat` runs `python -m studio.server` in capsule-cinema's venv on 127.0.0.1:8190 only. It wraps the same
+engines; the commands above keep working without it.
+
+- `studio/quy_tac.yaml`: rea-video label -> tools in order of preference. The table picks the tool, never the model.
+- `studio/cong_cu/<id>.yaml` + `.py`: one tool each. No `code:` line means "not connected yet" (greyed out on the page).
+  To add one: write both files (`lam(canh, nc)`, optional `chuan_bi(canh, nc)`) and list the id in `quy_tac.yaml`.
+- `studio/ke_hoach.py`: Qwen writes the script only. Numbers not in the user's request are kept off the screen.
+- `studio/dieu_phoi.py`: one job at a time; frees Qwen before ComfyUI and back; every step is on disk, so it resumes.
+- `studio/mau_canh/`: the 5 HyperFrames scene templates. Projects live in `out/studio/<id>/`.
+- Tests: `capsule-cinema\.venv\Scripts\python.exe -m pytest tests/test_studio.py` (fake Qwen and ComfyUI, no GPU).
 
 ## Text-and-graphics shots in code (HyperFrames)
 

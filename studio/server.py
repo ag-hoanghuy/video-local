@@ -1,0 +1,305 @@
+"""Web của Studio, chỉ mở trên máy này: python -m studio.server  ->  http://127.0.0.1:8190"""
+
+from __future__ import annotations
+
+import argparse
+import shutil
+import webbrowser
+from pathlib import Path
+
+import uvicorn
+from starlette.applications import Starlette
+from starlette.concurrency import run_in_threadpool
+from starlette.middleware import Middleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+from starlette.requests import Request
+from starlette.responses import FileResponse, JSONResponse
+from starlette.routing import Route
+
+from studio import cong_cu, dieu_phoi, may
+from studio.du_an import DUOI_ANH, DUOI_VIDEO, DuAn
+from studio.may import LoiStudio
+
+WEB = Path(__file__).parent / "web"
+MAX_VIDEO, MAX_ANH = 2 << 30, 30 << 20
+CHU_SUA = {"ten", "loi", "anh", "chuyen_dong", "tieu_de"}
+dp = dieu_phoi.DieuPhoi()
+
+
+def gon(d: DuAn) -> dict:
+    ds = {**d.da, "dang_chay": d.dang_chay(), "dang_dung": d.dang_chay() and d.dung(),
+          "anh_tai_len": [p.name for p in d.anh_tai_len()], "co_video": (d.goc / "xuat" / "video.mp4").is_file()}
+    ds["canh"] = [{**c, "co_clip_rieng": bool(d.clip_rieng(c)), "co_clip": d.clip(c).is_file(),
+                   "co_anh": (d.thu_muc(c) / "anh.png").is_file()} for c in d.da["canh"]]
+    return ds
+
+
+def rang_buoc(ham):
+    """Lỗi thành JSON có câu báo; việc đụng ổ đĩa chạy ở luồng khác."""
+    async def boc(req: Request):
+        try:
+            return JSONResponse(await ham(req))
+        except KeyError:
+            return JSONResponse({"loi": "Không thấy dự án này."}, 404)
+        except LoiStudio as exc:
+            return JSONResponse({"loi": str(exc)}, 409)
+        except (ValueError, TypeError):
+            return JSONResponse({"loi": "Yêu cầu không hợp lệ."}, 400)
+    return boc
+
+
+def lay(req: Request, ranh: bool = True) -> DuAn:
+    d = dp.lay(req.path_params["ma"])
+    if ranh and d.dang_chay():
+        raise LoiStudio("Đang chạy. Bấm Dừng trước.")
+    return d
+
+
+async def nhan_file(req: Request, dich: Path, toi_da: int) -> None:
+    tam, n = dich.with_name(dich.name + ".part"), 0
+    dich.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with tam.open("wb") as fh:
+            async for khoi in req.stream():
+                n += len(khoi)
+                if n > toi_da:
+                    raise LoiStudio("File lớn quá.")
+                await run_in_threadpool(fh.write, khoi)
+        if not n:
+            raise LoiStudio("File rỗng.")
+        tam.replace(dich)
+    finally:
+        tam.unlink(missing_ok=True)
+
+
+def duoi(req: Request, cho_phep: set[str]) -> tuple[str, str]:
+    ten = Path(req.query_params.get("ten", "").replace("\\", "/")).name
+    d = Path(ten).suffix.lower()
+    if d not in cho_phep:
+        raise LoiStudio("Không nhận loại file này.")
+    return ten, d
+
+
+async def trang(req):
+    return FileResponse(WEB / "index.html", headers={"Cache-Control": "no-store"})
+
+
+async def may_nay(req):
+    ol, cf = await run_in_threadpool(may.ollama_chay), await run_in_threadpool(may.comfy_chay)
+    return {"ollama": ol, "comfyui": cf,
+            "cong_cu": [{"id": c["id"], "ten": c["ten"], "co": cong_cu.co(c)} for c in cong_cu.doc().values()]}
+
+
+async def danh_sach(req):
+    return [{k: d.da[k] for k in ("ma", "ten", "trang_thai", "luc")} for d in await run_in_threadpool(dp.tat_ca)]
+
+
+async def moi(req):
+    ten, d_ = duoi(req, DUOI_VIDEO)
+    d = DuAn.moi(ten, "vi" if req.query_params.get("tieng") == "vi" else "auto")
+    try:
+        await nhan_file(req, d.goc / f"mau{d_}", MAX_VIDEO)
+        await run_in_threadpool(may.thong_tin, d.mau)
+    except BaseException:
+        shutil.rmtree(d.goc, ignore_errors=True)  # thư mục vừa tạo ở trên, chưa có gì của người dùng
+        raise
+    d = dp.lay(d.ma)
+    dp.giao(d, "phan_tich")
+    return gon(d)
+
+
+async def xem(req):
+    return await run_in_threadpool(gon, lay(req, False))
+
+
+async def them_anh(req):
+    d = lay(req)
+    ten, _ = duoi(req, DUOI_ANH)
+    if len(d.anh_tai_len()) >= 5:
+        raise LoiStudio("Tối đa 5 ảnh.")
+    dich = d.goc / "anh" / ten
+    await nhan_file(req, dich, MAX_ANH)
+    try:
+        from PIL import Image
+
+        with Image.open(dich) as im:
+            im.verify()
+    except Exception:
+        dich.unlink(missing_ok=True)
+        raise LoiStudio("Không đọc được ảnh này.") from None
+    return gon(d)
+
+
+async def bo_anh(req):
+    d = lay(req)
+    for p in d.anh_tai_len():
+        if p.name == req.query_params.get("ten"):
+            p.unlink()
+    return gon(d)
+
+
+async def ke_hoach(req):
+    d, x = lay(req), await req.json()
+    yc = str(x["yeu_cau"]).strip()[:3000]
+    if not yc:
+        raise LoiStudio("Viết yêu cầu trước.")
+    if not d.da["canh"]:
+        raise LoiStudio("Chưa phân tích xong video mẫu.")
+    if x["giong"] not in ("nu", "nam", "khong"):
+        raise ValueError
+    d.luu(yeu_cau=yc, giong=x["giong"], giu_phong_cach=bool(x["giu_phong_cach"]), giu_chuyen_dong=bool(x["giu_chuyen_dong"]))
+    dp.giao(d, "lap")
+    return gon(d)
+
+
+async def dat_giong(req):
+    d, x = lay(req), await req.json()
+    if x["giong"] not in ("nu", "nam", "khong"):
+        raise ValueError
+    d.luu(giong=x["giong"])
+    return gon(d)
+
+
+async def sua_canh(req):
+    d, x = lay(req), await req.json()
+    c = d.lay_canh(req.path_params["so"])
+    if "cong_cu" in x and x["cong_cu"] != c["cong_cu"]:
+        cc = cong_cu.doc().get(x["cong_cu"])
+        if not cc or not cong_cu.co(cc):
+            raise LoiStudio("Công cụ này chưa có trên máy.")
+        c["cong_cu"] = x["cong_cu"]
+        d.xoa_clip(c)
+    for k in CHU_SUA & x.keys():
+        moi_ = str(x[k]).strip()[:1500]
+        if moi_ != c.get(k):
+            c[k] = moi_
+            if k in ("anh", "chuyen_dong") and c["cong_cu"] == "wan" or k == "tieu_de" and c["cong_cu"] == "code":
+                d.xoa_clip(c, ca_anh=k == "anh")
+    if "dong" in x:
+        dong = [str(s).strip()[:80] for s in x["dong"] if str(s).strip()][:4]
+        if dong != c.get("dong"):
+            c["dong"] = dong
+            if c["cong_cu"] == "code":
+                d.xoa_clip(c)
+    c.pop("canh_bao", None)
+    d.luu()
+    return gon(d)
+
+
+async def clip_rieng(req):
+    d = lay(req)
+    c = d.lay_canh(req.path_params["so"])
+    _, d_ = duoi(req, DUOI_VIDEO)
+    tam = d.thu_muc(c) / f"moi{d_}"
+    try:
+        await nhan_file(req, tam, MAX_VIDEO)
+        dai = (await run_in_threadpool(may.thong_tin, tam))["dai"]
+        d.xoa_clip_tru(c, tam)
+        tam.replace(d.thu_muc(c) / f"rieng{d_}")
+    finally:
+        tam.unlink(missing_ok=True)
+    c["cong_cu"] = "tai_len"
+    c["ngan"] = dai < c["giay"] - 0.1
+    d.luu()
+    return gon(d)
+
+
+async def tao(req):
+    d = lay(req)
+    if not d.da["chung"]:
+        raise LoiStudio("Chưa có kế hoạch.")
+    dp.giao(d, "tao")
+    return gon(d)
+
+
+async def tiep(req):
+    d = lay(req)
+    dp.giao(d, d.da["viec"] or "phan_tich")
+    return gon(d)
+
+
+async def lam_lai(req):
+    d = lay(req)
+    d.xoa_clip(d.lay_canh(req.path_params["so"]))
+    dp.giao(d, "tao")
+    return gon(d)
+
+
+async def dung(req):
+    d = lay(req, False)
+    dp.dung(d)
+    return gon(d)
+
+
+async def capcut(req):
+    p = lay(req, False).goc / "xuat" / "capcut"
+    if not p.is_dir():
+        raise LoiStudio("Chưa có video.")
+    await run_in_threadpool(dieu_phoi.mo_thu_muc, p)
+    return {"thu_muc": str(p)}
+
+
+async def tep(req):
+    """Chỉ trả hình và video bên trong thư mục của dự án."""
+    try:
+        d = dp.lay(req.path_params["ma"])
+    except KeyError:
+        return JSONResponse({"loi": "Không thấy."}, 404)
+    p = (d.goc / req.path_params["duong"]).resolve()
+    if not p.is_relative_to(d.goc.resolve()) or p.suffix.lower() not in DUOI_ANH | DUOI_VIDEO or not p.is_file():
+        return JSONResponse({"loi": "Không thấy."}, 404)
+    tai = req.query_params.get("tai")
+    return FileResponse(p, filename=f"{d.da['ten'] or 'video'}{p.suffix}" if tai else None, headers={"Cache-Control": "no-cache"})
+
+
+class CungTrang:
+    """Trang web khác mở trong trình duyệt không gọi được Studio."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope["method"] not in ("GET", "HEAD"):
+            h = {k.decode().lower(): v.decode("latin-1") for k, v in scope["headers"]}
+            if h.get("origin") != f"http://{h.get('host')}":
+                return await JSONResponse({"loi": "Không được phép."}, 403)(scope, receive, send)
+        return await self.app(scope, receive, send)
+
+
+def _r(duong, ham, cach):
+    return Route(duong, rang_buoc(ham), methods=[cach])
+
+
+DA = "/api/du-an/{ma}"
+app = Starlette(routes=[
+    Route("/", trang), _r("/api/may", may_nay, "GET"), _r("/api/du-an", danh_sach, "GET"), _r("/api/du-an", moi, "PUT"),
+    _r(DA, xem, "GET"), _r(DA + "/anh", them_anh, "PUT"), _r(DA + "/anh", bo_anh, "DELETE"),
+    _r(DA + "/ke-hoach", ke_hoach, "POST"), _r(DA + "/giong", dat_giong, "PATCH"), _r(DA + "/tao", tao, "POST"),
+    _r(DA + "/tiep", tiep, "POST"), _r(DA + "/dung", dung, "POST"), _r(DA + "/capcut", capcut, "POST"),
+    _r(DA + "/canh/{so:int}", sua_canh, "PATCH"), _r(DA + "/canh/{so:int}/clip", clip_rieng, "PUT"),
+    _r(DA + "/canh/{so:int}/lam-lai", lam_lai, "POST"), Route(DA + "/tep/{duong:path}", tep),
+], middleware=[Middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"]), Middleware(CungTrang)])
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--port", type=int, default=8190)
+    ap.add_argument("--khong-mo", action="store_true", help="không tự mở trình duyệt")
+    a = ap.parse_args()
+    try:
+        from env_loader import load_video_agent_env
+
+        load_video_agent_env(may.GOC / "capsule-cinema")  # chỉ để lấy COMFYUI_URL
+    except ImportError:
+        pass
+    dia_chi = f"http://127.0.0.1:{a.port}"
+    print(f"Studio: {dia_chi}   (đóng cửa sổ này là tắt Studio)", flush=True)
+    if not a.khong_mo:
+        import threading
+
+        threading.Timer(1.0, webbrowser.open, [dia_chi]).start()
+    uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

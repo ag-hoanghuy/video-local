@@ -1,0 +1,5 @@
+ten: AI Video
+thu_tu: 1
+can: [comfyui]
+# file .py cùng tên có hàm chuan_bi(canh, nc) (vẽ ảnh) và lam(canh, nc) (làm clip)
+code: wan

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Video Studio</title>
+<link rel="icon" href="data:,">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3d9c4,#241711);--card:light-dark(#fff,#1d1816);--ink:light-dark(#241a17,#f3ebe6);--mute:light-dark(#6b5b55,#b9a9a1);--line:light-dark(#e2d6cf,#43362f);--tea:light-dark(#8a4b2a,#e2a27c);--do:light-dark(#b3261e,#ff9d94)}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:16px/1.5 "Be Vietnam Pro",system-ui,sans-serif;padding:clamp(12px,3vw,32px)}
+main{max-width:920px;margin:auto;background:var(--card);border-radius:18px;box-shadow:0 12px 40px #0002;overflow:hidden}
+nav{display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid var(--line)}
+nav button{border:0;border-bottom:3px solid transparent;border-radius:0;min-height:56px;color:var(--mute)}nav [aria-current]{border-color:var(--tea);color:var(--ink);font-weight:600}
+section,#bao{padding:clamp(16px,3vw,28px);display:grid;gap:18px}#bao{padding-bottom:0}
+h2{font-size:20px;margin:0;line-height:1.3}p{margin:0}.mo{color:var(--mute);font-size:14px}.do{color:var(--do)}
+button,select,textarea,input{font:inherit;color:inherit}button,select,.nut{min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 16px;cursor:pointer}
+.nut{display:inline-flex;align-items:center;justify-content:center;text-decoration:none;color:inherit}
+button:disabled{opacity:.45;cursor:default}.chinh{background:#8a4b2a;color:#fff;border-color:#8a4b2a;font-weight:600}
+:focus-visible{outline:3px solid var(--tea);outline-offset:2px}
+textarea,input[type=text]{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:none}textarea{resize:vertical;min-height:92px}
+.tha{border:2px dashed var(--tea);min-height:200px;font-size:19px;font-weight:600;width:100%}.tha.vao{background:color-mix(in srgb,var(--tea) 14%,transparent)}
+.hang{display:flex;flex-wrap:wrap;gap:12px 18px;align-items:center}.hang label{display:flex;gap:8px;align-items:center;min-height:44px}.day{margin-left:auto}
+input[type=checkbox]{width:20px;height:20px;accent-color:#8a4b2a}
+.dai{display:flex;height:34px;gap:2px;border-radius:8px;overflow:hidden}.dai i{background:var(--tea)}.dai i.code{background:#c23b2b}.dai i.tai_len{background:#1f6b3a}
+.tren{display:grid;grid-template-columns:110px 1fr;gap:18px;align-items:start}.tren img{width:100%;border-radius:10px;display:block}.tren>div{display:grid;gap:12px}
+.ds{list-style:none;margin:0;padding:0}.ds>li{border-top:1px solid var(--line);padding:12px 0;display:grid;grid-template-columns:28px 64px 1fr 190px;gap:14px;align-items:center}
+.ds img{width:64px;height:64px;object-fit:cover;border-radius:8px;display:block;background:var(--line)}.ds b{font-weight:600}.ds .ten{border:0;background:none;padding:0;text-align:left;min-height:44px}
+.sua{grid-column:1/-1;display:grid;gap:10px;padding:4px 0 8px 42px}.sua label{display:grid;gap:4px;font-size:14px;color:var(--mute)}.sua textarea{min-height:60px;color:var(--ink);font-size:16px}
+.thanh{height:8px;border-radius:8px;background:var(--line);overflow:hidden}.thanh i{display:block;height:100%;background:var(--tea);transition:width .4s}.thanh.cho i{width:30%;animation:q 1.4s ease-in-out infinite alternate}@keyframes q{from{margin-left:0}to{margin-left:70%}}
+video{display:block;margin:auto;max-width:100%;max-height:62vh;border-radius:12px;background:#000}
+.luoi{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:12px}.luoi div{display:grid;gap:6px}.luoi img,.luoi i{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;display:block;background:var(--line)}.luoi button{padding:0 6px;font-size:14px}
+.cu{display:grid}.cu button{border:0;border-top:1px solid var(--line);border-radius:0;display:flex;justify-content:space-between;gap:12px;align-items:center;text-align:left;padding:0 4px}
+.the{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding-left:12px;font-size:14px}.the button{border:0;padding:0 12px;min-height:40px;background:none}
+@media(max-width:640px){.ds>li{grid-template-columns:20px 52px 1fr}.ds img{width:52px;height:52px}.ds select{grid-column:2/-1}.sua{padding-left:0}.tren{grid-template-columns:80px 1fr}.day{margin-left:0;width:100%}}
+@media(prefers-reduced-motion:reduce){.thanh.cho i{animation:none}}
+</style>
+</head>
+<body>
+<main>
+<nav><button data-b="1">1. Phân tích</button><button data-b="2">2. Sáng tạo</button><button data-b="3">3. Xuất bản</button></nav>
+<div id="bao" role="status" hidden></div>
+<section id="b1">
+<button class="tha" id="tha">Thả video mẫu vào đây</button><input type="file" id="fv" accept=".mp4,.mov,.webm,.mkv,.m4v" hidden>
+<div class="hang"><label>Video nói <select id="tieng"><option value="vi">Tiếng Việt</option><option value="auto">Tiếng khác</option></select></label></div>
+<div class="cu" id="cu"></div>
+</section>
+<section id="b2" hidden></section>
+<section id="b3" hidden></section>
+</main>
+<input type="file" id="fa" accept=".png,.jpg,.jpeg,.webp" multiple hidden><input type="file" id="fc" accept=".mp4,.mov,.webm,.mkv,.m4v" hidden>
+<script>
+const $=i=>document.getElementById(i),e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+let d=null,may=null,nhap={},hang=Promise.resolve(),buoc=1,mo=new Set,ve_='',hen,loi='',soClip,luot=0;
+const goi=async(duong,cach='GET',than)=>{let r;try{r=await fetch('/api/'+duong,{method:cach,body:than instanceof Blob?than:than&&JSON.stringify(than)})}catch{throw Error('Studio đã tắt. Mở lại start-studio.bat.')}const j=await r.json();if(!r.ok)throw Error(j.loi||'Lỗi');return j};
+const T=(p,b='')=>`/api/du-an/${d.ma}/tep/${p}?v=${d.ban||0}${b}`;
+// mọi thao tác đi qua đây: gọi, nhận trạng thái mới, vẽ lại
+// xếp hàng: bấm Tạo video ngay sau khi sửa chữ thì chữ vẫn được lưu trước
+const lam=(duong,cach,than,sang)=>hang=hang.then(async()=>{loi='';luot++;try{const x=await goi(duong,cach,than);if(x.ma){if(d?.ma!=x.ma||x.dang_chay)nhap={};d={...x,...nhap};location.hash=x.ma}if(sang)buoc=sang}catch(x){loi=x.message}ve();theo()});
+const DA=(p='')=>`du-an/${d.ma}${p}`;
+const TT={moi:'Mới',phan_tich:'Đang phân tích',cho_yeu_cau:'Chờ yêu cầu',lap:'Đang viết',ke_hoach:'Chờ duyệt',tao:'Đang tạo',xong:'Xong',loi:'Lỗi',dung:'Đã dừng'};
+const hop=()=>!d?1:d.trang_thai=='xong'||d.viec=='tao'?3:d.canh.length?2:1;
+function theo(){clearTimeout(hen);if(!d?.dang_chay)return;const l=luot,ma=d.ma;hen=setTimeout(async()=>{try{const x=await goi('du-an/'+ma);if(l!=luot||d?.ma!=ma)return;const het=!x.dang_chay;d=x;loi='';if(het)buoc=hop()}catch(x){loi=x.message}ve();theo()},1500)}
+function ve(){
+ document.querySelectorAll('nav button').forEach(b=>{b.toggleAttribute('aria-current',b.dataset.b==buoc);b.disabled=b.dataset.b==2&&!d?.canh.length||b.dataset.b==3&&!(d&&(d.co_video||d.viec=='tao'))});
+ for(const i of[1,2,3])$('b'+i).hidden=i!=buoc;
+ bao();if(buoc==1)ve1();
+ // chỉ vẽ lại khi dữ liệu đổi, để không mất chữ đang gõ và video đang xem
+ const k=JSON.stringify([buoc,d&&{...d,buoc:0,tien:0,dang_lam:0,luc:0},[...mo],may]);if(k==ve_)return;ve_=k;
+ if(d&&buoc==2)ve2();if(d&&buoc==3)ve3()}
+function bao(){const l=loi||d?.loi,h=[];
+ if(l)h.push(`<p class="do" role="alert">${e(l)}</p>`);
+ if(d?.dang_chay){const[x,n]=d.tien;h.push(`<div class="hang"><b>${e(d.buoc||'Đang chạy')}${n?` ${Math.min(x+1,n)}/${n}`:''}</b><button id="dung" class="day" ${d.dang_dung?'disabled':''}>${d.dang_dung?'Đang dừng':'Dừng'}</button></div><div class="thanh ${n?'':'cho'}"><i style="${n?`width:${x/n*100}%`:''}"></i></div>`)}
+ else if(d&&['loi','dung'].includes(d.trang_thai))h.push('<div><button id="tiep" class="chinh">Tiếp tục</button></div>');
+ if(!d?.dang_chay)for(const c of d?.chu_y||[])h.push(`<p class="mo">${e(c)}</p>`);
+ $('bao').innerHTML=h.join('');$('bao').hidden=!h.length;
+ if($('dung'))$('dung').onclick=()=>lam(DA('/dung'),'POST');if($('tiep'))$('tiep').onclick=()=>lam(DA('/tiep'),'POST')}
+async function ve1(){const c=!!d?.dang_chay;$('tha').hidden=c;$('tieng').closest('.hang').hidden=c;try{const ds=await goi('du-an');$('cu').innerHTML=ds.slice(0,8).map(x=>`<button data-ma="${x.ma}"><span>${e(x.ten)}</span><span class="mo">${TT[x.trang_thai]||''}</span></button>`).join('')}catch{}}
+function ve2(){const k=d.dang_chay?'disabled':'',co=Object.keys(d.chung).length&&d.trang_thai!='lap';
+ $('b2').innerHTML=`<div class="tren">${d.canh[0].anh_mau?`<img src="${T('phan_tich/'+d.canh[0].anh_mau)}" alt="Cảnh đầu video mẫu">`:'<span></span>'}<div><h2>${e(d.ten)}</h2><p class="mo">${Math.round(d.giay)} giây, ${d.canh.length} cảnh. ${Object.entries(d.loai).map(([a,b])=>`${b} ${e(a.toLowerCase())}`).join(', ')}</p>
+<div class="dai" aria-hidden="true">${d.canh.map(c=>`<i class="${c.cong_cu}" style="flex:${c.giay}"></i>`).join('')}</div></div></div>
+<textarea id="yc" aria-label="Yêu cầu" placeholder="Muốn đổi thành gì? Ví dụ: quảng cáo trà sữa, nữ Việt Nam, quán ở Hà Nội" ${k}>${e(d.yeu_cau)}</textarea>
+<div class="hang"><label><input type="checkbox" id="pc" ${d.giu_phong_cach?'checked':''} ${k}>Giữ phong cách</label><label><input type="checkbox" id="cd" ${d.giu_chuyen_dong?'checked':''} ${k}>Giữ chuyển động</label>
+<select id="gi" aria-label="Giọng đọc" ${k}>${[['nu','Giọng nữ'],['nam','Giọng nam'],['khong','Không giọng']].map(([v,t])=>`<option value="${v}" ${d.giong==v?'selected':''}>${t}</option>`).join('')}</select></div>
+<div class="hang"><button id="ta" ${k}>Thêm ảnh</button>${d.anh_tai_len.map(a=>`<span class="the">${e(a)}<button data-xa="${e(a)}" aria-label="Bỏ ${e(a)}" ${k}>✕</button></span>`).join('')}<button id="lap" class="day ${co?'':'chinh'}" ${k}>${co?'Lập lại kế hoạch':'Lập kế hoạch'}</button></div>
+${co?`<ol class="ds">${d.canh.map(c=>canh(c,k)).join('')}</ol><div class="hang"><button id="tao" class="chinh day" ${k}>Tạo video</button></div>`:''}`;
+ const g=()=>({yeu_cau:$('yc').value,giong:$('gi').value,giu_phong_cach:$('pc').checked,giu_chuyen_dong:$('cd').checked});
+ const nho=()=>{nhap=g();Object.assign(d,nhap)};for(const i of['yc','pc','cd'])$(i).oninput=nho;
+ $('gi').onchange=()=>{nho();lam(DA('/giong'),'PATCH',{giong:$('gi').value})};
+ $('lap').onclick=()=>{if(co&&!confirm('Kế hoạch và clip đã làm sẽ bị thay. Tiếp tục?'))return;lam(DA('/ke-hoach'),'POST',g())};$('ta').onclick=()=>{nho();$('fa').click()};
+ if($('tao'))$('tao').onclick=()=>lam(DA('/tao'),'POST',null,3)}
+function canh(c,k){const m=mo.has(c.so),o=(may?.cong_cu||[]).map(t=>`<option value="${t.id}" ${t.id==c.cong_cu?'selected':''} ${t.co?'':'disabled'}>${e(t.ten)}</option>`).join('');
+ const thieu=c.nen_dung!=c.cong_cu&&may?.cong_cu.find(t=>t.id==c.nen_dung&&!t.co);
+ const o2=(ten,f,v)=>`<label>${ten}<textarea data-so="${c.so}" data-f="${f}" ${k}>${e(v)}</textarea></label>`;
+ return `<li><b>${c.so}</b>${c.anh_mau?`<img src="${T('phan_tich/'+c.anh_mau)}" alt="" loading="lazy">`:'<span></span>'}<button class="ten" data-mo="${c.so}" aria-expanded="${m}"><b>${e(c.ten||c.ten_nhan)}</b><br><span class="mo">${c.giay} giây${c.chac?`, chắc ${Math.round(c.chac*100)}%`:''}${thieu?`. Hợp nhất: ${e(thieu.ten)} (chưa có)`:''}</span>${c.canh_bao?`<br><span class="mo do">${e(c.canh_bao)}</span>`:''}</button>
+<select data-cc="${c.so}" aria-label="Cách làm cảnh ${c.so}" ${k}>${o}</select>
+${m||c.cong_cu=='tai_len'&&!c.co_clip_rieng?`<div class="sua">${c.cong_cu=='tai_len'?`<div class="hang"><button data-clip="${c.so}" ${k}>${c.co_clip_rieng?'Đổi clip':'Chọn clip'}</button>${c.ngan?'<span class="mo">Clip ngắn hơn cảnh, sẽ lặp lại</span>':''}</div>`:''}${m?o2('Lời đọc','loi',c.loi)+(c.cong_cu=='wan'?o2('Hình','anh',c.anh)+o2('Chuyển động','chuyen_dong',c.chuyen_dong):c.cong_cu=='code'?o2('Chữ lớn','tieu_de',c.tieu_de)+o2('Chữ phụ, mỗi dòng một ý','dong',(c.dong||[]).join('\n')):''):''}</div>`:''}</li>`}
+function ve3(){const k=d.dang_chay?'disabled':'';
+ $('b3').innerHTML=`${d.co_video&&!d.dang_chay?`<video controls playsinline src="${T('xuat/video.mp4')}"></video><div class="hang" style="justify-content:center"><a class="nut chinh" href="${T('xuat/video.mp4','&tai=1')}">Tải MP4</a><button id="cc">Mở thư mục cho CapCut</button></div>`:''}
+<div class="luoi">${d.canh.map(c=>`<div>${c.co_clip?`<video src="${T(`canh/${String(c.so).padStart(2,'0')}/clip.mp4`,'&c='+(c.xong?1:0))}#t=0.5" muted preload="metadata" style="width:100%;aspect-ratio:3/4;object-fit:cover" aria-label="Cảnh ${c.so}"></video>`:c.co_anh?`<img src="${T(`canh/${String(c.so).padStart(2,'0')}/anh.png`)}" alt="Ảnh cảnh ${c.so}">`:'<i></i>'}<span class="mo">Cảnh ${c.so}${c.loi_bao?' <span class="do">lỗi</span>':''}</span>${c.co_clip&&!k?`<button data-ll="${c.so}">Làm lại</button>`:''}</div>`).join('')}</div>`;
+ if($('cc'))$('cc').onclick=()=>lam(DA('/capcut'),'POST')}
+document.addEventListener('click',ev=>{const t=ev.target.closest('button,video');if(!t)return;const s=t.dataset;
+ if(s.b){buoc=+s.b;ve()}else if(s.ma){loi='';luot++;goi('du-an/'+s.ma).then(x=>{nhap={};d=x;location.hash=x.ma;mo.clear();buoc=hop();ve();theo()})}
+ else if(s.mo){mo.has(+s.mo)?mo.delete(+s.mo):mo.add(+s.mo);ve()}else if(s.xa)lam(DA('/anh?ten='+encodeURIComponent(s.xa)),'DELETE');
+ else if(s.clip){soClip=+s.clip;$('fc').click()}else if(s.ll)lam(DA(`/canh/${s.ll}/lam-lai`),'POST');
+ else if(t.matches('.luoi video'))t.paused?t.play():t.pause()});
+document.addEventListener('change',ev=>{const t=ev.target,s=t.dataset;
+ if(s.cc)lam(DA('/canh/'+s.cc),'PATCH',{cong_cu:t.value});
+ else if(s.f)lam(DA('/canh/'+s.so),'PATCH',{[s.f]:s.f=='dong'?t.value.split('\n'):t.value})});
+const gui=f=>{if(!f)return;$('tha').textContent='Đang chép video';lam(`du-an?ten=${encodeURIComponent(f.name)}&tieng=${$('tieng').value}`,'PUT',f).then(()=>$('tha').textContent='Thả video mẫu vào đây')};
+$('tha').onclick=()=>$('fv').click();$('fv').onchange=ev=>{gui(ev.target.files[0]);ev.target.value=''};
+addEventListener('dragover',ev=>{ev.preventDefault();$('tha').classList.add('vao')});addEventListener('dragleave',()=>$('tha').classList.remove('vao'));
+addEventListener('drop',ev=>{ev.preventDefault();$('tha').classList.remove('vao');if(buoc==1&&!d?.dang_chay)gui(ev.dataTransfer.files[0])});
+$('fa').onchange=async ev=>{const fs=[...ev.target.files];ev.target.value='';for(const f of fs){await lam(DA('/anh?ten='+encodeURIComponent(f.name)),'PUT',f);if(loi)break}};
+$('fc').onchange=ev=>{const f=ev.target.files[0];ev.target.value='';if(f)lam(DA(`/canh/${soClip}/clip?ten=${encodeURIComponent(f.name)}`),'PUT',f)};
+(async()=>{try{may=await goi('may')}catch(x){loi=x.message}const ma=location.hash.slice(1);if(ma)try{d=await goi('du-an/'+ma);buoc=hop()}catch{location.hash=''}ve();theo()})();
+</script>
+</body>
+</html>

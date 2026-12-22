@@ -123,7 +123,7 @@ if (-not (Test-Path $ReaPy)) { Run $Py @("-m", "venv", (Join-Path $Rea ".venv"))
 Run $ReaPy @("-m", "pip", "install", "--upgrade", "pip") "Nâng pip (rea-video)"
 Run $ReaPy @("-m", "pip", "install", "-e", "$Rea[ocr]") "Cài rea-video"
 # Nhận dạng giọng nói (lấy lời gốc cho tools\make_voice.py) là phần thêm: cài không được thì vẫn chạy tiếp
-& $ReaPy -m pip install "sherpa-onnx>=1.12"
+& $ReaPy -m pip install "sherpa-onnx>=2.0.2"
 if ($LASTEXITCODE -ne 0) { Warn "Không cài được sherpa-onnx (nhận dạng giọng nói). Vẫn dùng được, chỉ không lấy được lời gốc của video." }
 & $ReaPy -m pip show opencv-python *> $null
 if ($LASTEXITCODE -eq 0) {   # rapidocr kéo theo opencv-python, trùng với bản headless (giống scripts/install_skill.sh)
@@ -134,6 +134,7 @@ Ok "rea-video"
 if (-not (Test-Path $CapPy)) { Run $Py @("-m", "venv", (Join-Path $Cap ".venv")) "Tạo môi trường cho capsule-cinema" }
 Run $CapPy @("-m", "pip", "install", "--upgrade", "pip") "Nâng pip (capsule-cinema)"
 Run $CapPy @("-m", "pip", "install", "-r", (Join-Path $Cap "lib\requirements.txt")) "Cài capsule-cinema"
+Run $CapPy @("-m", "pip", "install", "-r", (Join-Path $Root "studio\requirements.txt")) "Cài Studio"
 Ok "capsule-cinema"
 # Giọng đọc VieNeu (tools\make_voice.py --engine vieneu) chạy trên CPU, môi trường riêng để không đụng PyTorch của ComfyUI.
 # Là phần thêm: cài không được thì vẫn dùng giọng Edge. Model (~0.5 GB) tải ở lần đọc đầu tiên.
@@ -256,6 +257,8 @@ if ($Mode -ne "nomodels") {
 
 Write-Host ""
 Write-Host "XONG. Lần sau chỉ cần:" -ForegroundColor Green
+Write-Host "  Dễ nhất: start-studio.bat   (mở web, tự bật những thứ cần)"
+Write-Host "  Hoặc tự gõ lệnh:"
 Write-Host "  1. start-comfyui.bat   (bật máy tạo ảnh/video, để cửa sổ đó chạy)"
 Write-Host "  2. open-terminal.bat   (mở cửa sổ lệnh có sẵn rea-video, capsule-cinema)"
 Write-Host "  Thử tạo 1 ảnh + 1 clip: python tools\check_comfyui.py --run"

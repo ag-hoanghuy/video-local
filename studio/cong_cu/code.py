@@ -1,0 +1,133 @@
+"""Cảnh chữ và đồ họa: điền nội dung vào mẫu HTML trong mau_canh/, HyperFrames render ra video."""
+
+from __future__ import annotations
+
+import html
+import json
+import re
+import shutil
+from pathlib import Path
+
+from studio import may
+from studio.may import GOC, LoiStudio
+
+import dung_code
+
+MAU = Path(__file__).resolve().parent.parent / "mau_canh"
+GSAP = GOC / "hyperframes/node_modules/hyperframes/dist/vendor/npm/gsap@3.15.0/dist/gsap.min.js"
+SO = re.compile(r"\d+(?:[.,]\d+)*")
+
+
+# ------------------------------------------------------------------ màu và cỡ chữ
+def _sang(mau: str) -> float:
+    k = [int(mau[i:i + 2], 16) / 255 for i in (1, 3, 5)]
+    k = [x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in k]
+    return 0.2126 * k[0] + 0.7152 * k[1] + 0.0722 * k[2]
+
+
+def tuong_phan(a: str, b: str) -> float:
+    x, y = sorted((_sang(a), _sang(b)), reverse=True)
+    return (x + 0.05) / (y + 0.05)
+
+
+def chon_mau(ds: list[str]) -> dict:
+    """Nền, chữ, màu nhấn từ bảng màu của cảnh mẫu; chữ luôn đủ tương phản với nền."""
+    nen = ds[0] if ds else "#14213d"
+    chu = max(("#ffffff", "#101216"), key=lambda m: tuong_phan(m, nen))
+
+    def ruc(m):
+        k = [int(m[i:i + 2], 16) for i in (1, 3, 5)]
+        return max(k) - min(k)
+
+    nhan = [m for m in [*ds[1:], "#ffb703", "#c2410c"] if tuong_phan(m, nen) >= 3 and ruc(m) > 60]
+    nhan_mau = nhan[0] if nhan else chu
+    return {"nen": nen, "chu": chu, "nhan": nhan_mau,
+            "tren_nhan": max(("#ffffff", "#101216"), key=lambda m: tuong_phan(m, nhan_mau))}
+
+
+def co_chu(chu: str, rong: float, lon: int, nho: int, dong: int) -> int:
+    """Cỡ chữ lớn nhất để `chu` xếp vừa số dòng cho phép."""
+    for co in range(lon, nho, -4):
+        toi_da, n, dai = rong / (co * 0.62), 1, 0
+        for tu in chu.split():
+            if len(tu) > toi_da:
+                break
+            if dai and dai + 1 + len(tu) > toi_da:
+                n, dai = n + 1, len(tu)
+            else:
+                dai += len(tu) + (1 if dai else 0)
+        else:
+            if n <= dong:
+                return co
+    return nho
+
+
+def _cot(dong: list[str], e) -> str:
+    """Thanh biểu đồ từ các dòng "tên: số"; độ dài thanh theo đúng tỉ lệ các số."""
+    muc = []
+    for d in dong:
+        ten, _, gia = d.rpartition(":")
+        m = SO.search(gia)
+        if not (ten and m):
+            continue
+        s = m.group()
+        so = float(re.sub(r"[.,](?=\d{3}(?:\D|$))", "", s).replace(",", "."))
+        muc.append((ten.strip(), gia.strip(), so))
+    dinh = max((m[2] for m in muc), default=0) or 1
+    cung_loai = len({SO.sub("", g).strip() for _, g, _ in muc}) == 1 and len(muc) > 1
+    return "".join(f'<div class="cot vao"><div class="nhan-cot"><span>{e(t)}</span><b>{e(g)}</b></div>'
+                   + (f'<div class="ranh"><i class="thanh" style="width:{max(2, s / dinh * 100):.1f}%"></i></div>' if cung_loai else "")
+                   + "</div>" for t, g, s in muc)
+
+
+def dung_html(canh: dict, da: dict, logo: str | None) -> str:
+    e = lambda s: html.escape(str(s), quote=True)
+    rong, cao, giay = da["rong"], da["cao"], dung_code.at(canh["khung"], dung_code.fps_value(da["fps"]))
+    ngang = rong > cao
+    mau = canh.get("mau") or "tieu_de"
+    dong, tieu = list(canh.get("dong") or []), canh.get("tieu_de") or canh.get("ten") or ""
+    vung = rong * 0.84
+    gia = ""
+    if mau == "gia":  # chữ có số là giá, đứng to nhất
+        for i, d in enumerate(dong):
+            if SO.search(d):
+                gia = dong.pop(i)
+                break
+        else:
+            gia, tieu = tieu, canh.get("ten") or ""
+    thay = {
+        "NOI_DUNG": (MAU / f"{mau}.html").read_text(encoding="utf-8"),
+        "TIEU_DE": " ".join(f'<span class="tu"><i>{e(t)}</i></span>' for t in tieu.split()),
+        "DONG": "".join(f'<li class="vao">{e(d)}</li>' for d in dong),
+        "COT": _cot(dong, e),
+        "GIA": e(gia), "CO_GIA": co_chu(gia, vung * 0.86, 190, 60, 2),
+        "LOGO": f'<img class="logo" src="{e(logo)}" alt="">' if logo else "",
+        "CO_TIEU_DE": co_chu(tieu, vung, 118 if ngang else {"tieu_de": 164, "logo": 150}.get(mau, 112), 52, 3 if ngang else 4),
+        "RONG": rong, "CAO": cao, "GIAY": giay, "FPS": da["fps"], "HUONG": "ngang" if ngang else "doc",
+        "NHANH": round(min(1.0, giay / 2.6), 3),
+        **{f"MAU_{k.upper()}": v for k, v in chon_mau(canh["mau_sac"] if da["giu_phong_cach"] else []).items()},
+    }
+    trang = (MAU / "khung.html").read_text(encoding="utf-8").replace("{{NOI_DUNG}}", thay.pop("NOI_DUNG"))
+    return re.sub(r"\{\{(\w+)\}\}", lambda m: str(thay[m.group(1)]), trang)  # một lượt: chữ người dùng không bị thay tiếp
+
+
+def lam(canh: dict, nc) -> None:
+    if not may.co_hyperframes():
+        raise LoiStudio("Chưa cài HyperFrames. Chạy lại setup.bat.")
+    tm = nc.thu_muc(canh) / "html"
+    shutil.rmtree(tm, ignore_errors=True)
+    tm.mkdir(parents=True)
+    logo = nc.logo()
+    if logo:
+        shutil.copyfile(logo, tm / ("logo" + logo.suffix))
+    shutil.copyfile(GSAP, tm / "gsap.min.js")
+    (tm / "index.html").write_text(dung_html(canh, nc.da, "logo" + logo.suffix if logo else None), encoding="utf-8")
+    (tm / "hyperframes.json").write_text(json.dumps({"paths": {"blocks": "compositions", "assets": "assets"}}), encoding="utf-8")
+    (tm / "meta.json").write_text(json.dumps({"id": f"canh{canh['so']}", "name": f"canh{canh['so']}"}), encoding="utf-8")
+    ra = nc.thu_muc(canh) / "render.mp4"
+    ra.unlink(missing_ok=True)
+    ma = may.chay([dung_code.hf_bin(), "render", "--quality", "high", "--output", ra], nc.nhat_ky, nc.dung, cwd=tm,
+                  env=dung_code.NO_TELEMETRY)
+    if ma != 0 or not ra.is_file():
+        raise RuntimeError("HyperFrames render lỗi (xem nhat_ky.txt)")
+    nc.chuan_hoa([ra], canh)
