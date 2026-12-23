@@ -16,7 +16,7 @@ import traceback
 from pathlib import Path
 
 from studio import cai_dat, cong_cu, ke_hoach, kiem_hinh, kiem_tra, may
-from studio.cong_cu import wan
+from studio.cong_cu import code, wan
 from studio.du_an import DuAn, kho
 from studio.may import GOC, DaDung, LoiStudio, QwenHong
 
@@ -369,7 +369,7 @@ def ve_anh(d: DuAn, can: list[dict], ds: dict, kiem: bool) -> None:
 
 
 def lam_clip(d: DuAn, can: list[dict], ds: dict, kiem: bool) -> None:
-    # Dựng Wan trước, rồi nhả ComfyUI một lần cho cả nhóm cảnh SVG.
+    # Dựng Wan trước, rồi nhả ComfyUI một lần cho cả nhóm cảnh chữ.
     can = sorted(can, key=lambda c: c["cong_cu"] == "code")
     for lan in range(LAM_LAI_CLIP + 1):
         da_nha = False
@@ -427,6 +427,7 @@ def tao(d: DuAn) -> None:
                 if not d.clip(c).is_file() and not c.get("chap_nhan") and (c.get("chua_dat") or c["loi_bao"]):
                     nhan_ban_tot(d, c, "anh.png")
             d.luu()
+    code.chuan_bi_hinh([c for c in con if c["cong_cu"] == "code" and not d.clip(c).is_file()], d)
     lam_clip(d, [c for c in con if not c.get("chua_dat") or c.get("chap_nhan") or d.clip(c).is_file()], ds, kiem)
     if cai_dat.doc()["tu_dong"]:
         for c in con:
@@ -448,12 +449,12 @@ def tao(d: DuAn) -> None:
             goi_y = " Thêm ảnh thật của sản phẩm sẽ dễ đúng hơn." if d.da["chung"].get("ten_vat") and not d.anh_loai("san_pham") else ""
             cau.append(f"Cảnh {', '.join(map(str, chua_dat))} chưa đúng yêu cầu. Bấm Vẫn dùng nếu thấy ổn, hoặc chọn Làm lại. Bấm Tiếp tục là làm lại hết cảnh đỏ.{goi_y}")
         raise LoiStudio(" ".join(cau))
-    if ai:
+    if ai or any(c["cong_cu"] == "code" for c in con):
         may.nha_comfy()
     ghep(d)
     mau = [str(c["so"]) for c in d.da["canh"] if c.get("du_phong")]
     if mau:
-        d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(mau)} dùng mẫu dự phòng. Xem nhat_ky.txt để biết lý do."])
+        d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(mau)} chưa vẽ được hình nên chỉ có chữ. Chọn Làm lại để vẽ lần nữa."])
     chua = [str(c["so"]) for c in d.da["canh"] if c.get("chua_kiem")]
     if chua:
         d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(chua)}: Qwen chưa kiểm được hình, tự xem lại."])
@@ -467,7 +468,7 @@ def tao(d: DuAn) -> None:
 
 def thu(d: DuAn, c: dict, viec) -> None:
     """Làm, lỗi thì thử lại tối đa LAM_LAI lần; một cảnh hỏng không làm mất các cảnh khác."""
-    # Cảnh code đã có vòng sửa riêng. Không lặp cả 3 lượt Qwen nếu mẫu dự phòng cũng lỗi.
+    # Dựng bằng code thì làm lại cũng ra y vậy.
     so_lan = 1 if c.get("cong_cu") == "code" else LAM_LAI + 1
     for lan in range(so_lan):
         if d.dung():

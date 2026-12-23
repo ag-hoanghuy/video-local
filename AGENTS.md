@@ -68,20 +68,21 @@ engines; the commands above keep working without it.
   More than 10 scenes: one more call splits the story into batches, then one outline call per batch. The
   scene writer never sees the sample's words, so it cannot copy them. `loi_canh` checks each scene in code; a failed scene is rewritten
   on its own (`sua_canh`), up to 5 times, keeping the best version.
+- `studio/doan.py`: a request with ordered items ("7 level", "Bước 1: ... Bước 2: ...") is split by code into opening, items and ending; Qwen writes one
+  section at a time and sees only that section's request. Framing from the sample is a fixed word list (`khung_canh`), so its objects and text cannot leak.
 - `studio/kiem_hinh.py`: Qwen3-VL looks at every image and clip and compares it with the brief. Each scene gets 3 first frames and Qwen keeps
   the best (`dieu_phoi.chon_anh`). Failed ones are redone; still wrong
   means the job stops with the reason (`chua_dat`) and the user picks "Vẫn dùng" or several scenes to redo in one run (`chi_lam`). Real-model check list: `tests/YEU_CAU_THU.md`.
-- `studio/do_hoa.py` + `cong_cu/code.py`: Qwen draws text/graphics scenes as SVG, code whitelists it and turns `data-motion` into GSAP. 3 tries, then the
-  template. Rejected drawings are kept as `canh/<nn>/do_hoa_hong_<n>.svg`. An element's own `transform` goes on an outer `<g>`, because GSAP overwrites it.
+- `studio/canh_chu.py` + `cong_cu/code.py`: text scenes. Qwen 8B cannot draw usable SVG, so it only picks 1-2 pictures; FLUX draws each on a flat green or
+  magenta background; code cuts them out, picks one of 4 layouts and animates with GSAP. All pictures are chosen, then drawn, before any clip
+  (`code.chuan_bi_hinh`). No picture after 3 tries: text-only template (`du_phong`) and a note. "nền ..., chữ ..." in the request sets the colours.
 - `studio/cai_dat.py`: settings for all projects (`out/studio/cai_dat.json`), read at the start of each step. `tu_dong` runs analysis -> plan -> video
   without stopping; scenes that never pass use the best version (`tu_nhan`) and are listed at the end.
 - `studio/dieu_phoi.py`: one job at a time; frees Qwen before ComfyUI and back; every step is on disk, so it resumes.
   Reading the sample asks Qwen one shot at a time through Ollama's native API (`REA_VLM_OLLAMA_CTX`): `/v1` gives a 16 GB card only 4096 tokens.
   Use `qwen3-vl:8b-instruct`: the plain `8b` tag is the thinking build, ignores `think: false` and can leave the answer empty.
-- `tools/thu_canh_chu.py`: trial, not used by Studio yet. Qwen 8B cannot draw usable SVG, so here it only picks objects, FLUX draws each on a flat
-  background, and code cuts them out, places the text and animates. Reads a project, writes to `out/thu_canh_chu/`.
 - `studio/mau_canh/`: the 5 HyperFrames scene templates. Cards show the product picture when there is one (`code.anh_san_pham`). Projects live in `out/studio/<id>/`.
-- Tests: `capsule-cinema\.venv\Scripts\python.exe -m pytest tests/test_studio.py tests/test_do_hoa.py` (fake Qwen and ComfyUI, no GPU).
+- Tests: `capsule-cinema\.venv\Scripts\python.exe -m pytest tests/test_studio.py tests/test_canh_chu.py` (fake Qwen and ComfyUI, no GPU).
 
 ## Text-and-graphics shots in code (HyperFrames)
 

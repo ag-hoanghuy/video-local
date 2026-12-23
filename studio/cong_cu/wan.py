@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import random
+import re
 import threading
 from pathlib import Path
 
@@ -84,6 +85,16 @@ def chuan_bi(canh: dict, nc, so: int = 1) -> None:
             _ve(canh, nc, dest)
 
 
+NET = re.compile(r"illustrat|cartoon|flat|2d|3d|vector|render|light|palette|colou?r|cinematic|realis|anime|line|shad|texture|outline|minimal|tone|grain|film", re.I)
+VAT_MAU = re.compile(r"\b(?:text|charts?|bars?|screens?|robots?|office|desks?|laptops?|phones?|servers?|computers?|persons?|man|men|woman|women|people|characters?|"
+                     r"trucks?|cars?|bridges?|logos?|terminals?|code\w*|graphics?|diagrams?|icons?|buttons?)\b", re.I)
+
+
+def loc_kieu(kieu: str) -> str:
+    """Chỉ giữ phần nói về nét vẽ, ánh sáng, màu; bỏ vế nhắc đồ vật của video mẫu."""
+    return ", ".join(v.strip() for v in re.split(r"[,;.:]", kieu) if v.isascii() and NET.search(v) and not VAT_MAU.search(v))
+
+
 def _ve(canh: dict, nc, dest: Path) -> None:
     chung = nc.da["chung"]
     nguoi, vat = canh.get("co_nguoi") and chung["nhan_vat"], canh.get("co_san_pham") and chung.get("ten_vat")
@@ -102,7 +113,7 @@ def _ve(canh: dict, nc, dest: Path) -> None:
         phan.append(f"Correct use: {chung['cach_dung']}")
     dia_diem = them([p for p in nc.anh_loai("boi_canh") if nc.da.get("loai_anh", {}).get(p.name)], "same place as in reference")
     phan += [f"Setting: {chung['boi_canh']}{dia_diem}" if chung["boi_canh"] else "", chung["phong_cach"],
-             canh["kieu"] if nc.da["giu_phong_cach"] and canh["kieu"].isascii() else "", canh.get("nhac", ""),
+             loc_kieu(canh["kieu"]) if nc.da["giu_phong_cach"] else "", canh.get("nhac", ""),
              "No text, no letters, no logo, no watermark"]
     _anh(nc, dest, ". ".join(p.strip().rstrip(".") for p in phan if p.strip()) + ".", refs)
 

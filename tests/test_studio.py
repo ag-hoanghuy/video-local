@@ -1,6 +1,7 @@
 """Studio: bảng quy tắc, chặn số tự bịa, và cả luồng web với AI giả (không cần card, model hay mạng)."""
 
 import json
+import random
 import re
 import subprocess
 import sys
@@ -17,7 +18,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 from fake_comfyui import FakeComfyUI  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
-from studio import cai_dat, cong_cu, dieu_phoi, giong, ke_hoach, kiem_tra, may, server  # noqa: E402
+from studio import cai_dat, cong_cu, dieu_phoi, doan, giong, ke_hoach, kiem_tra, may, server  # noqa: E402
 from studio.cong_cu import code, wan  # noqa: E402
 from studio.du_an import DuAn  # noqa: E402
 
@@ -97,7 +98,7 @@ class QwenGia:
             so = [int(s) for s in re.findall(r'"dot_so": (\d+)', cau)]
             return "mach", {"dot": [{"dot_so": s, "noi_dung": f"nội dung đợt {s}"} for s in so], "phai_co_o_dot": []}
         if "phai_co_o_canh" in truong:
-            return "y", {"canh": [{"so": s, "vai": "mở đầu", "y": "trà sữa ngon", "bo_cuc": "medium shot", "neu_van_de": False, "co_san_pham": True, "dang_dung": False}
+            return "y", {"canh": [{"so": s, "vai": "mở đầu", "y": "trà sữa ngon", "neu_van_de": False, "co_san_pham": True, "dang_dung": False}
                                   for s in so], "phai_co_o_canh": []}
         if "tot_nhat" in truong:
             return "chon", {"so_sanh": "hình 1 đẹp", "tot_nhat": 1}
@@ -108,7 +109,7 @@ class QwenGia:
             return "anh", {"loai": "san_pham", "ta": "a red toothbrush"}
         # lời vừa đủ theo giới hạn của từng cảnh
         den = [int(x) for x in re.findall(r'"loi_den": (\d+)', cau)]
-        return "canh", {"canh": [{"so": s, "ten": f"Ly trà {s}", "loi": " ".join(self.LOI.split()[:n]), "anh": f"scene {s}, she holds a milk tea",
+        return "canh", {"canh": [{"so": s, "ten": f"Ly trà {s}", "loi": " ".join(random.Random(s).sample(self.LOI.split(), min(n, len(self.LOI.split())))), "anh": f"scene {s}, she holds a milk tea",
                                   "chuyen_dong": "she smiles", "co_nguoi": True, "mau": "tieu_de", "tieu_de": "Trà sữa", "dong": ["Giảm giá"]}
                                  for s, n in zip(so, den)]}
 
@@ -130,6 +131,7 @@ def moi_truong(tmp_path, monkeypatch):
     monkeypatch.setattr(dieu_phoi, "lenh_rea", lambda: [sys.executable, rea])
     monkeypatch.setattr(may, "co_hyperframes", lambda: True)
     monkeypatch.setattr(code, "lam", lambda c, nc: nc.chuan_hoa([video(nc.thu_muc(c) / "render.mp4", c["giay"] + 0.2)], c))
+    monkeypatch.setattr(code, "chuan_bi_hinh", lambda ds, nc: None)  # vẽ hình cảnh chữ: xem test_canh_chu.py
     monkeypatch.setattr(server, "dp", dieu_phoi.DieuPhoi())
     clip = video(tmp_path / "wan.mp4", 5.04).read_bytes()
     with QwenGia() as q, FakeComfyUI(mp4_bytes=clip) as cf:
@@ -473,10 +475,10 @@ def test_dem_muc_theo_yeu_cau(chu, la):
 
 def test_ten_phai_co_noi_dung(moi_truong):
     web, q, _, tmp = moi_truong
-    q.canh = lambda kq, lan, x: {"canh": [{**c, "ten": "Mở Đầu", "tieu_de": "Chi Tiết" if lan == 1 else "Trà đậm vị"} for c in kq["canh"]]}
+    q.canh = lambda kq, lan, x: {"canh": [{**c, "ten": "Mở Đầu", "tieu_de": "Chi Tiết" if lan == 1 else "Trà Sữa ngon"} for c in kq["canh"]]}
     d = den_ke_hoach(web, tmp)
     assert q.dem["canh"] == 2 and "chung chung" in q.hoi[-1]["messages"][1]["content"]  # chỉ bảng chữ mới phải viết lại chữ lớn
-    assert d["canh"][0]["ten"] == "Trà đậm vị" and [c["vai"] for c in d["canh"]] == ["trà sữa ngon"] * 3
+    assert d["canh"][0]["ten"] == "Trà sữa ngon" and [c["vai"] for c in d["canh"]] == ["trà sữa ngon"] * 3
 
 
 def test_dan_y_phai_du_thu_nguoi_dung_doi(moi_truong):
@@ -556,7 +558,7 @@ def test_video_dai_chia_dot(moi_truong):
     q.chot = lambda kq, lan, x: chot
     q.mach = lambda kq, lan, x: {**kq, "phai_co_o_dot": [6, 2]}
     q.y = lambda kq, lan, x: {**kq, "phai_co_o_canh": [kq["canh"][0]["so"]] * 2}
-    da = {"yeu_cau": "7 level pha trà sữa", "giong": "Trúc Ly", "chung": {}, "ten": "", **ke_hoach.doc_phan_tich(dai())}
+    da = {"yeu_cau": "kể chuyện pha trà sữa", "giong": "Trúc Ly", "chung": {}, "ten": "", **ke_hoach.doc_phan_tich(dai())}
     tien = []
     ke_hoach.lap(da, tien=lambda x, n, b="Viết kịch bản": tien.append((b, x, n)))
     assert len(da["canh"]) == 52 and all(c["y"] and c["loi"] for c in da["canh"])
@@ -1075,3 +1077,101 @@ def test_chua_tai_model_thi_bao_ngay(moi_truong, monkeypatch):
     ds.append({"name": "qwen3-vl:8b-instruct"})
     web.post(f"/api/du-an/{d['ma']}/tiep")
     assert cho(web, d["ma"])["trang_thai"] == "cho_yeu_cau"
+
+
+# ------------------------------------------------------------------ yêu cầu chia mục: 7 level chủ quán cà phê
+YC7 = """Làm video "7 level chủ quán cà phê", nền xanh đậm, chữ vàng. Mỗi level một cảnh, có một chi tiết hài. Level 4 là đoạn căng nhất.
+Mở đầu: 5 giờ sáng máy pha hỏng. Sau đó hiện thang 7 bậc.
+Level 1: xe đẩy vỉa hè. Level 2: thuê mặt bằng nhỏ. Level 3: thuê nhân viên. Level 4: đông nhưng lỗ. Level 5: có công thức riêng. Level 6: mở quán thứ hai. Level 7: chuỗi quán.
+Kết: hỏi người xem đang ở level mấy.
+Không bịa số tiền."""
+
+
+@pytest.mark.parametrize("yc", [YC7, YC7.replace("\n", " "), "7 level pha cà phê"])
+def test_chia_doan_du_va_dung_thu_tu(yc):
+    ds = doan.chia({"yeu_cau": yc, "canh": [{"so": i} for i in range(1, 53)]})
+    assert [d["ten"] for d in ds] == ["Mở đầu", *[f"Level {i}" for i in range(1, 8)], "Kết"]
+    assert [s for d in ds for s in d["canh"]] == list(range(1, 53)) and all(d["canh"] for d in ds)
+    if "vỉa hè" in yc:
+        assert "xe đẩy" in ds[1]["ta"] and "căng nhất" in ds[4]["ta"] and "thang 7 bậc" in ds[0]["ta"] and "hỏi người xem" in ds[-1]["ta"]
+        assert "Không bịa số tiền" in ds[2]["chung"] and "Mỗi level một đoạn" in ds[2]["chung"] and "Level 4" not in ds[2]["chung"]
+
+
+def test_khong_co_muc_hoac_qua_it_canh_thi_nhu_cu():
+    canh = [{"so": i} for i in range(1, 7)]
+    assert not doan.chia({"yeu_cau": YC7, "canh": canh})
+    for yc in ("quảng cáo ấm 20% giảm giá", "3 bước pha trà", "giá có 3 mức, 5 giờ sáng mở cửa"):
+        assert not doan.chia({"yeu_cau": yc, "canh": canh * 9})
+
+
+def _bay_level(q, **them):
+    q.chot = lambda kq, lan, x: {**kq, "chu_the": "7 level chủ quán cà phê", "ket": "hỏi đang ở level mấy", "khong_co": ["DEVOPS"],
+                                 "phai_co": ["Nhân vật mặc tạp dề nâu", "Mở đầu: máy hỏng", *[f"Level {i}: ý {i}" for i in range(1, 8)], "Kết: hỏi level"]}
+    q.chung = lambda kq, lan, x: {**kq, "san_pham": "", "ten_vat": "", "cach_dung": "", "do_kem": [], "dung_sai": ""}
+    b = dai()
+    for s in b["shots"]:
+        s["vlm"]["description"] = "A close-up bar chart titled '7 LEVEL NGHỀ DEVOPS' on the left"
+    da = {"yeu_cau": YC7, "giong": "Trúc Ly", "chung": {}, "ten": "", **ke_hoach.doc_phan_tich(b), **them}
+    ke_hoach.lap(da)
+    return da
+
+
+def test_bay_level_moi_lan_chi_thay_mot_doan(moi_truong):
+    """Video cà phê thật: mất level 5 đến 7, kết sớm ở cảnh 6, chữ DEVOPS của video mẫu lên hình."""
+    _, q, _, _ = moi_truong
+    da = _bay_level(q)
+    assert sum(p.startswith("Level") for p in da["chot"]["phai_co"]) == 7 and "doan" not in da  # không cắt còn 8 mục
+    muc = [c.get("muc", "") for c in da["canh"]]
+    assert list(dict.fromkeys(muc)) == ["", *[f"Level {i}" for i in range(1, 8)]] and muc[0] == muc[-1] == ""
+    dau = [c for c in da["canh"] if c.get("muc_dau")]
+    assert len(dau) == 7 and all(c["loi"].startswith(c["muc"] + ":") for c in dau)
+    assert "DEVOPS" not in json.dumps([[c["bo_cuc"], c["y"], c["tieu_de"], c["dong"], c["anh"]] for c in da["canh"]], ensure_ascii=False)
+    assert da["canh"][0]["bo_cuc"] == "close-up, subject on the left"
+    viet_ = [x["messages"][1]["content"] for x in q.hoi if "phai_co_o_canh" in x["format"]["properties"] or "mau" in str(x["format"])]
+    for cau in viet_:
+        m = re.search(r'CHỈ viết đoạn "([^"]+)"', cau)
+        khac = [i for i in range(1, 8) if f"Level {i}:" in cau.split("Video ")[0]]
+        assert m and khac in ([], [int(m[1][-1])] if m[1][-1].isdigit() else []), (m and m[1], khac)
+        assert "titled" not in cau and "lời gốc" not in cau
+        assert ("hỏi đang ở level mấy" in cau) == (m[1] == "Kết")
+    assert not [c["canh_bao"] for c in da["canh"] if c.get("canh_bao")]
+
+
+def test_chua_ta_tung_level_thi_qwen_nghi_giup(moi_truong):
+    _, q, _, _ = moi_truong
+    da = {"yeu_cau": "7 level pha trà sữa", "giong": "Trúc Ly", "chung": {}, "ten": "", **ke_hoach.doc_phan_tich(dai())}
+    ke_hoach.lap(da)
+    mach = next(x["messages"][1]["content"] for x in q.hoi if "phai_co_o_dot" in x["format"]["properties"])
+    assert q.dem["mach"] == 1 and '"la": "Level 7"' in mach and all(c["loi"] for c in da["canh"])
+    assert any('CHỈ viết đoạn "Level 3": nội dung đợt 4' in x["messages"][1]["content"] for x in q.hoi)
+
+
+def test_loi_cua_doan(moi_truong):
+    canh = [{"so": i, "giay": 5.0, "cong_cu": "code", "loi_mau": "", "chu_mau": [], "y": "chủ quán đẩy xe bán ở vỉa hè"} for i in range(1, 53)]
+    da = {"yeu_cau": YC7, "giong": "Trúc Ly", "chot": {}, "chung": {"ten_vat": ""}, "canh": canh}
+    da["doan"] = doan.chia(da)
+    canh[5]["loi"] = "Chủ quán đẩy xe ra vỉa hè từ sớm, nắng lên tới đâu thì xe chạy theo tới đó cho mát"
+    x = {"loi": canh[5]["loi"], "tieu_de": "Đẩy xe ra vỉa hè", "dong": [], "anh": "", "chuyen_dong": ""}
+    loi = lambda so, **k: " ".join(ke_hoach.loi_canh(canh[so - 1], {**x, **k}, da, YC7))
+    assert not loi(6)
+    assert "lặp lại cảnh 6" in loi(7)
+    them = " rồi mới bán được ly đầu tiên cho bác xe ôm ngồi gần đó"
+    assert "đừng nhắc mục 5" in loi(6, loi="Level 5 là đẩy xe ra vỉa hè" + them) and "đừng nhắc" not in loi(6, loi="Level 1 là đẩy xe ra vỉa hè" + them)
+    assert "chưa phải cuối" in loi(6, loi="Cảm ơn bạn đã theo dõi, bạn đang ở level mấy" + them)
+    assert "chưa phải cuối" not in loi(52, loi="Cảm ơn bạn đã theo dõi, bạn đang ở level mấy" + them)
+    assert "sập, đêm" in loi(6, tieu_de="Cà Phê Sập Đêm")
+
+
+def test_chu_tren_man_hinh_lay_tu_loi_doc():
+    c = {"cong_cu": "code", "y": "máy pha hỏng", "muc": "Level 1"}
+    x = dict(ten="Máy hỏng", loi="Level 1: Máy pha hỏng rồi, khách đứng chờ dài cả con hẻm", anh="a", chuyen_dong="b", co_nguoi=False, mau="danh_sach",
+             tieu_de="Cà Phê Sập Đêm", dong=["Khách Đứng Chờ", "Máy pha hỏng hụt"])
+    ke_hoach.dien(c, x, "7 level cà phê")
+    assert c["tieu_de"] == "Máy pha hỏng rồi" and c["dong"] == ["Khách đứng chờ"]
+    ke_hoach.dien(c, {**x, "tieu_de": "KhongMay"}, "")
+    assert c["tieu_de"] == "Máy pha hỏng rồi"
+    assert ke_hoach.viet_hoa("Quán Ở Hà Nội", "một quán ở Hà Nội") == "Quán ở Hà Nội"
+
+
+def test_net_ve_mau_khong_keo_theo_do_vat():
+    assert wan.loc_kieu("Flat 2D cartoon style, robot in an office, soft lighting; clean text") == "Flat 2D cartoon style, soft lighting"
