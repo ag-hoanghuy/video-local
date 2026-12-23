@@ -319,12 +319,18 @@ def ve_anh(d: DuAn, can: list[dict], ds: dict, kiem: bool) -> None:
 
 
 def lam_clip(d: DuAn, can: list[dict], ds: dict, kiem: bool) -> None:
+    # Dựng Wan trước, rồi nhả ComfyUI một lần cho cả nhóm cảnh SVG.
+    can = sorted(can, key=lambda c: c["cong_cu"] == "code")
     for lan in range(LAM_LAI_CLIP + 1):
+        da_nha = False
         for i, c in enumerate(can):
             d.luu(buoc="Làm lại cảnh chưa đạt" if lan else "Làm cảnh", tien=[i, len(can)], dang_lam=c["so"])
             if c.get("chua_dat") and not c.get("chap_nhan"):
                 bo_ban_hong(d, c)
             if not c["loi_bao"] and not da_lam(d, c):
+                if c["cong_cu"] == "code" and not da_nha:
+                    may.nha_comfy()
+                    da_nha = True
                 if kiem and hasattr(cong_cu.nap(ds[c["cong_cu"]]), "chuan_bi") and not c.get("chap_nhan"):
                     c["clip_dat"] = False  # chưa kiểm; tắt máy lúc này thì lần sau vẫn kiểm
                 thu(d, c, lambda c=c: lam_canh(d, c, cong_cu.nap(ds[c["cong_cu"]])))
@@ -386,6 +392,9 @@ def tao(d: DuAn) -> None:
     if ai:
         may.nha_comfy()
     ghep(d)
+    mau = [str(c["so"]) for c in d.da["canh"] if c.get("du_phong")]
+    if mau:
+        d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(mau)} dùng mẫu dự phòng. Xem nhat_ky.txt để biết lý do."])
     chua = [str(c["so"]) for c in d.da["canh"] if c.get("chua_kiem")]
     if chua:
         d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(chua)}: Qwen chưa kiểm được hình, tự xem lại."])
@@ -393,7 +402,9 @@ def tao(d: DuAn) -> None:
 
 def thu(d: DuAn, c: dict, viec) -> None:
     """Làm, lỗi thì thử lại tối đa LAM_LAI lần; một cảnh hỏng không làm mất các cảnh khác."""
-    for lan in range(LAM_LAI + 1):
+    # Cảnh code đã có vòng sửa riêng. Không lặp cả 3 lượt Qwen nếu mẫu dự phòng cũng lỗi.
+    so_lan = 1 if c.get("cong_cu") == "code" else LAM_LAI + 1
+    for lan in range(so_lan):
         if d.dung():
             raise DaDung
         try:

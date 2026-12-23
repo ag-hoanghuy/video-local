@@ -164,7 +164,7 @@ class DuAn:
 
     def bo_ket_qua(self, canh: dict, ca_anh: bool) -> None:
         """Bỏ dấu đạt / chưa đạt của lần kiểm trước."""
-        for k in ("chua_dat", "nhac", "chap_nhan", "clip_dat", "chua_kiem", *(["anh_dat"] if ca_anh else [])):
+        for k in ("chua_dat", "nhac", "chap_nhan", "clip_dat", "chua_kiem", "du_phong", *(["anh_dat"] if ca_anh else [])):
             canh.pop(k, None)
         canh.update(xong=False, loi_bao="")
 

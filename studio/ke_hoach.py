@@ -421,8 +421,8 @@ Mỗi cảnh:
 - anh: tả khung hình đầu bằng tiếng Anh: ai, đang làm gì với vật nào, ở đâu, cỡ cảnh. Có vat_trong_hinh thì gọi đúng tên vật đó và cách dùng đúng của nó. Có dang_dung thì tả rõ tay nào cầm gì theo cach_dung, gọi tên đủ các món trong phai_thay. Chỉ tả thứ mắt nhìn thấy: mùi, hơi thở, vi khuẩn, cảm giác thì đổi thành nét mặt, cử chỉ. Không tả chữ viết trong hình.{'' if doi_guong(da) else ' Người thì quay thẳng, không quay qua gương hay bóng phản chiếu.'}
 - co_nguoi: trong hình có nhân vật chính không.
 - chuyen_dong: chuyển động trong cảnh bằng tiếng Anh, một hành động đơn giản, đúng cách dùng của vật.
-- mau: kiểu cảnh chữ: tieu_de, danh_sach, gia, so_lieu hoặc logo (cảnh kết).
-- tieu_de: chữ lớn trên màn hình, tiếng Việt, tối đa 7 chữ.
+- mau: kiểu dự phòng khi dựng đồ họa: tieu_de, danh_sach, gia, so_lieu hoặc logo (cảnh kết).
+- tieu_de: chữ lớn trên màn hình, tiếng Việt, tối đa 7 chữ. Nêu nội dung cụ thể, không dùng tên vai trò như Mở đầu, Chi tiết.
 - dong: 0 đến 4 dòng chữ phụ, mỗi dòng tối đa 6 chữ. Mẫu so_lieu thì mỗi dòng viết "tên: số".""", KHUON_CANH, kiem, dung)
     return {int(x["so"]): x for x in d["canh"] if int(x["so"]) in can}
 
