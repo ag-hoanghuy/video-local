@@ -20,6 +20,11 @@ ul{list-style:none;display:grid;gap:26px}li{font-size:52px;line-height:1.3;font-
 .cot{display:grid;gap:18px;margin-bottom:34px}.nhan-cot{display:flex;justify-content:space-between;align-items:baseline;gap:30px;font-size:46px;font-weight:600}.nhan-cot b{font-size:76px;font-weight:800}
 .ranh{height:34px;border-radius:17px;background:color-mix(in srgb,{{MAU_CHU}} 16%,transparent);overflow:hidden}.thanh{display:block;height:100%;background:{{MAU_NHAN}};border-radius:17px;transform-origin:left}
 .logo{max-width:62%;max-height:34%;object-fit:contain}
+.co-anh{gap:44px!important}#root:has(.co-anh) #mang{bottom:-37%}
+.sp{flex:0 1 620px;min-height:220px;max-width:100%;aspect-ratio:1;align-self:center;border-radius:48px;background:#fff;padding:26px;overflow:hidden}.sp img{display:block;width:100%;height:100%;object-fit:contain}
+.co-anh>h1,.co-anh>ul,.co-anh>.gia,.co-anh>.logo{flex-shrink:0}.co-anh .ds li,.co-anh.nut li{padding:20px 0}.co-anh .logo{max-height:12%}
+.nut li:last-child{justify-self:center;background:{{MAU_NHAN}};color:{{MAU_TREN_NHAN}};padding:.5em 1.1em!important;border-radius:24px;font-weight:800}
+#nd.ngang.co-anh{padding-right:50%;align-items:flex-start;text-align:left}#nd.ngang.co-anh .ds{width:100%}#nd.ngang.co-anh .sp{position:absolute;top:0;bottom:0;right:8%;margin:auto 0;width:calc({{RONG}}px*.36);height:calc({{RONG}}px*.36)}#nd.ngang.nut li:last-child{justify-self:start}
 #nd.ngang li{font-size:44px}#nd.ngang{gap:36px}#nd.ngang .ds li{padding:20px 0}
 </style>
 </head>
@@ -33,6 +38,8 @@ const tl = gsap.timeline({ paused: true }), k = {{NHANH}}, dai = {{GIAY}};
 const vao = (chon, tu, luc, buoc) => { if (document.querySelector(chon)) tl.from(chon, { ...tu, duration: 0.6 * k, stagger: buoc * k, ease: "power3.out" }, luc * k); };
 tl.fromTo("#mang", { y: 90, rotation: -4 }, { y: -70, rotation: 3, duration: dai, ease: "none" }, 0);
 vao(".logo", { scale: 0.8, opacity: 0 }, 0, 0);
+vao(".sp", { scale: 0.85, opacity: 0 }, 0.2, 0);
+if (document.querySelector(".sp")) tl.fromTo(".sp img", { scale: 0.96 }, { scale: 1.06, duration: dai, ease: "none" }, 0);
 vao(".tu i", { yPercent: 110 }, 0.05, 0.07);
 vao(".gia", { scale: 0.6, opacity: 0 }, 0.5, 0);
 vao(".vao", { x: -60, opacity: 0 }, 0.7, 0.16);

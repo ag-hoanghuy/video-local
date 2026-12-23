@@ -59,16 +59,18 @@ Run these commands in order. Show the user the result of each step before the sl
 `start-studio.bat` runs `python -m studio.server` in capsule-cinema's venv on 127.0.0.1:8190 only. It wraps the same
 engines; the commands above keep working without it.
 
-- `studio/quy_tac.yaml`: rea-video label -> tools in order of preference. The table picks the default tool; the outline may
-  switch a scene between picture and text; a tool the user picked is kept.
+- `studio/quy_tac.yaml`: rea-video label -> tools in order of preference. The table picks the default tool; a scene keeps the
+  sample's type (picture or text) and only the user can change it (on the page, or by
+  asking for an all-text video).
 - `studio/cong_cu/<id>.yaml` + `.py`: one tool each. No `code:` line means "not connected yet" (greyed out on the page).
-  To add one: write both files (`lam(canh, nc)`, optional `chuan_bi(canh, nc)`) and list the id in `quy_tac.yaml`.
+  To add one: write both files (`lam(canh, nc)`, optional `chuan_bi(canh, nc, so)` drawing `so` first frames) and list the id in `quy_tac.yaml`.
 - `studio/ke_hoach.py`: four Qwen calls: brief (`chot`, editable on the page) -> shared look (`chung`) -> outline -> scenes. The
   scene writer never sees the sample's words, so it cannot copy them. `loi_canh` checks each scene in code; only failed scenes are rewritten.
-- `studio/kiem_hinh.py`: Qwen3-VL looks at every image and clip and compares it with the brief. Failed ones are redone; still wrong
+- `studio/kiem_hinh.py`: Qwen3-VL looks at every image and clip and compares it with the brief. Each scene gets 3 first frames and Qwen keeps
+  the best (`dieu_phoi.chon_anh`). Failed ones are redone; still wrong
   means the job stops with the reason (`chua_dat`) and the user picks "Vẫn dùng" or several scenes to redo in one run (`chi_lam`). Real-model check list: `tests/YEU_CAU_THU.md`.
 - `studio/dieu_phoi.py`: one job at a time; frees Qwen before ComfyUI and back; every step is on disk, so it resumes.
-- `studio/mau_canh/`: the 5 HyperFrames scene templates. Projects live in `out/studio/<id>/`.
+- `studio/mau_canh/`: the 5 HyperFrames scene templates. Cards show the product picture when there is one (`code.anh_san_pham`). Projects live in `out/studio/<id>/`.
 - Tests: `capsule-cinema\.venv\Scripts\python.exe -m pytest tests/test_studio.py` (fake Qwen and ComfyUI, no GPU).
 
 ## Text-and-graphics shots in code (HyperFrames)

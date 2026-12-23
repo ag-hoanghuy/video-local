@@ -73,10 +73,18 @@ def anh_chuan(nc, ten: str) -> list[Path]:
     return nc.anh_loai({"nhan_vat": "nguoi"}.get(ten, ten))[:2] or ([p] if p.is_file() else [])
 
 
-def chuan_bi(canh: dict, nc) -> None:
-    dest = nc.thu_muc(canh) / "anh.png"
-    if dest.is_file():
+def chuan_bi(canh: dict, nc, so: int = 1) -> None:
+    """Vẽ khung đầu ra anh.png. `so` > 1: vẽ nhiều bản anh_1.png, anh_2.png... để Qwen chọn một."""
+    tm = nc.thu_muc(canh)
+    if (tm / "anh.png").is_file():
         return
+    for i in range(1, so + 1):
+        dest = tm / (f"anh_{i}.png" if so > 1 else "anh.png")
+        if not dest.is_file():
+            _ve(canh, nc, dest)
+
+
+def _ve(canh: dict, nc, dest: Path) -> None:
     chung = nc.da["chung"]
     nguoi, vat = canh.get("co_nguoi") and chung["nhan_vat"], canh.get("co_san_pham") and chung.get("ten_vat")
     refs, phan = [], [canh["anh"]]

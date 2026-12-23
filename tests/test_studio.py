@@ -44,13 +44,13 @@ BREAKDOWN = {"source": {"width": 640, "height": 360, "fps": 24.0, "duration": 9.
 
 class QwenGia:
     """Trả lời /api/chat theo khuôn được hỏi; `hong` lần đầu trả chữ không phải JSON.
-    chot, chung, y, canh, xem: hàm (câu trả lời mặc định, lần thứ mấy, tin gửi đi) -> câu trả lời, để dựng tình huống."""
+    chot, chung, y, canh, xem, chon: hàm (câu trả lời mặc định, lần thứ mấy, tin gửi đi) -> câu trả lời, để dựng tình huống."""
 
-    LOI = "Mời bạn ghé quán thử ly trà sữa thơm béo mới pha mỗi ngày nhé"
+    LOI = "Mời bạn ghé quán thử ly trà sữa thơm béo mới pha mỗi ngày nhé, vị trà đậm mà vẫn dịu, uống hoài không ngán"
 
     def __init__(self, hong=0):
         self.hong, self.hoi, self.dem = hong, [], {}
-        self.chot = self.chung = self.y = self.canh = self.xem = lambda kq, lan, x: kq
+        self.chot = self.chung = self.y = self.canh = self.xem = self.chon = lambda kq, lan, x: kq
         gia = self
 
         class H(BaseHTTPRequestHandler):
@@ -94,8 +94,10 @@ class QwenGia:
                              "san_pham": "milk tea in a clear plastic cup", "ten_vat": "milk tea", "phong_cach": "warm light",
                              "cach_dung": "one hand holds the cup, lips on the straw", "do_kem": ["straw"], "dung_sai": "pouring it on the face"}
         if "phai_co_o_canh" in truong:
-            return "y", {"canh": [{"so": s, "vai": "mở đầu", "y": "trà sữa ngon", "bo_cuc": "medium shot", "cach": k, "co_san_pham": True, "dang_dung": False}
-                                  for s, k in zip(so, re.findall(r'"kieu_mau": "(\w+)"', cau))], "phai_co_o_canh": []}
+            return "y", {"canh": [{"so": s, "vai": "mở đầu", "y": "trà sữa ngon", "bo_cuc": "medium shot", "neu_van_de": False, "co_san_pham": True, "dang_dung": False}
+                                  for s in so], "phai_co_o_canh": []}
+        if "tot_nhat" in truong:
+            return "chon", {"so_sanh": "hình 1 đẹp", "tot_nhat": 1}
         if "dung_vat" in truong:
             return "xem", {"thay": "a cup", "tay_cam": "", "dung_cach": True, "vat_chinh": "milk tea", "dung_vat": True, "giong_mau": True, "chu_doc_duoc": "", "tay_chan_sai": False,
                            "dung_canh": True, "ly_do": ""}
@@ -212,6 +214,7 @@ def _da(**them):
 @pytest.mark.parametrize("doi, loi", [
     ({}, ""),
     ({"loi": "Chải răng"}, "ngắn quá"),
+    ({"loi": "Bàn chải lông mềm chải sạch từng kẽ răng mà êm"}, "ngắn quá"),  # 11 tiếng cho 5 giây: im mất nửa cảnh
     ({"loi": "răng " * 40}, "dài quá"),
     ({"loi": "Bàn chải lông mềm giảm 50% cho cả nhà mình dùng thử ngay"}, "có số"),
     ({"loi": "Bàn chải lông mềm được bảo hành 12 tháng cho cả nhà"}, "chép câu"),
@@ -222,7 +225,7 @@ def _da(**them):
 ])
 def test_kiem_kich_ban(doi, loi):
     """Các lỗi của video bàn chải đánh răng làm từ mẫu ấm siêu tốc."""
-    x = {"ten": "Mở đầu", "loi": "Bàn chải lông mềm chải sạch từng kẽ răng mà vẫn êm nướu", "anh": "a woman holds a toothbrush",
+    x = {"ten": "Mở đầu", "loi": "Bàn chải lông mềm chải sạch từng kẽ răng mà vẫn êm nướu cho cả nhà mình", "anh": "a woman holds a toothbrush",
          "chuyen_dong": "", "tieu_de": "Lông siêu mềm", "dong": [], **doi}
     ra = ke_hoach.loi_canh(_da()["canh"][0], x, _da(), "quảng cáo bàn chải đánh răng")
     assert (not ra) if not loi else any(loi in r for r in ra), ra
@@ -231,7 +234,7 @@ def test_kiem_kich_ban(doi, loi):
 def _kem(**doi):
     da = _da(chung={"ten_vat": "toothpaste tube", "do_kem": ["toothbrush"]})
     da["canh"][0].update(dang_dung=True)
-    x = {"ten": "Dùng", "loi": "Lấy một chút kem lên bàn chải rồi chải thật nhẹ nhàng", "anh": "a woman brushes her teeth with a toothbrush, "
+    x = {"ten": "Dùng", "loi": "Lấy một chút kem lên bàn chải rồi chải thật nhẹ nhàng khắp hai hàm răng", "anh": "a woman brushes her teeth with a toothbrush, "
          "a toothpaste tube in her other hand", "chuyen_dong": "she brushes gently", "tieu_de": "", "dong": [], **doi}
     return ke_hoach.loi_canh(da["canh"][0], x, da, "quảng cáo kem đánh răng")
 
@@ -251,6 +254,35 @@ def test_mau_canh_du_cho_dien_va_thoat_html():
                             "mau_sac": ["#ffffff"]}, da, None)
         assert "<script>{{" not in t and "&lt;script&gt;{{GIAY}}" in t
         assert not re.search(r"\{\{(?!GIAY\}\}<)", t.replace("&lt;script&gt;{{GIAY}}", ""))
+
+
+def test_bang_chu_co_anh_san_pham():
+    da = {"rong": 1080, "cao": 1920, "fps": "30", "giu_phong_cach": True, "chot": {"ket": "mua ngay"}, "canh": [{"so": 1}, {"so": 2}]}
+    c = {"so": 1, "khung": 90, "mau": "danh_sach", "tieu_de": "Công dụng", "dong": ["Sạch", "Mua ngay"], "mau_sac": []}
+    anh = '<div class="sp"><img src="san_pham.png"'
+    lop = lambda t: re.search(r'id="nd" class="([^"]*)"', t)[1].split()
+    dau = code.dung_html(c, da, None, "san_pham.png")
+    assert anh in dau and lop(dau) == ["doc", "co-anh"]  # bảng ở giữa video: không có nút
+    ket = code.dung_html({**c, "so": 2}, da, None, "san_pham.png")
+    assert anh in ket and "nut" in lop(ket)
+    assert "nut" not in lop(code.dung_html({**c, "so": 2}, {**da, "chot": {"ket": ""}}, None, "san_pham.png"))
+    for t in (code.dung_html(c, da, None), code.dung_html({**c, "mau": "so_lieu", "dong": ["A: 5", "B: 9"]}, da, None, "san_pham.png")):
+        assert 'class="sp"' not in t and lop(t) == ["doc"]  # không có sản phẩm, hoặc biểu đồ: giữ bảng cũ
+
+
+def test_chon_anh_san_pham_cho_bang_chu(moi_truong):
+    from PIL import Image
+
+    web, _, _, tmp = moi_truong
+    d = server.dp.lay(den_ke_hoach(web, tmp)["ma"])
+    c, cuoi = d.da["canh"][0], d.da["canh"][-1]
+    assert code.anh_san_pham(c, d) is None  # chưa có ảnh nào
+    Image.new("RGB", (8, 8)).save(d.goc / "san_pham.png")
+    assert code.anh_san_pham(c, d).name == "san_pham.png"
+    assert code.anh_san_pham({**c, "neu_van_de": True}, d) is None and code.anh_san_pham({**c, "co_san_pham": False}, d) is None
+    assert code.anh_san_pham({**cuoi, "co_san_pham": False}, d)  # cảnh kết luôn có
+    d.da["chung"]["ten_vat"] = ""
+    assert code.anh_san_pham(c, d) is None  # video kiến thức
 
 
 def test_mau_chu_luon_doc_duoc():
@@ -289,12 +321,12 @@ def test_ca_luong(moi_truong):
     assert sorted(p.name for p in (x / "capcut").iterdir()) == ["01.mp4", "02.mp4", "03.mp4"]
     wf = [json.dumps(p) for p in cf.prompts.values()]
     assert sum("SaveVideo" in w for w in wf) == 3  # cảnh 6 giây hai clip, cảnh 1 giây một clip
-    assert sum("SaveImage" in w for w in wf) == 4  # nhân vật, sản phẩm và hai cảnh
-    assert q.dem["xem"] == 6 and all(x["messages"][1]["images"] for x in q.hoi if "dung_vat" in x["format"]["properties"])
+    assert sum("SaveImage" in w for w in wf) == 8  # nhân vật, sản phẩm và hai cảnh, mỗi cảnh ba ảnh
+    assert q.dem["xem"] == 10 and q.dem["chon"] == 2 and all(x["messages"][1]["images"] for x in q.hoi if "dung_vat" in x["format"]["properties"])
     # làm lại một cảnh: chỉ cảnh đó chạy lại
     web.post(f"/api/du-an/{ma}/lam-lai", json={"so": [3]})
     assert cho(web, ma)["trang_thai"] == "xong"
-    assert len(cf.prompts) - len(wf) == 2  # ảnh chuẩn đã đạt thì không vẽ lại
+    assert len(cf.prompts) - len(wf) == 4  # ba ảnh, một clip; ảnh chuẩn đã đạt thì không vẽ lại
     assert web.get(f"/api/du-an/{ma}/tep/xuat/video.mp4").status_code == 200
 
 
@@ -415,14 +447,56 @@ def test_dan_y_phai_du_thu_nguoi_dung_doi(moi_truong):
     assert d["chot"]["khong_co"] == ["ấm siêu tốc"] and d["chot"]["thong_tin"] == []  # không cấm chính chủ thể, không nhận số bịa
 
 
-def test_doi_cach_lam_theo_noi_dung_moi(moi_truong):
+def test_giu_loai_canh_nhu_video_mau(moi_truong):
+    """Kem đánh răng làm từ ấm siêu tốc: bảng chữ thành cảnh người, cảnh người thành bảng chữ."""
     web, q, _, tmp = moi_truong
-    q.y = lambda kq, lan, x: {**kq, "canh": [{**c, "cach": "quay" if c["so"] == 1 else "chu"} for c in kq["canh"]]}
     ma = (d := den_ke_hoach(web, tmp))["ma"]
-    assert [c["cong_cu"] for c in d["canh"]] == ["wan", "code", "code"]
-    web.patch(f"/api/du-an/{ma}/canh/2", json={"cong_cu": "wan"})  # người dùng tự chọn thì lần sau giữ
+    hoi = next(x for x in q.hoi if "phai_co_o_canh" in x["format"]["properties"])
+    assert "cach" not in hoi["format"]["properties"]["canh"]["items"]["properties"]  # Qwen không còn chỗ để đổi
+    assert re.findall(r'"loai_canh": "(\w+)"', hoi["messages"][1]["content"]) == ["chu", "quay", "quay"]
+    server.dp.lay(ma).da["canh"][1]["cong_cu"] = "code"  # kế hoạch cũ bị Qwen đổi loại: lập lại thì về đúng mẫu
+    web.patch(f"/api/du-an/{ma}/canh/1", json={"cong_cu": "wan"})  # người dùng tự chọn thì lần sau giữ
+    web.patch(f"/api/du-an/{ma}/canh/3", json={"cong_cu": "code"})
     web.post(f"/api/du-an/{ma}/ke-hoach", json={"yeu_cau": "trà sữa", "giong": "khong", "giu_phong_cach": True, "giu_chuyen_dong": True})
     assert [c["cong_cu"] for c in cho(web, ma)["canh"]] == ["wan", "wan", "code"]
+
+
+def test_doi_toan_chu_thi_theo_nguoi_dung(moi_truong):
+    web, _, _, tmp = moi_truong
+    d = den_ke_hoach(web, tmp, "làm video toàn chữ và đồ họa, 5 mẹo tiết kiệm điện")
+    assert [c["cong_cu"] for c in d["canh"]] == ["code"] * 3
+
+
+def test_canh_neu_van_de_chua_co_san_pham(moi_truong):
+    web, q, _, tmp = moi_truong
+    q.y = lambda kq, lan, x: {**kq, "canh": [{**c, "neu_van_de": c["so"] == 2, "dang_dung": c["so"] == 2} for c in kq["canh"]]}
+    q.canh = lambda kq, lan, x: kq if lan == 1 else {"canh": [{**c, "anh": "a tired woman at her desk"} for c in kq["canh"]]}
+    c = den_ke_hoach(web, tmp)["canh"][1]
+    assert c["neu_van_de"] and not c["co_san_pham"] and not c["dang_dung"]
+    assert q.dem["canh"] == 2 and c["anh"] == "a tired woman at her desk" and not c.get("canh_bao")
+    assert "chưa được có milk tea" in q.hoi[-1]["messages"][1]["content"]
+
+
+def test_khong_quay_nguoi_qua_guong():
+    x = {"ten": "a", "loi": "Bàn chải lông mềm chải sạch từng kẽ răng mà vẫn êm nướu cho cả nhà mình", "anh": "a woman with a toothbrush in front of a mirror",
+         "chuyen_dong": "", "tieu_de": "", "dong": [], "co_nguoi": True}
+    loi = lambda yc, **k: ke_hoach.loi_canh(_da()["canh"][0], {**x, **k}, _da(yeu_cau=yc), yc)
+    assert any("gương" in l for l in loi("bàn chải"))
+    assert any("gương" in l for l in loi("cô gái gương mặt tươi"))  # gương mặt không phải cái gương
+    assert not loi("cô gái soi gương") and not loi("bàn chải", co_nguoi=False)
+
+
+def test_video_khong_co_san_pham(moi_truong):
+    """Video kiến thức: không có vật chính thì mấy luật về sản phẩm không được cản."""
+    web, q, cf, tmp = moi_truong
+    q.chung = lambda kq, lan, x: {**kq, "san_pham": "", "ten_vat": "", "cach_dung": "", "do_kem": [], "dung_sai": ""}
+    q.y = lambda kq, lan, x: {**kq, "canh": [{**c, "neu_van_de": True} for c in kq["canh"]]}
+    d = den_ke_hoach(web, tmp, "7 level chủ quán cà phê")
+    assert q.dem["y"] == 1 and not any(c["neu_van_de"] or c["co_san_pham"] or c.get("canh_bao") for c in d["canh"])
+    web.post(f"/api/du-an/{d['ma']}/tao")
+    d = cho(web, d["ma"])
+    assert d["trang_thai"] == "xong", d["loi"]
+    assert sum("SaveImage" in json.dumps(w) for w in cf.prompts.values()) == 7  # nhân vật và hai cảnh, mỗi cảnh ba ảnh
 
 
 def test_sua_phan_may_hieu(moi_truong):
@@ -444,14 +518,44 @@ def sai(dieu_kien):
 def test_anh_sai_thi_ve_lai(moi_truong):
     web, q, cf, tmp = moi_truong
     da_sai = []
-    q.xem = sai(lambda cau, lan: "scene 2" in cau and "khung hình của một clip" not in cau and not da_sai and (da_sai.append(1) or True))
+    q.xem = sai(lambda cau, lan: "scene 2" in cau and "khung hình của một clip" not in cau and len(da_sai) < 3 and (da_sai.append(1) or True))
     ma = den_ke_hoach(web, tmp)["ma"]
     web.post(f"/api/du-an/{ma}/tao")
     d = cho(web, ma)
     assert d["trang_thai"] == "xong", d["loi"]
     anh = [json.dumps(w) for w in cf.prompts.values() if "SaveImage" in json.dumps(w)]
-    assert len(anh) == 5 and "must be clearly visible" in anh[-1]
+    assert len(anh) == 11 and all("must be clearly visible" in a for a in anh[-3:])  # cả ba ảnh hỏng mới vẽ lại
     assert not d["canh"][1]["chua_dat"]
+
+
+def test_chon_anh_tot_nhat(moi_truong, monkeypatch):
+    from studio import kiem_hinh
+
+    web, _, _, tmp = moi_truong
+    d = server.dp.lay(den_ke_hoach(web, tmp)["ma"])
+    c, tm = d.da["canh"][1], d.thu_muc(d.da["canh"][1])
+    cham = {"1": (["méo"], ["a"]), "2": ([], []), "3": ([], [])}
+    monkeypatch.setattr(kiem_hinh, "cham", lambda hinh, *a: cham[hinh[0].read_text()])
+    duoc_so = []
+    monkeypatch.setattr(kiem_hinh, "chon", lambda hinh, *a: duoc_so.append([p.name for p in hinh]) or 1)
+
+    def lam():
+        (tm / "anh.png").unlink(missing_ok=True)
+        for i in "123":
+            (tm / f"anh_{i}.png").write_text(i)
+        dat = dieu_phoi.chon_anh(d, c)
+        assert not list(tm.glob("anh_*.png"))
+        return dat, (tm / "anh.png").read_text()
+
+    assert lam() == (True, "3") and duoc_so == [["anh_2.png", "anh_3.png"]] and not c["chua_dat"]
+    cham.update({"1": (["méo", "sai vật"], ["a", "b"]), "2": (["méo"], ["a"]), "3": (["x", "y", "z"], [])})
+    assert lam() == (False, "2") and c["chua_dat"] == "méo" and len(duoc_so) == 1  # giữ ảnh ít lỗi nhất cho người dùng xem
+
+    def hong(hinh, *a):
+        raise may.LoiStudio("Qwen hỏng")
+
+    monkeypatch.setattr(kiem_hinh, "cham", hong)
+    assert lam() == (True, "1") and "Qwen hỏng" in c["chua_kiem"]
 
 
 def test_anh_sai_mai_thi_dung_lai_bao(moi_truong):
@@ -480,7 +584,7 @@ def test_clip_sai_thi_lam_lai_mot_lan(moi_truong):
     d = cho(web, ma)
     assert d["trang_thai"] == "loi" and "Cảnh 3 chưa đúng" in d["loi"] and d["canh"][2]["co_clip"]
     wf = [json.dumps(w) for w in cf.prompts.values()]
-    assert sum("SaveVideo" in w for w in wf) == 4 and sum("SaveImage" in w for w in wf) == 4  # làm lại clip, giữ ảnh
+    assert sum("SaveVideo" in w for w in wf) == 4 and sum("SaveImage" in w for w in wf) == 8  # làm lại clip, giữ ảnh
     d = web.post(f"/api/du-an/{ma}/canh/3/van-dung").json()
     assert d["canh"][2]["xong"]
     web.post(f"/api/du-an/{ma}/tiep")
@@ -492,14 +596,14 @@ def test_dung_sai_cach_thi_ve_lai(moi_truong):
     q.y = lambda kq, lan, x: {**kq, "canh": [{**c, "dang_dung": c["so"] == 2} for c in kq["canh"]]}
     q.canh = lambda kq, lan, x: {"canh": [{**c, "anh": c["anh"] + " with a straw"} for c in kq["canh"]]}
     da_sai = []
-    q.xem = lambda kq, lan, x: {**kq, "dung_cach": False} if "scene 2" in x["messages"][1]["content"] and not da_sai and (da_sai.append(1) or True) else kq
+    q.xem = lambda kq, lan, x: {**kq, "dung_cach": False} if "scene 2" in x["messages"][1]["content"] and len(da_sai) < 3 and (da_sai.append(1) or True) else kq
     ma = den_ke_hoach(web, tmp)["ma"]
     web.post(f"/api/du-an/{ma}/tao")
     d = cho(web, ma)
     assert d["trang_thai"] == "xong", d["loi"]
     anh = [json.dumps(w) for w in cf.prompts.values() if "SaveImage" in json.dumps(w)]
-    assert len(anh) == 5 and anh[-1].count("Correct use: one hand holds the cup") == 2  # một lần trong mô tả, một lần nhắc khi vẽ lại
-    assert sum("Correct use" in a for a in anh) == 2 and not any("pouring it" in a or "only product" in a for a in anh)
+    assert len(anh) == 11 and anh[-1].count("Correct use: one hand holds the cup") == 2  # một lần trong mô tả, một lần nhắc khi vẽ lại
+    assert sum("Correct use" in a for a in anh) == 6 and not any("pouring it" in a or "only product" in a for a in anh)
     hoi = [x["messages"][1]["content"] for x in q.hoi if "dung_cach" in x["format"]["properties"]]
     assert any("pouring it on the face" in h and "không tính straw" in h for h in hoi)
     assert "sai cách" in (server.dp.lay(ma).nhat_ky).read_text(encoding="utf-8")
@@ -558,7 +662,7 @@ def test_anh_san_pham_that(moi_truong):
     goc = server.dp.lay(ma).goc
     assert (goc / "nhan_vat.png").is_file() and not (goc / "san_pham.png").exists()
     anh = [json.dumps(w) for w in cf.prompts.values() if "SaveImage" in json.dumps(w)]
-    assert len(anh) == 3 and "same object as in reference image 2" in anh[-1]
+    assert len(anh) == 7 and "same object as in reference image 2" in anh[-1]
     assert web.delete(f"/api/du-an/{ma}/anh?ten=a.png").json()["loai_anh"] == {}
 
 

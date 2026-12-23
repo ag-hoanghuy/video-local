@@ -22,7 +22,8 @@ from studio.may import GOC, DaDung, LoiStudio
 
 import make_voice
 
-LAM_LAI = 2  # số lần tự làm lại khi clip lỗi hoặc ảnh chưa đúng yêu cầu
+LAM_LAI = 2  # số lần tự làm lại khi máy báo lỗi hoặc ảnh chuẩn chưa đúng
+SO_ANH, LAM_LAI_ANH = 3, 1  # mỗi cảnh vẽ mấy ảnh để Qwen chọn, và vẽ lại cả lượt mấy lần khi không ảnh nào đạt
 LAM_LAI_CLIP = 1  # clip mất vài phút mỗi cảnh nên chỉ tự làm lại một lần
 TEN_BUOC = {"survey": "Tìm cảnh", "cut_check": "Tìm cảnh", "local": "Đo từng cảnh", "look": "Xem từng cảnh", "finish": "Tổng hợp"}
 
@@ -171,25 +172,55 @@ def bo_ban_hong(d: DuAn, c: dict) -> None:
     c["nhac"] = nhac
 
 
-def cham(d: DuAn, c: dict, hinh: list[Path]) -> bool:
-    """Qwen chấm một cảnh, ghi lý do nếu chưa đạt."""
+def mo_ta(c: dict, clip: bool) -> str:
+    return f"{c['anh']} {c['chuyen_dong'] if clip else ''}"
+
+
+def xem_hinh(d: DuAn, c: dict, hinh: list[Path]) -> tuple[list[str], list[str], str]:
+    """(các lỗi, các câu nhắc để vẽ lại, lý do nếu Qwen không kiểm được)."""
     chung = d.da["chung"]
     vat = chung.get("ten_vat", "") if c.get("co_san_pham") else ""
     chuan = wan.anh_chuan(d, "san_pham")[:1] if vat else []
-    c.pop("chua_kiem", None)
     cach = {"dung": chung["cach_dung"], "sai": chung.get("dung_sai", ""), "kem": chung.get("do_kem", [])} \
         if chung.get("cach_dung") and (vat or c.get("dang_dung")) else None
-    ta = f"{c['anh']} {c['chuyen_dong'] if len(hinh) > 1 else ''}"
     try:
-        loi, nhac = kiem_hinh.cham(hinh, ta, vat, d.dung, chuan[0] if chuan else None, bool(vat and d.anh_loai("san_pham")), cach)
+        return *kiem_hinh.cham(hinh, mo_ta(c, len(hinh) > 1), vat, d.dung, chuan[0] if chuan else None,
+                               bool(vat and d.anh_loai("san_pham")), cach), ""
     except LoiStudio as exc:  # Qwen trả lời hỏng thì không bỏ cảnh, nhưng phải báo là chưa kiểm
-        c["chua_kiem"] = str(exc)[:120]
-        loi, nhac = [], []
+        return [], [], str(exc)[:120]
+
+
+def ghi_cham(d: DuAn, c: dict, loi: list[str], nhac: list[str], chua_kiem: str, clip: bool) -> bool:
+    """Ghi kết quả chấm vào cảnh, kèm lý do nếu chưa đạt."""
+    c.pop("chua_kiem", None)
+    if chua_kiem:
+        c["chua_kiem"] = chua_kiem
     c.update(chua_dat="; ".join(loi), nhac=". ".join(nhac))
     if loi:
         with d.nhat_ky.open("a", encoding="utf-8") as fh:
-            fh.write(f"cảnh {c['so']} chưa đạt ({'clip' if len(hinh) > 1 else 'ảnh'}): {c['chua_dat']}\n")
+            fh.write(f"cảnh {c['so']} chưa đạt ({'clip' if clip else 'ảnh'}): {c['chua_dat']}\n")
     return not loi
+
+
+def chon_anh(d: DuAn, c: dict) -> bool:
+    """Chấm từng ảnh vừa vẽ, giữ ảnh tốt nhất làm anh.png. Không ảnh nào đạt thì giữ ảnh ít lỗi nhất để người dùng xem."""
+    tm = d.thu_muc(c)
+    ung = [(p, *xem_hinh(d, c, [p])) for p in sorted(tm.glob("anh_*.png"))]
+    if not ung:  # anh.png có sẵn từ lần trước nhưng chưa được kiểm
+        return ghi_cham(d, c, *xem_hinh(d, c, [tm / "anh.png"]), False)
+    hang = lambda u: len(u[1]) + 1 if u[1] else 1 if u[3] else 0  # đạt, rồi chưa kiểm được, rồi ít lỗi
+    tot = [u for u in ung if hang(u) == min(map(hang, ung))]
+    i = 0
+    if len(tot) > 1 and hang(tot[0]) == 0:
+        try:
+            i = kiem_hinh.chon([u[0] for u in tot], mo_ta(c, False), d.dung)
+        except LoiStudio:  # không so được thì ảnh nào cũng đã đạt rồi
+            pass
+    p, loi, nhac, chua = tot[i]
+    p.replace(tm / "anh.png")
+    for u in ung:
+        u[0].unlink(missing_ok=True)
+    return ghi_cham(d, c, loi, nhac, chua, False)
 
 
 def thu_goc(d: DuAn, ten: str, nhac: str) -> None:
@@ -236,21 +267,22 @@ def ve_goc(d: DuAn, kiem: bool) -> None:
 
 
 def ve_anh(d: DuAn, can: list[dict], ds: dict, kiem: bool) -> None:
-    """Vẽ hết ảnh rồi mới kiểm hết, để card chỉ phải đổi model một lần mỗi vòng. Cảnh chưa đạt thì vẽ lại."""
-    for lan in range(LAM_LAI + 1):
+    """Vẽ hết ảnh rồi mới kiểm hết, để card chỉ phải đổi model một lần mỗi vòng. Cảnh chưa đạt thì vẽ lại.
+    Có Qwen thì mỗi cảnh vẽ SO_ANH ảnh để chọn: vẽ ảnh nhanh hơn làm clip nhiều, mà ảnh hỏng thì clip hỏng theo."""
+    for lan in range(LAM_LAI_ANH + 1):
         can = [c for c in can if not c.get("anh_dat") and not (c.get("chap_nhan") and (d.thu_muc(c) / "anh.png").is_file())]
         for i, c in enumerate(can):
             d.luu(buoc="Vẽ lại ảnh chưa đạt" if lan else "Vẽ ảnh", tien=[i, len(can)])
             if c.get("chua_dat"):
                 bo_ban_hong(d, c)
-            thu(d, c, lambda c=c: cong_cu.nap(ds[c["cong_cu"]]).chuan_bi(c, d))
+            thu(d, c, lambda c=c: cong_cu.nap(ds[c["cong_cu"]]).chuan_bi(c, d, SO_ANH if kiem else 1))
         can = [c for c in can if not c["loi_bao"]]
         if not (can and kiem):
             return
         may.nha_comfy()
         for i, c in enumerate(can):
-            d.luu(buoc="Kiểm ảnh", tien=[i, len(can)])
-            c["anh_dat"] = cham(d, c, [d.thu_muc(c) / "anh.png"])
+            d.luu(buoc="Chọn ảnh", tien=[i, len(can)])
+            c["anh_dat"] = chon_anh(d, c)
         may.nha_ollama()
         d.luu()
 
@@ -271,7 +303,7 @@ def lam_clip(d: DuAn, can: list[dict], ds: dict, kiem: bool) -> None:
         may.nha_comfy()
         for i, c in enumerate(can):
             d.luu(buoc="Kiểm clip", tien=[i, len(can)])
-            c["clip_dat"] = cham(d, c, kiem_tra.khung_xem(d.clip(c), d.thu_muc(c), d.giay_canh(c)))
+            c["clip_dat"] = ghi_cham(d, c, *xem_hinh(d, c, kiem_tra.khung_xem(d.clip(c), d.thu_muc(c), d.giay_canh(c))), True)
         may.nha_ollama()
         can = [c for c in can if not c["clip_dat"]]
         for c in can:

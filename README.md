@@ -21,8 +21,8 @@ Bấm đúp `start-studio.bat`, trình duyệt tự mở. Bấm **Tạo dự án
 3. **Xuất bản:** xem, làm lại cảnh xấu, tải MP4 hoặc mở thư mục cho CapCut.
 
 - Thêm ảnh nhân vật, sản phẩm để giữ đúng mặt và đồ. File tên có chữ `logo` thì được đặt vào cảnh logo.
-- Studio tự xem lại từng ảnh, từng clip. Sai yêu cầu thì tự làm lại, vẫn sai thì báo đỏ kèm lý do: bấm **Vẫn dùng**, hoặc chọn **Làm lại** ở các cảnh muốn sửa rồi chạy một lượt.
-- Bán sản phẩm thật thì nên **Thêm ảnh** của nó, máy tự vẽ dễ sai hình dáng.
+- Mỗi cảnh AI vẽ 3 ảnh rồi tự chọn ảnh tốt nhất. Studio tự xem lại từng ảnh, từng clip. Sai yêu cầu thì tự làm lại, vẫn sai thì báo đỏ kèm lý do: bấm **Vẫn dùng**, hoặc chọn **Làm lại** ở các cảnh muốn sửa rồi chạy một lượt.
+- Bán sản phẩm thật thì nên **Thêm ảnh** của nó, máy tự vẽ dễ sai hình dáng. Ảnh này cũng hiện trên bảng chữ và cảnh kết.
 - **Giọng đọc:** 25 giọng VieNeu, gõ để tìm, bấm **Nghe thử**. Chọn **Tắt lời** nếu không cần.
 - Nhiều dự án thì xếp hàng chạy lần lượt. Nhân bản để thử hướng khác mà không mất bản cũ.
 - Tắt giữa chừng thì mở lại, chọn dự án, bấm **Tiếp tục**.

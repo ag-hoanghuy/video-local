@@ -31,6 +31,22 @@ def xem_anh_gui(p: Path, dung=lambda: False) -> dict:
                         KHUON_ANH, dung=dung, anh=[p], nong=0.1)
 
 
+def chon(hinh: list[Path], ta: str, dung=lambda: False) -> int:
+    """Các ảnh vẽ cùng một cảnh đều đạt: ảnh nào đẹp và đúng nhất (số thứ tự từ 0)."""
+    x = may.hoi_qwen(HE_THONG, f"""{len(hinh)} hình này cùng vẽ một cảnh, đánh số 1 đến {len(hinh)} theo thứ tự.
+Yêu cầu của cảnh: {ta}
+
+- so_sanh: mỗi hình một câu ngắn: mặt, bàn tay, món đồ, hành động có tự nhiên và đúng yêu cầu không.
+- tot_nhat: số của hình đúng yêu cầu và tự nhiên nhất.""", khuon(so_sanh=CHUOI, tot_nhat={"type": "integer", "minimum": 1, "maximum": len(hinh)}),
+                     lambda d: _trong(d["tot_nhat"], len(hinh)), dung, anh=hinh, nong=0.1)
+    return x["tot_nhat"] - 1
+
+
+def _trong(so: int, nhieu: int) -> None:
+    if not 1 <= so <= nhieu:
+        raise ValueError(f"tot_nhat phải từ 1 đến {nhieu}")
+
+
 def cham(hinh: list[Path], ta: str, vat: str, dung=lambda: False, mau: Path | None = None, bo_chu: bool = False,
          cach: dict | None = None) -> tuple[list[str], list[str]]:
     """(các lỗi, các câu nhắc để vẽ lại). `mau`: ảnh chuẩn của vật chính; `bo_chu`: sản phẩm thật có nhãn nên không xét chữ;

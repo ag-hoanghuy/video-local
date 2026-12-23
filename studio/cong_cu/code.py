@@ -9,6 +9,7 @@ import shutil
 from pathlib import Path
 
 from studio import may
+from studio.cong_cu import wan
 from studio.may import GOC, LoiStudio
 
 import dung_code
@@ -80,11 +81,27 @@ def _cot(dong: list[str], e) -> str:
                    + "</div>" for t, g, s in muc)
 
 
-def dung_html(canh: dict, da: dict, logo: str | None) -> str:
+def anh_san_pham(canh: dict, nc) -> Path | None:
+    """Ảnh sản phẩm đặt lên bảng chữ: ảnh thật người dùng gửi, không có thì ảnh chuẩn máy vẽ. Cảnh kết luôn có."""
+    if not nc.da["chung"].get("ten_vat") or canh.get("neu_van_de") or not (canh.get("co_san_pham") or _cuoi(canh, nc.da)):
+        return None
+    return next(iter(wan.anh_chuan(nc, "san_pham")), None)
+
+
+def _cuoi(canh: dict, da: dict) -> bool:
+    return bool(da.get("canh")) and da["canh"][-1]["so"] == canh.get("so")
+
+
+def dung_html(canh: dict, da: dict, logo: str | None, san_pham: str | None = None) -> str:
     e = lambda s: html.escape(str(s), quote=True)
     rong, cao, giay = da["rong"], da["cao"], dung_code.at(canh["khung"], dung_code.fps_value(da["fps"]))
     ngang = rong > cao
     mau = canh.get("mau") or "tieu_de"
+    keu_goi = bool(san_pham and _cuoi(canh, da) and (da.get("chot") or {}).get("ket"))
+    if keu_goi and mau in ("tieu_de", "danh_sach"):  # cảnh kết có sản phẩm: ảnh ở giữa, dòng cuối thành nút
+        mau = "logo"
+    if mau == "so_lieu":  # biểu đồ đã kín khung
+        san_pham = None
     dong, tieu = list(canh.get("dong") or []), canh.get("tieu_de") or canh.get("ten") or ""
     vung = rong * 0.84
     gia = ""
@@ -102,7 +119,9 @@ def dung_html(canh: dict, da: dict, logo: str | None) -> str:
         "COT": _cot(dong, e),
         "GIA": e(gia), "CO_GIA": co_chu(gia, vung * 0.86, 190, 60, 2),
         "LOGO": f'<img class="logo" src="{e(logo)}" alt="">' if logo else "",
-        "CO_TIEU_DE": co_chu(tieu, vung, 118 if ngang else {"tieu_de": 164, "logo": 150}.get(mau, 112), 52, 3 if ngang else 4),
+        "SAN_PHAM": f'<div class="sp"><img src="{e(san_pham)}" alt=""></div>' if san_pham else "",
+        "LOP": (" co-anh" + (" nut" if keu_goi and mau == "logo" else "")) if san_pham else "",
+        "CO_TIEU_DE": co_chu(tieu, vung * 0.52, 84, 44, 3) if san_pham and ngang else co_chu(tieu, vung, 100, 52, 3) if san_pham else co_chu(tieu, vung, 118 if ngang else {"tieu_de": 164, "logo": 150}.get(mau, 112), 52, 3 if ngang else 4),
         "RONG": rong, "CAO": cao, "GIAY": giay, "FPS": da["fps"], "HUONG": "ngang" if ngang else "doc",
         "NHANH": round(min(1.0, giay / 2.6), 3),
         **{f"MAU_{k.upper()}": v for k, v in chon_mau(canh["mau_sac"] if da["giu_phong_cach"] else []).items()},
@@ -120,8 +139,12 @@ def lam(canh: dict, nc) -> None:
     logo = nc.logo()
     if logo:
         shutil.copyfile(logo, tm / ("logo" + logo.suffix))
+    sp = anh_san_pham(canh, nc)
+    if sp:
+        shutil.copyfile(sp, tm / ("san_pham" + sp.suffix))
     shutil.copyfile(GSAP, tm / "gsap.min.js")
-    (tm / "index.html").write_text(dung_html(canh, nc.da, "logo" + logo.suffix if logo else None), encoding="utf-8")
+    (tm / "index.html").write_text(dung_html(canh, nc.da, "logo" + logo.suffix if logo else None,
+                                              "san_pham" + sp.suffix if sp else None), encoding="utf-8")
     (tm / "hyperframes.json").write_text(json.dumps({"paths": {"blocks": "compositions", "assets": "assets"}}), encoding="utf-8")
     (tm / "meta.json").write_text(json.dumps({"id": f"canh{canh['so']}", "name": f"canh{canh['so']}"}), encoding="utf-8")
     ra = nc.thu_muc(canh) / "render.mp4"
