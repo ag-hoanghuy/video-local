@@ -44,13 +44,13 @@ BREAKDOWN = {"source": {"width": 640, "height": 360, "fps": 24.0, "duration": 9.
 
 class QwenGia:
     """Trả lời /api/chat theo khuôn được hỏi; `hong` lần đầu trả chữ không phải JSON.
-    chot, chung, y, canh, xem, chon: hàm (câu trả lời mặc định, lần thứ mấy, tin gửi đi) -> câu trả lời, để dựng tình huống."""
+    chot, chung, mach, y, canh, xem, chon: hàm (câu trả lời mặc định, lần thứ mấy, tin gửi đi) -> câu trả lời, để dựng tình huống."""
 
     LOI = "Mời bạn ghé quán thử ly trà sữa thơm béo mới pha mỗi ngày nhé, vị trà đậm mà vẫn dịu, uống hoài không ngán"
 
     def __init__(self, hong=0):
         self.hong, self.hoi, self.dem = hong, [], {}
-        self.chot = self.chung = self.y = self.canh = self.xem = self.chon = lambda kq, lan, x: kq
+        self.chot = self.chung = self.mach = self.y = self.canh = self.xem = self.chon = lambda kq, lan, x: kq
         gia = self
 
         class H(BaseHTTPRequestHandler):
@@ -93,6 +93,9 @@ class QwenGia:
             return "chung", {"ten": "Trà sữa Mây", "nhan_vat": "a young Vietnamese woman, white shirt", "boi_canh": "Hanoi cafe",
                              "san_pham": "milk tea in a clear plastic cup", "ten_vat": "milk tea", "phong_cach": "warm light",
                              "cach_dung": "one hand holds the cup, lips on the straw", "do_kem": ["straw"], "dung_sai": "pouring it on the face"}
+        if "phai_co_o_dot" in truong:
+            so = [int(s) for s in re.findall(r'"dot_so": (\d+)', cau)]
+            return "mach", {"dot": [{"dot_so": s, "noi_dung": f"nội dung đợt {s}"} for s in so], "phai_co_o_dot": []}
         if "phai_co_o_canh" in truong:
             return "y", {"canh": [{"so": s, "vai": "mở đầu", "y": "trà sữa ngon", "bo_cuc": "medium shot", "neu_van_de": False, "co_san_pham": True, "dang_dung": False}
                                   for s in so], "phai_co_o_canh": []}
@@ -497,6 +500,165 @@ def test_video_khong_co_san_pham(moi_truong):
     d = cho(web, d["ma"])
     assert d["trang_thai"] == "xong", d["loi"]
     assert sum("SaveImage" in json.dumps(w) for w in cf.prompts.values()) == 7  # nhân vật và hai cảnh, mỗi cảnh ba ảnh
+
+
+def dai(so_canh=52, **them):
+    """Video mẫu dài, cảnh nào cũng tả dài như thật."""
+    b = {**BREAKDOWN, "source": {**BREAKDOWN["source"], "duration": so_canh * 3.0}, "speech": {"ok": True, "lines": [
+        {"start": i * 3 + 0.5, "end": i * 3 + 2.5, "text": f"lời gốc số {i} " * 20} for i in range(so_canh)]}, **them}
+    b["shots"] = [shot(i + 1, i * 72, (i + 1) * 72, "code_render" if i % 3 else "ai_video", vlm={
+        "description": f"mô tả cảnh {i} " * 40, "overlay_text": [f"chữ gốc {i} " * 20] * 5}) for i in range(so_canh)]
+    return b
+
+
+def test_video_dai_chia_dot(moi_truong):
+    """Video 52 cảnh: hỏi hết một lần thì Qwen hết chỗ nhớ và trả lời bị đứt."""
+    _, q, _, _ = moi_truong
+    chot = {"the_loai": "", "chu_the": "trà sữa", "nguoi_xem": "", "giong_van": "", "ket": "ghé quán", "phai_co": ["logo", "giá"], "khong_co": [], "thong_tin": []}
+    q.chot = lambda kq, lan, x: chot
+    q.mach = lambda kq, lan, x: {**kq, "phai_co_o_dot": [6, 2]}
+    q.y = lambda kq, lan, x: {**kq, "phai_co_o_canh": [kq["canh"][0]["so"]] * 2}
+    da = {"yeu_cau": "7 level pha trà sữa", "giong": "Trúc Ly", "chung": {}, "ten": "", **ke_hoach.doc_phan_tich(dai())}
+    tien = []
+    ke_hoach.lap(da, tien=lambda x, n, b="Viết kịch bản": tien.append((b, x, n)))
+    assert len(da["canh"]) == 52 and all(c["y"] and c["loi"] for c in da["canh"])
+    assert q.dem["mach"] == 1 and q.dem["y"] == 6 and [x for b, x, n in tien if b == "Lập dàn ý"] == [0, 0, 9, 17, 26, 35, 43]
+    cau = [x["messages"][1]["content"] for x in q.hoi]
+    assert max(map(len, cau)) < 24000  # khoảng 8000 token, còn nửa bộ nhớ để trả lời
+    y = [x["messages"][1]["content"] for x in q.hoi if "phai_co_o_canh" in x["format"]["properties"]]
+    assert '"phai_co": ["giá"]' in y[1] and '"phai_co": ["logo"]' in y[5] and '"phai_co": []' in y[0]
+    assert ["Cảnh cuối: ghé quán" in c for c in y] == [False] * 5 + [True]  # chỉ đợt cuối mới kêu gọi
+    assert "9. trà sữa ngon" in y[1] and "Các cảnh ngay trước" not in y[0]
+
+
+def test_video_ngan_van_hoi_mot_lan(moi_truong):
+    web, q, _, tmp = moi_truong
+    den_ke_hoach(web, tmp)
+    assert "mach" not in q.dem and q.dem["y"] == 1
+    assert [len(x) for x in ke_hoach.chia_dot([{}] * 11)] == [6, 5] and len(ke_hoach.chia_dot([{}])) == 1
+
+
+def test_loi_giua_chung_thi_viet_tiep_tu_dot_do(moi_truong, monkeypatch):
+    web, q, _, tmp = moi_truong
+    d = den_ke_hoach(web, tmp)
+    q.dem.clear()
+    q.canh = lambda kq, lan, x: {} if lan <= 3 else kq  # viết cảnh hỏng cả ba lần
+    web.post(f"/api/du-an/{d['ma']}/ke-hoach", json={"yeu_cau": "quảng cáo trà sữa mới", "giong": "khong", "giu_phong_cach": True, "giu_chuyen_dong": True})
+    d = cho(web, d["ma"])
+    assert d["trang_thai"] == "loi" and "Tiếp tục" in d["loi"] and q.dem["y"] == 1
+    web.post(f"/api/du-an/{d['ma']}/tiep")
+    d = cho(web, d["ma"])
+    assert d["trang_thai"] == "ke_hoach", d["loi"]
+    assert (q.dem["chot"], q.dem["chung"], q.dem["y"]) == (1, 1, 1)  # ba lượt trước không phải hỏi lại
+    assert not (server.dp.lay(d["ma"]).goc / "ke_hoach_do.json").exists()
+
+
+def test_tra_loi_bi_dut_thi_bao_dung(moi_truong, monkeypatch):
+    class Dut:
+        status_code, ok = 200, True
+
+        def json(self):
+            return {"message": {"content": '{"canh": [{"so": 1}, {"so"'}, "done_reason": "length"}
+
+    gui = []
+    monkeypatch.setattr(may.requests, "post", lambda *a, **k: gui.append(k["json"]) or Dut())
+    with pytest.raises(may.LoiStudio, match="không phải do yêu cầu"):
+        may.hoi_qwen("a", "b", {})
+    assert "quá dài" in gui[1]["messages"][-1]["content"]
+
+
+def _rea(monkeypatch, tmp, *ban):
+    """rea-video giả: mỗi lần chạy trả một bản phân tích, ghi lại lệnh và biến môi trường."""
+    f = tmp / "rea2.py"
+    f.write_text("import sys,pathlib,json,os\np=pathlib.Path(sys.argv[sys.argv.index('-o')+1]);p.mkdir(parents=True,exist_ok=True)\n"
+                 f"g=pathlib.Path(r'{tmp}')/'lan.json';n=json.loads(g.read_text()) if g.exists() else []\n"
+                 "n.append([sys.argv[1:],{k:v for k,v in os.environ.items() if k.startswith('REA_VLM')}]);g.write_text(json.dumps(n))\n"
+                 f"b=json.loads({json.dumps(json.dumps(ban))});(p/'breakdown.json').write_text(json.dumps(b[min(len(n),len(b))-1]),encoding='utf-8')\n", encoding="utf-8")
+    monkeypatch.setattr(dieu_phoi, "lenh_rea", lambda: [sys.executable, f])
+    return lambda: json.loads((tmp / "lan.json").read_text())
+
+
+CHUA_XEM = {**BREAKDOWN, "analysis": {"vlm": {"used": False, "status": "failed", "errors": ["S01: timed out"]}}}
+
+
+def test_qwen_khong_xem_duoc_thi_dung_lai(moi_truong, monkeypatch):
+    web, _, _, tmp = moi_truong
+    lan = _rea(monkeypatch, tmp, CHUA_XEM, BREAKDOWN)
+    d = cho(web, web.put("/api/du-an?ten=a.mp4&tieng=vi", content=video(tmp / "mau.mp4", 9).read_bytes()).json()["ma"])
+    assert d["trang_thai"] == "loi" and "không xem được cảnh nào" in d["loi"] and not d["canh"]
+    assert "timed out" in server.dp.lay(d["ma"]).nhat_ky.read_text(encoding="utf-8")
+    web.post(f"/api/du-an/{d['ma']}/tiep")
+    assert cho(web, d["ma"])["trang_thai"] == "cho_yeu_cau"
+    lenh, bien = lan()[0]
+    assert lenh[lenh.index("--workers") + 1] == "1" and int(bien["REA_VLM_OLLAMA_CTX"]) >= 16000 and float(bien["REA_VLM_TIMEOUT"]) > 180
+
+
+def test_du_an_cu_chua_xem_hinh_thi_tu_phan_tich_lai(moi_truong, monkeypatch):
+    web, _, _, tmp = moi_truong
+    d = den_ke_hoach(web, tmp)
+    (server.dp.lay(d["ma"]).goc / "phan_tich" / "breakdown.json").write_text(json.dumps(CHUA_XEM), encoding="utf-8")
+    lan = _rea(monkeypatch, tmp, BREAKDOWN)
+    web.post(f"/api/du-an/{d['ma']}/ke-hoach", json={"yeu_cau": "trà sữa", "giong": "khong", "giu_phong_cach": True, "giu_chuyen_dong": True})
+    assert cho(web, d["ma"])["trang_thai"] == "ke_hoach" and len(lan()) == 1
+
+
+def test_canh_bi_sot_thi_noi_ro(moi_truong, monkeypatch):
+    web, _, _, tmp = moi_truong
+    b = dai(3, analysis={"vlm": {"used": True, "status": "partial"}})
+    del b["shots"][1]["vlm"]
+    _rea(monkeypatch, tmp, b)
+    d = cho(web, web.put("/api/du-an?ten=a.mp4&tieng=vi", content=video(tmp / "mau.mp4", 9).read_bytes()).json()["ma"])
+    assert d["trang_thai"] == "cho_yeu_cau" and d["chu_y"] == ["Cảnh 2: Qwen chưa xem được, loại cảnh chỉ là đoán."]
+
+
+def test_ten_buoc_khop_voi_rea_video():
+    ma = (ROOT / "rea-video/rea_video/pipeline.py").read_text(encoding="utf-8")
+    assert set(re.findall(r'progress\(out, "(\w+)"', ma)) - {"moments"} <= set(dieu_phoi.TEN_BUOC)
+
+
+# ------------------------------------------------------------------ tắt Studio
+def con_chay(pid):
+    return str(pid) in subprocess.run(["tasklist", "/FI", f"PID eq {pid}", "/NH"], capture_output=True, text=True, errors="replace").stdout
+
+
+CHAY_NGAM = "import sys,time,os,pathlib;pathlib.Path(sys.argv[1]).write_text(str(os.getpid()));time.sleep(60)"
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="chỉ Windows")
+def test_dong_ngang_thi_khong_chay_ngam(tmp_path):
+    f = tmp_path / "pid"
+    p = subprocess.Popen([sys.executable, "-c", "import sys,pathlib;sys.path.insert(0,sys.argv[1]);from studio import may;"
+                          "may.chay([sys.executable,'-c',sys.argv[3],sys.argv[2]],pathlib.Path(sys.argv[2]+'.log'))", str(ROOT), str(f), CHAY_NGAM])
+    het = time.time() + 30
+    while time.time() < het and not (f.is_file() and f.read_text()):
+        time.sleep(0.1)
+    con = int(f.read_text())
+    assert con_chay(con)
+    p.kill()  # như bấm X: không kịp dọn gì
+    p.wait()
+    het = time.time() + 10
+    while time.time() < het and con_chay(con):
+        time.sleep(0.2)
+    assert not con_chay(con)
+
+
+def test_tat_studio_thi_dung_viec_dang_chay(moi_truong, monkeypatch):
+    web, _, _, tmp = moi_truong
+    f = tmp / "pid"
+    monkeypatch.setattr(dieu_phoi, "lenh_rea", lambda: [sys.executable, "-c", CHAY_NGAM, f])
+    ma = web.put("/api/du-an?ten=a.mp4&tieng=vi", content=video(tmp / "mau.mp4", 9).read_bytes()).json()["ma"]
+    het = time.time() + 20
+    while time.time() < het and not f.is_file():
+        time.sleep(0.1)
+    server.dp.tat()
+    assert web.get(f"/api/du-an/{ma}").json()["trang_thai"] == "dung"
+
+
+def test_ngat_ket_noi_khong_in_loi():
+    import logging
+
+    r = lambda e: logging.LogRecord("asyncio", 40, "", 0, "", (), (type(e), e, None))
+    assert not server.BoLoiNgatKetNoi().filter(r(ConnectionResetError())) and server.BoLoiNgatKetNoi().filter(r(ValueError()))
 
 
 def test_sua_phan_may_hieu(moi_truong):

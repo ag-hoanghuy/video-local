@@ -25,7 +25,8 @@ Bấm đúp `start-studio.bat`, trình duyệt tự mở. Bấm **Tạo dự án
 - Bán sản phẩm thật thì nên **Thêm ảnh** của nó, máy tự vẽ dễ sai hình dáng. Ảnh này cũng hiện trên bảng chữ và cảnh kết.
 - **Giọng đọc:** 25 giọng VieNeu, gõ để tìm, bấm **Nghe thử**. Chọn **Tắt lời** nếu không cần.
 - Nhiều dự án thì xếp hàng chạy lần lượt. Nhân bản để thử hướng khác mà không mất bản cũ.
-- Tắt giữa chừng thì mở lại, chọn dự án, bấm **Tiếp tục**.
+- Video mẫu dài vẫn gửi nguyên, Studio tự chia đợt rồi ghép lại. Video 5 phút phải chờ lâu, nên để máy chạy qua đêm.
+- Bấm Ctrl+C ở cửa sổ đen để tắt. Tắt giữa chừng thì mở lại, chọn dự án, bấm **Tiếp tục**.
 - Mỗi dự án nằm ở `out\studio\<mã>`. Lỗi thì xem `nhat_ky.txt` trong đó.
 - Chưa có: nhạc nền, khớp miệng, bắt chước động tác, quay web, 3D.
 

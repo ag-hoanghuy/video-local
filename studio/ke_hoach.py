@@ -1,6 +1,7 @@
 """Từ kết quả phân tích của rea-video và yêu cầu của người dùng ra kế hoạch từng cảnh.
 
-Bốn lượt hỏi, mỗi lượt một việc: chốt yêu cầu -> tả hình chung -> dàn ý -> viết từng cảnh. Lượt viết không được thấy
+Bốn lượt hỏi, mỗi lượt một việc: chốt yêu cầu -> tả hình chung -> dàn ý -> viết từng cảnh. Video dài thì chia mạch nội dung
+cho từng đợt trước, rồi lập dàn ý từng đợt. Lượt viết không được thấy
 lời và chữ của video mẫu, nên không chép sang được. Code kiểm từng cảnh, cảnh nào lỗi thì chỉ hỏi lại cảnh đó.
 """
 
@@ -21,6 +22,7 @@ import make_voice  # noqa: E402
 MAU = ["tieu_de", "danh_sach", "gia", "so_lieu", "logo"]
 MOI_LAN = 6  # số cảnh mỗi lần hỏi Qwen: nhiều hơn thì model 8B hay bỏ sót
 CHU_TOI_DA, CHU_TOI_THIEU = 4.0, 3.4  # số tiếng mỗi giây; VieNeu đọc khoảng 4,4 tiếng một giây, ít hơn thì cảnh bị im lâu
+MOT_DOT = 10  # số cảnh mỗi lần lập dàn ý: video dài mà hỏi hết một lần thì Qwen hết chỗ nhớ, trả lời bị đứt
 SUA_LAI = 2  # số lần hỏi lại các cảnh chưa đạt
 CANH_NGAN = 0.5  # giây; ngắn hơn thì là vụn của đoạn chuyển cảnh, nhập vào cảnh bên cạnh
 NHAN_CHU = {"code_render", "screen_capture"}
@@ -68,7 +70,7 @@ def doc_phan_tich(b: dict) -> dict:
             "ta": str(nhin.get("description") or "")[:500], "chu_mau": chu_mau,
             "loi_mau": " ".join(l["text"] for l in loi_goc if t0 <= (l["start"] + l["end"]) / 2 < t1)[:400],
             "may_quay": MAY_QUAY.get(str(f.get("camera_traj")), ""), "kieu": str(nhin.get("style") or "")[:160],
-            "mau_sac": bang_mau(s), "cong_cu": cc, "cc_goc": cc, "nen_dung": dung_nhat, "xong": False, "loi_bao": ""})
+            "mau_sac": bang_mau(s), "cong_cu": cc, "cc_goc": cc, "nen_dung": dung_nhat, "xong": False, "loi_bao": "", "chua_xem": not nhin})
     if not canh:
         raise may.LoiStudio("Không tách được cảnh nào trong video này.")
     dem: dict[str, int] = {}
@@ -118,6 +120,7 @@ KHUON_CHUNG = khuon(**{k: CHUOI for k in CHUNG}, do_kem=DS)
 KHUON_DAN_Y = khuon(canh={"type": "array", "items": khuon(
     so=SO_NGUYEN, vai=CHUOI, y=CHUOI, bo_cuc=CHUOI, neu_van_de=DUNG_SAI, co_san_pham=DUNG_SAI, dang_dung=DUNG_SAI)},
     phai_co_o_canh={"type": "array", "items": SO_NGUYEN})
+KHUON_MACH = khuon(dot={"type": "array", "items": khuon(dot_so=SO_NGUYEN, noi_dung=CHUOI)}, phai_co_o_dot={"type": "array", "items": SO_NGUYEN})
 TRUONG = ("ten", "loi", "anh", "chuyen_dong", "tieu_de")
 KHUON_CANH = khuon(canh={"type": "array", "items": khuon(
     so=SO_NGUYEN, **{k: CHUOI for k in TRUONG}, co_nguoi=DUNG_SAI, mau={"type": "string", "enum": MAU}, dong=DS)})
@@ -227,7 +230,8 @@ def cat(ds, n: int) -> list[str]:
 def chot_yeu_cau(da: dict, dung=lambda: False) -> dict:
     """Yêu cầu nói tự nhiên -> bản chốt tiếng Việt, người dùng xem và sửa được trên web."""
     yc = da["yeu_cau"]
-    mau = "\n".join(f"{c['so']}. {c['ta'][:120]} | chữ: {'; '.join(map(str, c['chu_mau']))[:100]} | lời: {c['loi_mau'][:120]}" for c in da["canh"])
+    n = max(20, min(120, 7000 // len(da["canh"])))  # video càng nhiều cảnh thì mỗi cảnh càng ngắn, để vừa một lần hỏi
+    mau = "\n".join(f"{c['so']}. {c['ta'][:n]} | chữ: {'; '.join(map(str, c['chu_mau']))[:n]} | lời: {c['loi_mau'][:n]}" for c in da["canh"])
     d = may.hoi_qwen(HE_THONG, f"""Yêu cầu mới của người dùng: {yc}
 
 Video mẫu (nội dung cũ, sẽ bị thay):
@@ -288,12 +292,68 @@ Trả JSON để máy vẽ dùng:
     return kq
 
 
-def dan_y(da: dict, dung=lambda: False) -> dict[int, dict]:
+def chia_dot(canh: list[dict]) -> list[list[dict]]:
+    """Các đợt gần bằng nhau, mỗi đợt nhiều nhất MOT_DOT cảnh."""
+    k = math.ceil(len(canh) / MOT_DOT)
+    moc = [round(i * len(canh) / k) for i in range(k + 1)]
+    return [canh[a:b] for a, b in zip(moc, moc[1:])]
+
+
+def mach_chung(da: dict, dot: list[list[dict]], dung) -> tuple[list[str], list[list[str]]]:
+    """Video dài: chia nội dung cho các đợt trước khi viết. Trả (nội dung từng đợt, những thứ phải có của từng đợt)."""
+    chot = da["chot"]
+    bang = [{"dot_so": i, "so_canh": len(x), "giay": round(sum(c["giay"] for c in x))} for i, x in enumerate(dot, 1)]
+
+    def kiem(d):
+        co = {int(x["dot_so"]): x["noi_dung"].strip() for x in d["dot"]}
+        thieu = [i for i in range(1, len(dot) + 1) if not co.get(i)]
+        _can(not thieu, f"thiếu nội dung đợt {thieu}")
+        o = d["phai_co_o_dot"]
+        lac = [p for i, p in enumerate(chot["phai_co"]) if i >= len(o) or not 1 <= o[i] <= len(dot)]
+        _can(not lac, f"chưa xếp đợt cho: {'; '.join(lac)}")
+
+    d = may.hoi_qwen(HE_THONG, f"""Yêu cầu mới: {da['yeu_cau']}
+Đã chốt: {json.dumps(chot, ensure_ascii=False)}
+
+Video dài nên chia thành {len(dot)} đợt nối tiếp nhau: {json.dumps(bang)}
+
+Chia nội dung video mới cho các đợt, thành một mạch có mở, thân, kết:
+- dot: đủ {len(dot)} đợt. noi_dung: đợt đó kể những gì, tiếng Việt, 1 đến 3 câu, cụ thể. Các đợt không lặp ý nhau.
+- Yêu cầu có các mục theo thứ tự (level 1 đến 7, bước 1 đến 5...) thì chia đủ mọi mục, đúng thứ tự, ghi rõ tên mục trong noi_dung.
+- Mở đầu chỉ ở đợt 1, kết và kêu gọi chỉ ở đợt {len(dot)}.
+- phai_co_o_dot: với từng mục trong phai_co, theo đúng thứ tự, ghi số đợt có mục đó ({len(chot['phai_co'])} số).""", KHUON_MACH, kiem, dung)
+    nd = {int(x["dot_so"]): x["noi_dung"].strip()[:500] for x in d["dot"]}
+    return ([nd[i] for i in range(1, len(dot) + 1)],
+            [[p for p, o in zip(chot["phai_co"], d["phai_co_o_dot"]) if o == i] for i in range(1, len(dot) + 1)])
+
+
+def dan_y(da: dict, dung=lambda: False, tien=lambda x, n, b="": None) -> dict[int, dict]:
     """Vai trò, ý chính, bố cục và cách làm của từng cảnh. Đây là lượt cuối cùng được thấy nội dung video mẫu."""
-    chot, chung, canh = da["chot"], da["chung"], da["canh"]
+    dot = chia_dot(da["canh"])
+    if len(dot) == 1:
+        return dan_y_dot(da, da["canh"], da["chot"]["phai_co"], "", dung)
+    mach, phai_co = mach_chung(da, dot, dung)
+    ra: dict[int, dict] = {}
+    for i, nhom in enumerate(dot):
+        tien(nhom[0]["so"] - 1, len(da["canh"]), "Lập dàn ý")
+        truoc = "\n".join(f"{s}. {x['y'][:90]}" for s, x in list(ra.items())[-2 * MOT_DOT:])
+        noi = f"""Video dài {len(da['canh'])} cảnh, chia {len(dot)} đợt. Mạch chung:
+{chr(10).join(f"- Đợt {k}: {m}" for k, m in enumerate(mach, 1))}
+{f"Các cảnh ngay trước (viết tiếp, không lặp lại):{chr(10)}{truoc}" if truoc else ""}
+Lần này CHỈ viết đợt {i + 1}: {mach[i]}
+{"Chưa phải cuối video: không kết, không kêu gọi." if i < len(dot) - 1 else ""}"""
+        ra.update(dan_y_dot(da, nhom, phai_co[i], noi, dung, i == 0, i == len(dot) - 1))
+    return ra
+
+
+def dan_y_dot(da: dict, canh: list[dict], phai_co: list[str], noi: str, dung, dau: bool = True, cuoi: bool = True) -> dict[int, dict]:
+    """Dàn ý của một đợt cảnh; `noi` là mạch chung khi video chia nhiều đợt."""
+    chot, chung = {**da["chot"], "phai_co": phai_co}, da["chung"]
+    if not cuoi:
+        chot["ket"] = ""
     can = {c["so"] for c in canh}
     mau = [{"so": c["so"], "giay": c["giay"], "loai_canh": "chu" if c["cong_cu"] == "code" else "quay", "hinh_mau": c["ta"][:200],
-            "chu_mau": c["chu_mau"][:4], "loi_mau": c["loi_mau"][:120]} for c in canh]
+            "chu_mau": [str(t)[:80] for t in c["chu_mau"][:4]], "loi_mau": c["loi_mau"][:120]} for c in canh]
 
     def kiem(d):
         co = {int(x["so"]): x for x in d["canh"]}
@@ -303,16 +363,17 @@ def dan_y(da: dict, dung=lambda: False) -> dict[int, dict]:
         _can(not thieu, f"chưa có cảnh nào cho: {'; '.join(thieu)}")
         if chung["ten_vat"]:
             n = sum(bool(co[s]["co_san_pham"] and not co[s]["neu_van_de"]) for s in can)
-            _can(n >= math.ceil(len(can) / 3), f"{chung['ten_vat']} phải hiện ra ở ít nhất một phần ba số cảnh")
+            it = 0 if noi and dau else math.ceil(len(can) / 3)  # đợt mở đầu của video dài có thể toàn cảnh nêu vấn đề
+            _can(n >= it, f"{chung['ten_vat']} phải hiện ra ở ít nhất một phần ba số cảnh")
 
     d = may.hoi_qwen(HE_THONG, f"""Yêu cầu mới: {da['yeu_cau']}
 Đã chốt: {json.dumps(chot, ensure_ascii=False)}
 Vật chính: {chung['ten_vat'] or '(không có)'}
-
+{noi}
 Video mẫu, từng cảnh:
 {json.dumps(mau, ensure_ascii=False)}
 
-Lập dàn ý video mới: đủ {len(canh)} cảnh, giữ nguyên số "so", các cảnh nối nhau thành một mạch có mở, thân, kết.
+Lập dàn ý video mới: đủ {len(canh)} cảnh, giữ nguyên số "so", các cảnh nối nhau thành một mạch{" theo đúng đợt này" if noi else " có mở, thân, kết"}.
 loai_canh đã cố định theo video mẫu: "quay" là cảnh hình ảnh, "chu" là bảng chữ và đồ họa. Xếp ý cho hợp loại: hành động, cảm xúc vào cảnh "quay"; công dụng, số liệu, danh sách vào cảnh "chu". Mỗi cảnh:
 - vai: vai trò của cảnh trong video mới, tối đa 5 chữ (mở đầu gây chú ý, nêu vấn đề, bước 1, kêu gọi...).
 - y: cảnh này nói gì về "{chot['chu_the']}", tiếng Việt, một câu. Mỗi cảnh một ý khác nhau. Không nhắc nội dung cũ.
@@ -322,7 +383,7 @@ loai_canh đã cố định theo video mẫu: "quay" là cảnh hình ảnh, "ch
 - dang_dung: trong cảnh có người đang dùng vật chính không (chỉ cầm, khoe hoặc để trên bàn là false).
 {f"Cảnh cuối: {chot['ket']}." if chot['ket'] else ''}
 - phai_co_o_canh: với từng mục trong phai_co, theo đúng thứ tự, ghi số cảnh có mục đó ({len(chot['phai_co'])} số).""", KHUON_DAN_Y, kiem, dung)
-    return {int(x["so"]): x for x in d["canh"]}
+    return {int(x["so"]): x for x in sorted(d["canh"], key=lambda x: int(x["so"])) if int(x["so"]) in can}
 
 
 def viet(da: dict, nhom: list[dict], truoc: str, dung, sua: dict[int, tuple] | None = None) -> dict[int, dict]:
@@ -383,7 +444,7 @@ def lap(da: dict, dung=lambda: False, tien=lambda x, n, b="Viết kịch bản":
         c.setdefault("cc_goc", c["cong_cu"])
         if not c.get("cc_tay") and c["cong_cu"] != "tai_len":
             c["cong_cu"] = "code" if toan_chu else c["cc_goc"] if c["cc_goc"] != "tai_len" and (c["cc_goc"] != "code" or co_code) else "wan"
-    y, co_vat_chinh = dan_y(da, dung), bool(da["chung"]["ten_vat"])
+    y, co_vat_chinh = dan_y(da, dung, tien), bool(da["chung"]["ten_vat"])
     for c in canh:
         x = y[c["so"]]
         c.update(vai=x["vai"].strip()[:60], y=x["y"].strip()[:300], bo_cuc=x["bo_cuc"].strip()[:300],

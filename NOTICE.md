@@ -15,6 +15,7 @@ Những chỗ video-local đã thay đổi (theo Apache-2.0 mục 4b):
 - `capsule-cinema/lib/custom_tools/image_generation/reference_image_tool.py`: engine mặc định lấy từ `CAPSULE_CINEMA_DEFAULT_IMAGE_ENGINE`, không còn gắn cứng Seedream. Đã thêm `local-flux2-klein` vào nhóm prompt tiếng Anh.
 - `rea-video/rea_video/capabilities/models/local-comfyui.yaml` (mới): khai báo model `local-wan-2.2` và `local-wan-2.2-14b`.
 - `rea-video/rea_video/speech.py` (kèm `util.py`, `cli.py`, `cli_en.py`, `memory.py`): thêm `--asr-lang vi` (nghe tiếng Việt bằng Whisper turbo), sửa cách đếm từ có dấu tiếng Việt.
+- `rea-video/rea_video/vlm.py`, `pipeline.py`, `util.py`: hỏi Qwen qua API riêng của Ollama để đặt được bộ nhớ, hỏi lại cảnh bị sót, ghi thêm tên bước.
 - `rea-video/rea_video/remake.py` và `capsule-cinema/lib/src/remake_assembly.py`: bước ghép không chép tiếng của video gốc vào `remake.mp4` nữa (video ra không có tiếng). `compare.mp4` vẫn giữ tiếng gốc để so sánh.
 
 ## Thư viện giọng đọc

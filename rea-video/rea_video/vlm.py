@@ -49,6 +49,7 @@ class VLMConfig:
     video_part: str = ""  # "" = find out: image_url first, video_url if that is refused
     reasoning_effort: str = ""
     max_tokens_ceiling: int = 16000  # REA_VLM_MAX_TOKENS: how far a cut-off answer's budget may be raised
+    ollama_ctx: int = 0  # REA_VLM_OLLAMA_CTX: ask Ollama's own /api/chat with this context length (0 = the /v1 endpoint)
 
     @classmethod
     def from_env(cls) -> "VLMConfig | None":
@@ -60,7 +61,7 @@ class VLMConfig:
             return None
         return cls(base_url=base, api_key=key, models=models, timeout=_timeout_from_env(), media=_media_from_env(),
                    video_part=_video_part_from_env(), reasoning_effort=_effort_from_env(),
-                   max_tokens_ceiling=max_tokens_ceiling())
+                   max_tokens_ceiling=max_tokens_ceiling(), ollama_ctx=_ollama_ctx_from_env())
 
     def describe(self) -> str:
         host = re.sub(r"^https?://", "", self.base_url).split("/")[0].rsplit("@", 1)[-1]  # 去掉 user:pass@
@@ -91,6 +92,15 @@ def _video_part_from_env() -> str:
     if part and part not in ("image_url", "video_url"):
         raise ValueError(f"REA_VLM_VIDEO_PART must be image_url or video_url, got {part!r}")
     return part
+
+
+def _ollama_ctx_from_env() -> int:
+    """REA_VLM_OLLAMA_CTX: Ollama's /v1 endpoint cannot set the context length and gives cards under 24 GB only 4096
+    tokens, too few for a shot's three pictures and the prompt. With this set, its native endpoint is asked instead."""
+    raw = os.getenv("REA_VLM_OLLAMA_CTX", "").strip() or "0"
+    if not raw.isdigit():
+        raise ValueError(f"REA_VLM_OLLAMA_CTX must be a whole number of tokens, got {raw!r}")
+    return int(raw)
 
 
 def max_tokens_ceiling() -> int:
@@ -230,6 +240,8 @@ class VLMClient:
 
     def _post(self, model: str, content: list[dict], max_tokens: int) -> tuple[str, str]:
         """The answer text and its finish_reason ("length" = cut off at max_tokens)."""
+        if self.cfg.ollama_ctx:
+            return self._post_ollama(model, content, max_tokens)
         body = json.dumps({"model": model, "messages": [{"role": "user", "content": content}],
                            "max_tokens": max_tokens, "temperature": 0.2,
                            **({"reasoning_effort": self.cfg.reasoning_effort} if self.cfg.reasoning_effort else {})}).encode()
@@ -251,6 +263,22 @@ class VLMClient:
             # a thinking model can spend the whole budget reasoning and return no answer at all
             raise TruncatedAnswer("empty VLM answer (cut off at max_tokens)") if finish == "length" else ValueError("empty VLM answer")
         return content, finish
+
+    def _post_ollama(self, model: str, content: list[dict], max_tokens: int) -> tuple[str, str]:
+        """The same through Ollama's /api/chat: it takes the context length and can switch thinking off."""
+        text = "\n".join(p["text"] for p in content if p["type"] == "text")
+        images = [p["image_url"]["url"].split(",", 1)[1] for p in content if p["type"] == "image_url"]
+        body = json.dumps({"model": model, "messages": [{"role": "user", "content": text, "images": images}], "stream": False,
+                           "think": False, "keep_alive": "5m",
+                           "options": {"num_ctx": self.cfg.ollama_ctx, "num_predict": max_tokens, "temperature": 0.2}}).encode()
+        req = urllib.request.Request(re.sub(r"/v1$", "", self.cfg.base_url) + "/api/chat", data=body, method="POST",
+                                     headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=self.cfg.timeout) as resp:
+            data = json.loads(resp.read().decode())
+        text, finish = str((data.get("message") or {}).get("content") or ""), str(data.get("done_reason") or "")
+        if not text.strip():
+            raise TruncatedAnswer("empty VLM answer (cut off)") if finish == "length" else ValueError("empty VLM answer")
+        return text, finish
 
     def _answer(self, model: str, content: list[dict], max_tokens: int) -> dict:
         """Ask and parse. An answer cut off at max_tokens (finish_reason "length") is asked again once with a bigger

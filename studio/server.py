@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
+import logging
 import shutil
 import webbrowser
 from pathlib import Path
@@ -364,6 +366,13 @@ app = Starlette(routes=[
 ], middleware=[Middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"]), Middleware(CungTrang)])
 
 
+class BoLoiNgatKetNoi(logging.Filter):
+    """Trình duyệt đóng tab hay tua video thì ngắt kết nối giữa chừng: chuyện thường, không in lỗi ra cửa sổ."""
+
+    def filter(self, r: logging.LogRecord) -> bool:
+        return not (r.exc_info and isinstance(r.exc_info[1], (ConnectionResetError, asyncio.CancelledError)))
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--port", type=int, default=8190)
@@ -381,7 +390,13 @@ def main() -> None:
         import threading
 
         threading.Timer(1.0, webbrowser.open, [dia_chi]).start()
-    uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning")
+    for ten in ("asyncio", "uvicorn.error"):
+        logging.getLogger(ten).addFilter(BoLoiNgatKetNoi())
+    try:
+        uvicorn.run(app, host="127.0.0.1", port=a.port, log_level="warning", timeout_graceful_shutdown=2)  # tab web còn mở vẫn tắt được
+    finally:
+        print("Đang tắt Studio...", flush=True)
+        dp.tat()
 
 
 if __name__ == "__main__":

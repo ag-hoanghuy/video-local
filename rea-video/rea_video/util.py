@@ -357,7 +357,8 @@ def model_threads() -> int:
 
 def progress(out: Path, step: str, done: int | None = None, total: int | None = None) -> None:
     """Where a run is, in ``<out>/progress.json``, for a caller that shows it while the run goes on: step is
-    survey | cut_check | local | look | finish; look counts its model reads in done / total."""
+    survey | cut_check | local | look | look_again | voices | speech | moments | frames | finish; look and look_again
+    count their model reads in done / total."""
     try:
         path = Path(out) / "progress.json"
         tmp = path.with_suffix(".tmp")

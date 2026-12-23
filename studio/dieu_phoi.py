@@ -25,7 +25,9 @@ import make_voice
 LAM_LAI = 2  # số lần tự làm lại khi máy báo lỗi hoặc ảnh chuẩn chưa đúng
 SO_ANH, LAM_LAI_ANH = 3, 1  # mỗi cảnh vẽ mấy ảnh để Qwen chọn, và vẽ lại cả lượt mấy lần khi không ảnh nào đạt
 LAM_LAI_CLIP = 1  # clip mất vài phút mỗi cảnh nên chỉ tự làm lại một lần
-TEN_BUOC = {"survey": "Tìm cảnh", "cut_check": "Tìm cảnh", "local": "Đo từng cảnh", "look": "Xem từng cảnh", "finish": "Tổng hợp"}
+TEN_BUOC = {"survey": "Tìm cảnh", "cut_check": "Tìm cảnh", "local": "Đo từng cảnh", "look": "Xem từng cảnh",
+            "look_again": "Xem lại cảnh bị sót", "voices": "Tách giọng", "speech": "Chép lời", "frames": "Xuất khung hình", "finish": "Tổng hợp"}
+CHO_QWEN = 300  # giây chờ mỗi câu khi phân tích
 
 
 class DieuPhoi:
@@ -71,6 +73,14 @@ class DieuPhoi:
     def dung(self, d: DuAn) -> None:
         d._dung.set()
 
+    def tat(self, cho: float = 10) -> None:
+        """Studio sắp tắt: dừng việc đang chạy và chờ nó dọn xong, để lần sau bấm Tiếp tục được."""
+        het = time.time() + cho
+        for d in list(self.mo.values()):
+            d._dung.set()
+        while time.time() < het and any(d.dang_chay() for d in list(self.mo.values())):
+            time.sleep(0.1)
+
     def _chay(self) -> None:
         while True:
             d, viec = self._hang.get()
@@ -99,8 +109,19 @@ def lenh_rea() -> list:
     return [exe]
 
 
+def chua_xem_hinh(pt: Path) -> bool:
+    """Bản phân tích mà Qwen không xem được cảnh nào: loại cảnh chỉ là đoán, không dùng được."""
+    try:
+        b = json.loads((pt / "breakdown.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    return not ((b.get("analysis") or {}).get("vlm") or {}).get("used")
+
+
 def phan_tich(d: DuAn) -> None:
     pt = d.goc / "phan_tich"
+    if chua_xem_hinh(pt):
+        (pt / "breakdown.json").unlink()
     if not (pt / "breakdown.json").is_file():
         if not may.ollama_chay():
             raise LoiStudio("Chưa bật Ollama. Chạy start-studio.bat rồi bấm Tiếp tục.")
@@ -118,17 +139,23 @@ def phan_tich(d: DuAn) -> None:
         d.luu(buoc="Tìm cảnh")
         # "ollama" chỉ là chữ giữ chỗ, không phải key
         qwen = {"REA_VLM_BASE_URL": may.ollama_url() + "/v1", "REA_VLM_API_KEY": "ollama",
-                "REA_VLM_MODEL": may.model_qwen(), "REA_VLM_MEDIA": "frames"}
-        lenh = [*lenh_rea(), "decompose", d.mau, "-o", pt, "--vlm", "--lang", "en"]
+                "REA_VLM_MODEL": may.model_qwen(), "REA_VLM_MEDIA": "frames",
+                "REA_VLM_OLLAMA_CTX": str(may.NHO), "REA_VLM_TIMEOUT": str(CHO_QWEN), "REA_VLM_MAX_TOKENS": "8000"}
+        lenh = [*lenh_rea(), "decompose", d.mau, "-o", pt, "--vlm", "--lang", "en", "--workers", "1",  # một card: hỏi dồn thì câu sau hết giờ chờ
+                "--no-whole", "--no-moments"]  # hai lượt xem thêm mà Studio không dùng đến
         if d.da["tieng"] == "vi":
             lenh += ["--asr-lang", "vi"]
         if may.chay(lenh, d.nhat_ky, d.dung, cwd=GOC / "rea-video", nhip=nhip, env=qwen) != 0 or not (pt / "breakdown.json").is_file():
             raise LoiStudio("Phân tích lỗi. Xem nhat_ky.txt trong thư mục dự án.")
     b = json.loads((pt / "breakdown.json").read_text(encoding="utf-8"))
+    vlm = (b.get("analysis") or {}).get("vlm") or {}
+    if not vlm.get("used"):
+        with d.nhat_ky.open("a", encoding="utf-8") as fh:
+            fh.write(f"Qwen không xem được cảnh nào: {vlm.get('errors') or vlm.get('status')}\n")
+        raise LoiStudio("Qwen không xem được cảnh nào nên chưa biết loại cảnh. Bấm Tiếp tục để xem lại. Vẫn lỗi thì gửi file nhat_ky.txt.")
     kq = ke_hoach.doc_phan_tich(b)
-    chu_y = []
-    if not ((b.get("analysis") or {}).get("vlm") or {}).get("used"):
-        chu_y.append("Qwen chưa xem được hình, loại cảnh chỉ là đoán.")
+    sot = [str(c["so"]) for c in kq["canh"] if c.pop("chua_xem")]
+    chu_y = [f"Cảnh {', '.join(sot)}: Qwen chưa xem được, loại cảnh chỉ là đoán."] if sot and vlm.get("status") == "partial" else []
     d.luu(**kq, chu_y=chu_y)
 
 
@@ -143,6 +170,9 @@ def xem_anh_gui(d: DuAn) -> None:
 
 
 def lap(d: DuAn) -> None:
+    pt = d.goc / "phan_tich"
+    if (chua_xem_hinh(pt) or not (pt / "breakdown.json").is_file()) and not any(c.get("cc_tay") or c["cong_cu"] == "tai_len" for c in d.da["canh"]):
+        phan_tich(d)  # dự án làm từ bản cũ: tự xem lại hình, khỏi phải tạo dự án mới
     may.nha_comfy()
     xem_anh_gui(d)
 
@@ -151,7 +181,8 @@ def lap(d: DuAn) -> None:
 
     d.luu(buoc="Hiểu yêu cầu")
     nhap = copy.deepcopy(d.da)  # viết xong hết mới thay kế hoạch cũ, lỗi giữa chừng thì không để lại kế hoạch dở
-    ke_hoach.lap(nhap, d.dung, tien, bool(d.da.get("giu_chot")))
+    with may.nho_cau_tra_loi(d.goc / "ke_hoach_do.json"):  # lỗi giữa chừng thì lần sau viết tiếp từ đợt đang dở
+        ke_hoach.lap(nhap, d.dung, tien, bool(d.da.get("giu_chot")))
     d.luu(canh=nhap["canh"], chung=nhap["chung"], chot=nhap["chot"], giu_chot=False,
           **({} if d.da.get("ten_rieng") else {"ten": nhap["ten"]}))
     for c in d.da["canh"]:

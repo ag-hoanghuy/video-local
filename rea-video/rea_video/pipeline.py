@@ -588,6 +588,17 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
             with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
                 for fut in [pool.submit(contextvars.copy_context().run, counted, t) for t in reads]:
                     fut.result()
+            missed = [u for u in units if not all(r.get("vlm") for r in u)]
+            if missed and hasattr(client, "dead_requests"):  # a slow or restarted local model: ask once more, one at a time
+                LOG.warning("VLM: %d shot(s) got no answer, asking again", len(missed))
+                client.dead_requests = 0
+                for k, u in enumerate(missed):
+                    progress(out, "look_again", k, len(missed))
+                    run_unit(u)
+                left = {u[0]["id"] for u in missed if not all(r.get("vlm") for r in u)}
+                again = {u[0]["id"] for u in missed}
+                last = {e.split(":", 1)[0]: e for e in vlm_info["errors"]}  # one line per shot that still failed
+                vlm_info["errors"] = [e for e in vlm_info["errors"] if e.split(":", 1)[0] not in again] + [e for k, e in last.items() if k in left]
             if "raw" in got_whole:
                 try:
                     whole = normalize_whole(got_whole["raw"])
@@ -605,6 +616,7 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
             else:
                 LOG.warning("VLM: every call failed (%s); result is deterministic only", (vlm_info["errors"] or ["?"])[0])
 
+    progress(out, "voices")
     stem_info: dict = stems_job.result() if stems_job else {}
     heard: dict = {}
     who: dict = {}
@@ -625,6 +637,7 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
     if asr and info.has_audio:
         from . import speech
 
+        progress(out, "speech")
         if speech.available():  # optional extra; on the vocal stem when there is one, music makes a recognizer invent words
             LOG.info("transcribing speech (%s)", "vocal stem" if on_stem else "full mix")
             heard = dict(speech.transcribe(voice_src, turns=who.get("turns") if who.get("count", 0) >= 2 else None),
@@ -673,6 +686,7 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
     if pack is not None:
         breakdown["packaging"] = round_floats(pack)
     if moments:
+        progress(out, "moments")
         mclient = vlm_client if vlm_info.get("used") else None
         if mclient is None and use_vlm:  # asked for a VLM but only a Gemini key is set: Gemini's own API reads the moments
             from . import gemini
@@ -689,6 +703,7 @@ def decompose(video: str | Path, out_dir: str | Path, *, use_vlm: bool = False, 
     from .layers import scene_frames, shot_label
 
     if any(shot_label(r) == "code_render" for r in shot_records):
+        progress(out, "frames")
         LOG.info("rendered shots: scenes, full-size frames and the drawn layer (frames/)")
         try:  # an extra for the remake: a failure here must not lose the breakdown and report
             sc = scene_frames(out, breakdown=breakdown)
