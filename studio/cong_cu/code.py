@@ -204,6 +204,9 @@ def thu_qwen(c, nc, tm, anh):
                 loi = xem_lai(c, nc, tm, de, giay)
             if not loi:
                 return True
+        except may.SaiModel as exc:
+            ghi_loi(nc, c, str(exc))
+            raise
         except may.QwenHong as exc:
             loi, cu, nhap = do_hoa.DAI_QUA if exc.dut else str(exc), "", exc.dut
         except (ValueError, KeyError, TypeError, RuntimeError) as exc:
@@ -233,6 +236,8 @@ def xem_lai(c, nc, tm, de, giay) -> str:
              "required": ["thay", "dat", "loi"]},
             dung=nc.dung, anh=kiem_tra.khung_xem(nc.clip(c), tm.parent, giay), nong=0.1, lan=1, toi_da=1000)
         return "" if kq["dat"] is True else str(kq["loi"]).strip() or "hình chưa đạt"
+    except may.SaiModel:
+        raise
     except (LoiStudio, KeyError, TypeError) as exc:
         c["chua_kiem"] = str(exc)[:120]
         ghi_loi(nc, c, "giữ clip nhưng chưa kiểm được: " + str(exc))

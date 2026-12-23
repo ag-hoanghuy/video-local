@@ -93,6 +93,7 @@ class DieuPhoi:
         """Làm một bước, trả bước kế tiếp nếu chế độ tự động làm luôn được, không thì rỗng."""
         t0 = time.time()
         try:
+            may.kiem_model()
             for lan in range(QWEN_THU_LAI + 1):
                 if d.dung():
                     raise DaDung

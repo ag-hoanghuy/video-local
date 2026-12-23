@@ -169,3 +169,38 @@ def test_ve_dai_qua_thi_bao_ve_gon(du_an, monkeypatch):
     cau = gui[1]["messages"][1]["content"]
     assert "đơn giản hơn" in cau and "Bấm Tiếp tục" not in cau
     assert "<path d=" in (d.thu_muc(c) / "do_hoa_hong_1.svg").read_text(encoding="utf-8")
+
+
+class ChiNghi:
+    """Bản thinking: hết lượt mà mới suy nghĩ, câu trả lời trống."""
+    status_code, ok = 200, True
+
+    def json(self):
+        return {"message": {"content": "", "thinking": "Let me think"}, "done_reason": "length"}
+
+
+def test_model_chi_suy_nghi_thi_dung_ngay(du_an, monkeypatch):
+    d, c = du_an
+    gui = []
+    monkeypatch.setattr(may.requests, "post", lambda *a, **k: gui.append(1) or ChiNghi())
+    monkeypatch.setattr(code, "render", lambda *a: pytest.fail("không được dựng mẫu dự phòng"))
+    with pytest.raises(may.SaiModel, match="instruct"):
+        code.lam(c, d)
+    assert len(gui) == 1 and "chỉ suy nghĩ" in d.nhat_ky.read_text(encoding="utf-8")
+
+
+def test_model_chi_suy_nghi_luc_kiem_hinh_cung_dung(du_an, monkeypatch):
+    d, c = du_an
+
+    class Ve:
+        status_code, ok = 200, True
+
+        def json(self):
+            return {"message": {"content": may.json.dumps({"svg": SVG})}, "done_reason": "stop"}
+
+    tra = iter([Ve(), ChiNghi()])
+    monkeypatch.setattr(may.requests, "post", lambda *a, **k: next(tra))
+    monkeypatch.setattr(may, "anh_nho", lambda p: "")
+    monkeypatch.setattr(code, "render", lambda *a: None)
+    with pytest.raises(may.SaiModel):
+        code.lam(c, d)

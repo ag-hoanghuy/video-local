@@ -1,6 +1,6 @@
 {
   "_note": "Model files for ComfyUI. setup.ps1 downloads 'default'; 'setup.bat full' also downloads 'quality'. Sizes and sha256 come from the Hugging Face API at the pinned revision; every file is Apache-2.0.",
-  "ollama": ["qwen3-vl:8b"],
+  "ollama": ["qwen3-vl:8b-instruct"],
   "groups": {
     "default": [
       {"repo": "Comfy-Org/Flux-2-Klein-4B", "revision": "5b3abca5c0dc1ecd4eaf3340868d09063fc1c965", "path": "split_files/diffusion_models/flux-2-klein-4b.safetensors", "dest": "diffusion_models", "size": 7751105712, "sha256": "ec3d4e733a771f61c052fb4856c48b336c55eaf2c65487c2a1faeb9bbda7a343"},

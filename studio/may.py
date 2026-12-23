@@ -39,6 +39,10 @@ class QwenHong(LoiStudio):
         self.dut = dut
 
 
+class SaiModel(LoiStudio):
+    """Thiếu model, hoặc model chỉ suy nghĩ mà không trả lời: hỏi lại hay làm cảnh khác cũng hỏng y vậy."""
+
+
 class DaDung(Exception):
     """Người dùng bấm Dừng."""
 
@@ -48,7 +52,7 @@ def ollama_url() -> str:
 
 
 def model_qwen() -> str:
-    return os.getenv("STUDIO_QWEN_MODEL") or "qwen3-vl:8b"
+    return os.getenv("STUDIO_QWEN_MODEL") or "qwen3-vl:8b-instruct"  # tên qwen3-vl:8b là bản thinking: suy nghĩ hết lượt, bỏ trống câu trả lời
 
 
 def comfy_url() -> str:
@@ -64,6 +68,22 @@ def ollama_chay() -> bool:
         return requests.get(ollama_url() + "/api/version", timeout=3).ok
     except requests.RequestException:
         return False
+
+
+def kiem_model() -> None:
+    """Báo ngay khi máy chưa tải model Qwen, khỏi chạy cả buổi mới lỗi. Ollama chưa bật thì bước sau tự báo."""
+    ten = model_qwen() if ":" in model_qwen() else model_qwen() + ":latest"
+    try:
+        r = requests.get(ollama_url() + "/api/tags", timeout=5)
+        co = [m["name"] for m in r.json()["models"]] if r.ok else [ten]
+    except (requests.RequestException, ValueError, KeyError, TypeError):
+        return
+    if ten not in co:
+        raise SaiModel(thieu_model())
+
+
+def thieu_model() -> str:
+    return f"Chưa có model {model_qwen()}. Mở PowerShell chạy: ollama pull {model_qwen()} rồi bấm Tiếp tục."
 
 
 def comfy_chay() -> bool:
@@ -231,11 +251,13 @@ def hoi_qwen(he_thong: str, cau: str, khuon: dict, kiem=lambda d: None, dung=lam
         except requests.RequestException:
             raise LoiStudio("Chưa bật Ollama. Chạy start-studio.bat rồi thử lại.") from None
         if r.status_code == 404:
-            raise LoiStudio(f"Chưa có model {model_qwen()}. Chạy lại setup.bat.")
+            raise SaiModel(thieu_model())
         if not r.ok:
             raise LoiStudio(f"Ollama báo lỗi: {r.text[:200]}")
         tra = r.json()
         chu = re.sub(r"<think>.*?</think>", "", str((tra.get("message") or {}).get("content") or ""), flags=re.S)
+        if not chu.strip() and (tra.get("message") or {}).get("thinking"):
+            raise SaiModel(f"Model {model_qwen()} chỉ suy nghĩ mà không trả lời. Hãy dùng bản instruct, ví dụ qwen3-vl:8b-instruct.")
         dut = True
         try:
             d = json.loads(chu[chu.index("{"):chu.rindex("}") + 1])

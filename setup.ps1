@@ -180,7 +180,7 @@ function Set-EnvKeys($file, $pairs, $header) {
     }
 }
 $reaEnv = [ordered]@{
-    "REA_VLM_BASE_URL" = "http://localhost:11434/v1"; "REA_VLM_API_KEY" = "ollama"; "REA_VLM_MODEL" = "qwen3-vl:8b";
+    "REA_VLM_BASE_URL" = "http://localhost:11434/v1"; "REA_VLM_API_KEY" = "ollama"; "REA_VLM_MODEL" = "qwen3-vl:8b-instruct";
     "REA_VLM_MEDIA" = "frames"; "CAPSULE_CINEMA_ROOT" = $Cap; "CAPSULE_CINEMA_PYTHON" = $CapPy
 }
 Set-EnvKeys (Join-Path $Rea ".env") $reaEnv "# video-local: ghi bởi setup.ps1. Qwen3-VL chạy trong Ollama trên máy; REA_VLM_API_KEY chỉ là chữ giữ chỗ, không phải key."

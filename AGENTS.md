@@ -77,6 +77,7 @@ engines; the commands above keep working without it.
   without stopping; scenes that never pass use the best version (`tu_nhan`) and are listed at the end.
 - `studio/dieu_phoi.py`: one job at a time; frees Qwen before ComfyUI and back; every step is on disk, so it resumes.
   Reading the sample asks Qwen one shot at a time through Ollama's native API (`REA_VLM_OLLAMA_CTX`): `/v1` gives a 16 GB card only 4096 tokens.
+  Use `qwen3-vl:8b-instruct`: the plain `8b` tag is the thinking build, ignores `think: false` and can leave the answer empty.
 - `studio/mau_canh/`: the 5 HyperFrames scene templates. Cards show the product picture when there is one (`code.anh_san_pham`). Projects live in `out/studio/<id>/`.
 - Tests: `capsule-cinema\.venv\Scripts\python.exe -m pytest tests/test_studio.py tests/test_do_hoa.py` (fake Qwen and ComfyUI, no GPU).
 

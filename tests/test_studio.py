@@ -1047,3 +1047,31 @@ def test_tu_dong_qwen_hong_thi_tu_chay_tiep(moi_truong):
     web.post(f"/api/du-an/{d['ma']}/ke-hoach", json={"yeu_cau": "trà sữa mới", "giong": "khong", "giu_phong_cach": True, "giu_chuyen_dong": True})
     d = cho(web, d["ma"], 90)
     assert d["trang_thai"] == "xong" and q.dem["y"] == 1, d["loi"]
+
+
+def test_model_mac_dinh_la_ban_instruct(monkeypatch):
+    monkeypatch.delenv("STUDIO_QWEN_MODEL", raising=False)
+    ten = may.model_qwen()
+    assert ten.endswith("-instruct")
+    assert json.loads((may.GOC / "config/models.json").read_text(encoding="utf-8"))["ollama"] == [ten]
+    assert f'"REA_VLM_MODEL" = "{ten}"' in (may.GOC / "setup.ps1").read_text(encoding="utf-8-sig")
+
+
+def test_chua_tai_model_thi_bao_ngay(moi_truong, monkeypatch):
+    web, q, _, tmp = moi_truong
+    that = may.requests.get
+    ds = [{"name": "qwen3-vl:8b"}]
+
+    class Tra:
+        ok = True
+
+        def json(self):
+            return {"models": ds}
+
+    monkeypatch.setattr(may.requests, "get", lambda url, **k: Tra() if url.endswith("/api/tags") else that(url, **k))
+    r = web.put("/api/du-an?ten=a.mp4&tieng=vi", content=video(tmp / "mau.mp4", 9).read_bytes())
+    d = cho(web, r.json()["ma"])
+    assert d["trang_thai"] == "loi" and "ollama pull qwen3-vl:8b-instruct" in d["loi"] and not q.dem
+    ds.append({"name": "qwen3-vl:8b-instruct"})
+    web.post(f"/api/du-an/{d['ma']}/tiep")
+    assert cho(web, d["ma"])["trang_thai"] == "cho_yeu_cau"

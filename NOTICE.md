@@ -38,7 +38,7 @@ Những chỗ video-local đã thay đổi (theo Apache-2.0 mục 4b):
 
 - ComfyUI `v0.49.0`, https://github.com/Comfy-Org/ComfyUI, GPL-3.0.
   - Repo này không sửa và không kèm theo ComfyUI, chỉ gọi nó qua HTTP.
-- Model đọc video: Qwen3-VL 8B qua Ollama (`qwen3-vl:8b`), Apache-2.0.
+- Model đọc video: Qwen3-VL 8B qua Ollama (`qwen3-vl:8b-instruct`), Apache-2.0.
 - Model nghe tiếng Việt: OpenAI Whisper large-v3-turbo, MIT, bản onnx của sherpa-onnx (https://github.com/k2-fsa/sherpa-onnx, Apache-2.0).
   - Chỉ tải khi dùng `--asr-lang vi` lần đầu, vào `%USERPROFILE%\.cache\rea-video\models`.
 - FLUX.2 klein 4B, Apache-2.0: https://huggingface.co/Comfy-Org/Flux-2-Klein-4B
