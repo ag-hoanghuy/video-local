@@ -32,6 +32,8 @@ input[type=checkbox]{width:20px;height:20px;accent-color:#8a4b2a}
 video{display:block;margin:auto;max-width:100%;max-height:62vh;border-radius:12px;background:#000}
 .luoi{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:12px;align-items:start}.luoi div{display:grid;gap:6px}.luoi img,.luoi i{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;display:block;background:var(--line)}.luoi button{padding:0 6px;font-size:14px}.luoi [aria-pressed=true]{border-color:var(--tea);background:color-mix(in srgb,var(--tea) 16%,transparent);font-weight:600}
 .chonlai{position:sticky;top:0;z-index:2;background:var(--card);padding:8px 0}
+#hoiLai{width:min(440px,92vw);padding:22px;border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink)}
+#hoiLai::backdrop{background:#0006}#hoiLai p{margin:12px 0 20px}#hoiLai .hang{justify-content:flex-end}
 #nha{max-width:1320px;margin:auto;display:grid;gap:20px}#nha h1,#dau input{font-size:22px;font-weight:800;margin:0}
 .the-da{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:20px}.the-da article{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .bia{display:block;width:100%;height:190px;border:0;border-radius:0;padding:0;background:#2a1a13}.bia img,.bia video{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
@@ -61,6 +63,11 @@ video{display:block;margin:auto;max-width:100%;max-height:62vh;border-radius:12p
 <section id="b2" hidden></section>
 <section id="b3" hidden></section>
 </main>
+<dialog id="hoiLai" aria-labelledby="hoiLaiTen" aria-describedby="hoiLaiMoTa">
+<h2 id="hoiLaiTen">Làm lại tất cả?</h2>
+<p id="hoiLaiMoTa">Studio sẽ dựng lại toàn bộ <strong id="tongLai"></strong> cảnh, kể cả các cảnh đã xong. Kết quả phân tích, kịch bản và các bản video đã xuất vẫn được giữ lại.</p>
+<div class="hang"><button id="huyLai" autofocus>Hủy</button><button id="xacNhanLai" class="chinh">Làm lại tất cả</button></div>
+</dialog>
 <input type="file" id="fa" accept=".png,.jpg,.jpeg,.webp" multiple hidden><input type="file" id="fc" accept=".mp4,.mov,.webm,.mkv,.m4v" hidden>
 <script>
 const $=i=>document.getElementById(i),e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
@@ -142,14 +149,29 @@ function canh(c,k){const m=mo.has(c.so),o=(may?.cong_cu||[]).map(t=>`<option val
 <select data-cc="${c.so}" aria-label="Cách làm cảnh ${c.so}" ${k}>${o}</select>
 ${m||c.cong_cu=='tai_len'&&!c.co_clip_rieng?`<div class="sua">${c.cong_cu=='tai_len'?`<div class="hang"><button data-clip="${c.so}" ${k}>${c.co_clip_rieng?'Đổi clip':'Chọn clip'}</button>${c.ngan?'<span class="mo">Clip ngắn hơn cảnh, sẽ lặp lại</span>':''}</div>`:''}${m&&c.cong_cu=='wan'&&d.chung.ten_vat?`<label class="ngang"><input type="checkbox" data-sp="${c.so}" ${c.co_san_pham?'checked':''} ${k}>Cảnh này có sản phẩm</label>`:''}${m?o2('Lời đọc','loi',c.loi)+(c.cong_cu=='wan'?o2('Hình','anh',c.anh)+o2('Chuyển động','chuyen_dong',c.chuyen_dong):c.cong_cu=='code'?o2('Chữ lớn','tieu_de',c.tieu_de)+o2('Chữ phụ, mỗi dòng một ý','dong',(c.dong||[]).join('\n')):''):''}</div>`:''}</li>`}
 const hong=c=>c.chua_dat&&!c.xong&&!c.chap_nhan;
+let dangGuiLai=false;
+async function guiLai(so){
+ if(dangGuiLai||d.dang_chay||!so.length)return;
+ dangGuiLai=true;
+ document.querySelectorAll('#b3 button,#tiep').forEach(b=>b.disabled=true);
+ try{await lam(DA('/lam-lai'),'POST',{so})}
+ finally{dangGuiLai=false;if(!d?.dang_chay){ve_='';ve()}}
+}
+$('huyLai').onclick=()=>$('hoiLai').close();
 function ve3(){const k=d.dang_chay?'disabled':'',lai=k?[]:d.canh.filter(c=>c.co_clip||hong(c)).map(c=>c.so),dor=d.canh.filter(hong).map(c=>c.so);
  for(const s of chon)if(!lai.includes(s))chon.delete(s);
  $('b3').innerHTML=`${d.co_video&&!d.dang_chay?`<video controls playsinline src="${T('xuat/'+(d.xem||'video.mp4'))}"></video>${d.ban_xuat.length>1?`<div class="hang" style="justify-content:center"><select id="ban" aria-label="Bản xuất">${d.ban_xuat.map((b,i)=>`<option value="${b}" ${(d.xem||d.ban_xuat.at(-1))==b?'selected':''}>Bản ${i+1}${i==d.ban_xuat.length-1?' (mới nhất)':''}</option>`).join('')}</select></div>`:''}<div class="hang" style="justify-content:center"><a class="nut chinh" href="${T('xuat/'+(d.xem||'video.mp4'),'&tai=1')}">Tải MP4</a><button id="cc">Mở thư mục cho CapCut</button></div>`:''}
-${lai.length?`<div class="hang chonlai">${dor.length?`<button id="chondo">Chọn hết cảnh đỏ</button>`:''}<button id="lamlai" class="chinh day" ${chon.size?'':'disabled'}>${chon.size?`Làm lại ${chon.size} cảnh`:'Chọn cảnh để làm lại'}</button></div>`:''}
+${!k&&d.canh.length?`<div class="hang chonlai"><button id="laiTatCa">Làm lại tất cả</button>${dor.length?`<button id="chondo">Chọn hết cảnh đỏ</button>`:''}${lai.length?`<button id="lamlai" class="chinh day" ${chon.size?'':'disabled'}>${chon.size?`Làm lại ${chon.size} cảnh`:'Chọn cảnh để làm lại'}</button>`:''}</div>`:''}
 <div class="luoi">${d.canh.map(c=>`<div>${c.co_clip?`<video src="${T(`canh/${String(c.so).padStart(2,'0')}/clip.mp4`,'&c='+(c.xong?1:0))}#t=0.5" muted preload="metadata" style="width:100%;aspect-ratio:3/4;object-fit:cover" aria-label="Cảnh ${c.so}"></video>`:c.co_anh?`<img src="${T(`canh/${String(c.so).padStart(2,'0')}/anh.png`)}" alt="Ảnh cảnh ${c.so}">`:'<i></i>'}<span class="mo">Cảnh ${c.so}${c.loi_bao?' <span class="do">lỗi</span>':''}${hong(c)?`<br><span class="do">${e(c.chua_dat)}</span>`:''}</span>${hong(c)&&!k?`<button data-vd="${c.so}">Vẫn dùng</button>`:''}${(c.co_clip||hong(c))&&!k?`<button data-ll="${c.so}" aria-pressed="${chon.has(c.so)}">${chon.has(c.so)?'✓ ':''}Làm lại</button>`:''}</div>`).join('')}</div>`;
  if($('ban'))$('ban').onchange=ev=>{d.xem=ev.target.value;ve()};
  if($('chondo'))$('chondo').onclick=()=>{dor.forEach(s=>chon.add(s));ve()};
- if($('lamlai'))$('lamlai').onclick=()=>{const so=[...chon];chon.clear();lam(DA('/lam-lai'),'POST',{so})};
+ if($('lamlai'))$('lamlai').onclick=()=>guiLai([...chon]);
+ if($('laiTatCa'))$('laiTatCa').onclick=()=>{
+   const ma=d.ma,so=d.canh.map(c=>c.so);
+   $('tongLai').textContent=so.length;
+   $('xacNhanLai').onclick=()=>{if(!$('hoiLai').open)return;$('hoiLai').close();if(d?.ma===ma&&!nha&&buoc===3)guiLai(so)};
+   $('hoiLai').showModal()
+ };
  if($('cc'))$('cc').onclick=()=>lam(DA('/capcut'),'POST')}
 document.addEventListener('click',ev=>{const t=ev.target.closest('button,video');if(!t)return;const s=t.dataset;
  if('nha' in s)location.hash='';else if('moi' in s)location.hash='moi';else if(s.da)location.hash=s.da;
