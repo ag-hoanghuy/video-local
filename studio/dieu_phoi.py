@@ -177,9 +177,11 @@ def cham(d: DuAn, c: dict, hinh: list[Path]) -> bool:
     vat = chung.get("ten_vat", "") if c.get("co_san_pham") else ""
     chuan = wan.anh_chuan(d, "san_pham")[:1] if vat else []
     c.pop("chua_kiem", None)
+    cach = {"dung": chung["cach_dung"], "sai": chung.get("dung_sai", ""), "kem": chung.get("do_kem", [])} \
+        if chung.get("cach_dung") and (vat or c.get("dang_dung")) else None
     ta = f"{c['anh']} {c['chuyen_dong'] if len(hinh) > 1 else ''}"
     try:
-        loi, nhac = kiem_hinh.cham(hinh, ta, vat, d.dung, chuan[0] if chuan else None, bool(vat and d.anh_loai("san_pham")))
+        loi, nhac = kiem_hinh.cham(hinh, ta, vat, d.dung, chuan[0] if chuan else None, bool(vat and d.anh_loai("san_pham")), cach)
     except LoiStudio as exc:  # Qwen trả lời hỏng thì không bỏ cảnh, nhưng phải báo là chưa kiểm
         c["chua_kiem"] = str(exc)[:120]
         loi, nhac = [], []
@@ -280,6 +282,9 @@ def lam_clip(d: DuAn, can: list[dict], ds: dict, kiem: bool) -> None:
 def tao(d: DuAn) -> None:
     ds = cong_cu.doc()
     con = [c for c in d.da["canh"] if not da_lam(d, c) or c.get("clip_dat") is False and not c.get("chap_nhan")]
+    chon = d.da.get("chi_lam")  # người dùng chỉ chọn vài cảnh để làm lại: cảnh đỏ khác để nguyên
+    if chon:
+        con = [c for c in con if c["so"] in chon or not c.get("chua_dat") or c.get("chap_nhan")]
     for c in con:
         if not cong_cu.co(ds[c["cong_cu"]]):
             raise LoiStudio(f"Cảnh {c['so']}: công cụ này chưa có trên máy.")
@@ -299,6 +304,7 @@ def tao(d: DuAn) -> None:
         ve_goc(d, kiem)
         ve_anh(d, [c for c in ai if not d.clip(c).is_file()], ds, kiem)
     lam_clip(d, [c for c in con if not c.get("chua_dat") or c.get("chap_nhan") or d.clip(c).is_file()], ds, kiem)
+    d.luu(chi_lam=[])  # làm hết lượt đã chọn; dừng giữa chừng thì chưa tới đây nên Tiếp tục vẫn làm đúng các cảnh đó
     hong = [c["so"] for c in d.da["canh"] if not c["xong"]]
     if hong:
         for c in con:
@@ -312,7 +318,7 @@ def tao(d: DuAn) -> None:
             cau.append(f"Cảnh {', '.join(map(str, may_loi))} chưa làm được. Bấm Tiếp tục để thử lại, hoặc đổi cách làm.")
         if chua_dat:
             goi_y = " Thêm ảnh thật của sản phẩm sẽ dễ đúng hơn." if d.da["chung"].get("ten_vat") and not d.anh_loai("san_pham") else ""
-            cau.append(f"Cảnh {', '.join(map(str, chua_dat))} chưa đúng yêu cầu. Bấm Vẫn dùng nếu thấy ổn, hoặc Tiếp tục để làm lại.{goi_y}")
+            cau.append(f"Cảnh {', '.join(map(str, chua_dat))} chưa đúng yêu cầu. Bấm Vẫn dùng nếu thấy ổn, hoặc chọn Làm lại. Bấm Tiếp tục là làm lại hết cảnh đỏ.{goi_y}")
         raise LoiStudio(" ".join(cau))
     if ai:
         may.nha_comfy()

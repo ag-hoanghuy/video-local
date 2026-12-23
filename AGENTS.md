@@ -66,7 +66,7 @@ engines; the commands above keep working without it.
 - `studio/ke_hoach.py`: four Qwen calls: brief (`chot`, editable on the page) -> shared look (`chung`) -> outline -> scenes. The
   scene writer never sees the sample's words, so it cannot copy them. `loi_canh` checks each scene in code; only failed scenes are rewritten.
 - `studio/kiem_hinh.py`: Qwen3-VL looks at every image and clip and compares it with the brief. Failed ones are redone; still wrong
-  means the job stops with the reason (`chua_dat`) and the user picks "Vẫn dùng" or redo. Real-model check list: `tests/YEU_CAU_THU.md`.
+  means the job stops with the reason (`chua_dat`) and the user picks "Vẫn dùng" or several scenes to redo in one run (`chi_lam`). Real-model check list: `tests/YEU_CAU_THU.md`.
 - `studio/dieu_phoi.py`: one job at a time; frees Qwen before ComfyUI and back; every step is on disk, so it resumes.
 - `studio/mau_canh/`: the 5 HyperFrames scene templates. Projects live in `out/studio/<id>/`.
 - Tests: `capsule-cinema\.venv\Scripts\python.exe -m pytest tests/test_studio.py` (fake Qwen and ComfyUI, no GPU).

@@ -91,12 +91,13 @@ class QwenGia:
                             "phai_co": [], "khong_co": ["ấm siêu tốc"], "thong_tin": []}
         if "ten_vat" in truong:
             return "chung", {"ten": "Trà sữa Mây", "nhan_vat": "a young Vietnamese woman, white shirt", "boi_canh": "Hanoi cafe",
-                             "san_pham": "milk tea in a clear plastic cup", "ten_vat": "milk tea", "phong_cach": "warm light"}
+                             "san_pham": "milk tea in a clear plastic cup", "ten_vat": "milk tea", "phong_cach": "warm light",
+                             "cach_dung": "one hand holds the cup, lips on the straw", "do_kem": ["straw"], "dung_sai": "pouring it on the face"}
         if "phai_co_o_canh" in truong:
-            return "y", {"canh": [{"so": s, "vai": "mở đầu", "y": "trà sữa ngon", "bo_cuc": "medium shot", "cach": k, "co_san_pham": True}
+            return "y", {"canh": [{"so": s, "vai": "mở đầu", "y": "trà sữa ngon", "bo_cuc": "medium shot", "cach": k, "co_san_pham": True, "dang_dung": False}
                                   for s, k in zip(so, re.findall(r'"kieu_mau": "(\w+)"', cau))], "phai_co_o_canh": []}
         if "dung_vat" in truong:
-            return "xem", {"thay": "a cup", "vat_chinh": "milk tea", "dung_vat": True, "giong_mau": True, "chu_doc_duoc": "", "tay_chan_sai": False,
+            return "xem", {"thay": "a cup", "tay_cam": "", "dung_cach": True, "vat_chinh": "milk tea", "dung_vat": True, "giong_mau": True, "chu_doc_duoc": "", "tay_chan_sai": False,
                            "dung_canh": True, "ly_do": ""}
         if "loai" in truong:
             return "anh", {"loai": "san_pham", "ta": "a red toothbrush"}
@@ -227,6 +228,21 @@ def test_kiem_kich_ban(doi, loi):
     assert (not ra) if not loi else any(loi in r for r in ra), ra
 
 
+def _kem(**doi):
+    da = _da(chung={"ten_vat": "toothpaste tube", "do_kem": ["toothbrush"]})
+    da["canh"][0].update(dang_dung=True)
+    x = {"ten": "Dùng", "loi": "Lấy một chút kem lên bàn chải rồi chải thật nhẹ nhàng", "anh": "a woman brushes her teeth with a toothbrush, "
+         "a toothpaste tube in her other hand", "chuyen_dong": "she brushes gently", "tieu_de": "", "dong": [], **doi}
+    return ke_hoach.loi_canh(da["canh"][0], x, da, "quảng cáo kem đánh răng")
+
+
+def test_canh_dung_san_pham_phai_du_do_kem():
+    """Video kem đánh răng: máy đưa cả tuýp kem lên miệng vì không ai bắt phải có bàn chải."""
+    assert not _kem()
+    assert any("toothbrush" in r for r in _kem(anh="a woman puts a toothpaste tube to her mouth"))
+    assert any("không nhìn thấy" in r for r in _kem(chuyen_dong="bad breath comes out of her mouth"))
+
+
 # ------------------------------------------------------------------ mẫu cảnh chữ
 def test_mau_canh_du_cho_dien_va_thoat_html():
     da = {"rong": 1080, "cao": 1920, "fps": "30", "giu_phong_cach": True}
@@ -276,7 +292,7 @@ def test_ca_luong(moi_truong):
     assert sum("SaveImage" in w for w in wf) == 4  # nhân vật, sản phẩm và hai cảnh
     assert q.dem["xem"] == 6 and all(x["messages"][1]["images"] for x in q.hoi if "dung_vat" in x["format"]["properties"])
     # làm lại một cảnh: chỉ cảnh đó chạy lại
-    web.post(f"/api/du-an/{ma}/canh/3/lam-lai")
+    web.post(f"/api/du-an/{ma}/lam-lai", json={"so": [3]})
     assert cho(web, ma)["trang_thai"] == "xong"
     assert len(cf.prompts) - len(wf) == 2  # ảnh chuẩn đã đạt thì không vẽ lại
     assert web.get(f"/api/du-an/{ma}/tep/xuat/video.mp4").status_code == 200
@@ -469,6 +485,53 @@ def test_clip_sai_thi_lam_lai_mot_lan(moi_truong):
     assert d["canh"][2]["xong"]
     web.post(f"/api/du-an/{ma}/tiep")
     assert cho(web, ma)["trang_thai"] == "xong" and len(cf.prompts) == len(wf)
+
+
+def test_dung_sai_cach_thi_ve_lai(moi_truong):
+    web, q, cf, tmp = moi_truong
+    q.y = lambda kq, lan, x: {**kq, "canh": [{**c, "dang_dung": c["so"] == 2} for c in kq["canh"]]}
+    q.canh = lambda kq, lan, x: {"canh": [{**c, "anh": c["anh"] + " with a straw"} for c in kq["canh"]]}
+    da_sai = []
+    q.xem = lambda kq, lan, x: {**kq, "dung_cach": False} if "scene 2" in x["messages"][1]["content"] and not da_sai and (da_sai.append(1) or True) else kq
+    ma = den_ke_hoach(web, tmp)["ma"]
+    web.post(f"/api/du-an/{ma}/tao")
+    d = cho(web, ma)
+    assert d["trang_thai"] == "xong", d["loi"]
+    anh = [json.dumps(w) for w in cf.prompts.values() if "SaveImage" in json.dumps(w)]
+    assert len(anh) == 5 and anh[-1].count("Correct use: one hand holds the cup") == 2  # một lần trong mô tả, một lần nhắc khi vẽ lại
+    assert sum("Correct use" in a for a in anh) == 2 and not any("pouring it" in a or "only product" in a for a in anh)
+    hoi = [x["messages"][1]["content"] for x in q.hoi if "dung_cach" in x["format"]["properties"]]
+    assert any("pouring it on the face" in h and "không tính straw" in h for h in hoi)
+    assert "sai cách" in (server.dp.lay(ma).nhat_ky).read_text(encoding="utf-8")
+
+
+def test_lam_lai_nhieu_canh_da_chon(moi_truong, monkeypatch):
+    web, q, cf, tmp = moi_truong
+    q.xem = sai(lambda cau, lan: "scene 2" in cau or "scene 3" in cau)
+    ma = den_ke_hoach(web, tmp)["ma"]
+    web.post(f"/api/du-an/{ma}/tao")
+    assert "Cảnh 2, 3 chưa đúng" in cho(web, ma)["loi"]
+    q.xem = lambda kq, lan, x: kq
+    n = len(cf.prompts)
+    assert web.post(f"/api/du-an/{ma}/lam-lai", json={"so": []}).status_code == 409
+    assert web.post(f"/api/du-an/{ma}/lam-lai", json={"so": [9]}).status_code == 409
+    # dừng giữa chừng rồi Tiếp tục: vẫn chỉ làm cảnh đã chọn, cảnh đỏ kia để nguyên
+    cham, goc = threading.Event(), code.lam
+    monkeypatch.setattr(code, "lam", lambda c, nc: (cham.wait(20), goc(c, nc)))
+    web.post(f"/api/du-an/{ma}/lam-lai", json={"so": [1, 3]})
+    web.post(f"/api/du-an/{ma}/dung")
+    cham.set()
+    assert cho(web, ma)["trang_thai"] == "dung"
+    web.post(f"/api/du-an/{ma}/tiep")
+    d = cho(web, ma)
+    assert [c["xong"] for c in d["canh"]] == [True, False, True] and "Cảnh 2 chưa đúng" in d["loi"] and not d["co_video"]
+    moi = [json.dumps(w) for w in list(cf.prompts.values())[n:]]
+    assert moi and not any("scene 2" in w for w in moi)
+    assert "must be clearly visible" in next(w for w in moi if "SaveImage" in w)  # nhớ chỗ sai lần trước
+    # Tiếp tục lần nữa thì làm nốt cảnh đỏ còn lại rồi ghép
+    web.post(f"/api/du-an/{ma}/tiep")
+    d = cho(web, ma)
+    assert d["trang_thai"] == "xong" and d["co_video"], d["loi"]
 
 
 def test_khong_kiem_duoc_thi_noi_ro(moi_truong, monkeypatch):

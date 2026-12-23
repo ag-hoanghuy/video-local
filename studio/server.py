@@ -280,6 +280,7 @@ async def tao(req):
     d = lay(req)
     if not d.da["chung"]:
         raise LoiStudio("Chưa có kế hoạch.")
+    d.da["chi_lam"] = []
     dp.giao(d, "tao")
     return gon(d)
 
@@ -291,8 +292,16 @@ async def tiep(req):
 
 
 async def lam_lai(req):
-    d = lay(req)
-    d.xoa_clip(d.lay_canh(req.path_params["so"]))
+    """Làm lại các cảnh được chọn trong một lượt."""
+    d, x = lay(req), await req.json()
+    ds = [d.lay_canh(int(so)) for so in dict.fromkeys(x["so"])]
+    if not ds:
+        raise LoiStudio("Chọn cảnh cần làm lại trước.")
+    for c in ds:
+        nhac = c.get("nhac", "")
+        d.xoa_clip(c)
+        c["nhac"] = nhac  # vẽ lại thì vẫn nhắc máy chỗ sai lần trước
+    d.da["chi_lam"] = [c["so"] for c in ds]
     dp.giao(d, "tao")
     return gon(d)
 
@@ -351,7 +360,7 @@ app = Starlette(routes=[
     _r(DA + "/ke-hoach", ke_hoach, "POST"), _r(DA + "/chot", sua_chot, "PATCH"), _r(DA + "/giong", dat_giong, "PATCH"), _r(DA + "/tao", tao, "POST"),
     _r(DA + "/tiep", tiep, "POST"), _r(DA + "/dung", dung, "POST"), _r(DA + "/capcut", capcut, "POST"),
     _r(DA + "/canh/{so:int}", sua_canh, "PATCH"), _r(DA + "/canh/{so:int}/clip", clip_rieng, "PUT"),
-    _r(DA + "/canh/{so:int}/lam-lai", lam_lai, "POST"), _r(DA + "/canh/{so:int}/van-dung", van_dung, "POST"), Route(DA + "/tep/{duong:path}", tep),
+    _r(DA + "/lam-lai", lam_lai, "POST"), _r(DA + "/canh/{so:int}/van-dung", van_dung, "POST"), Route(DA + "/tep/{duong:path}", tep),
 ], middleware=[Middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"]), Middleware(CungTrang)])
 
 

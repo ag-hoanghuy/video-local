@@ -90,6 +90,8 @@ def chuan_bi(canh: dict, nc) -> None:
         phan.append(f"The person: {chung['nhan_vat']}" + them(anh_chuan(nc, "nhan_vat"), "same face, hair and outfit as in reference"))
     if vat:
         phan.append(f"The {chung['ten_vat']}: {chung['san_pham']}" + them(anh_chuan(nc, "san_pham"), "exactly the same object as in reference"))
+    if canh.get("dang_dung") and chung.get("cach_dung"):  # chỉ nói cách đúng: nhắc cách sai thì máy vẽ lại hay vẽ đúng cái sai đó
+        phan.append(f"Correct use: {chung['cach_dung']}")
     dia_diem = them([p for p in nc.anh_loai("boi_canh") if nc.da.get("loai_anh", {}).get(p.name)], "same place as in reference")
     phan += [f"Setting: {chung['boi_canh']}{dia_diem}" if chung["boi_canh"] else "", chung["phong_cach"],
              canh["kieu"] if nc.da["giu_phong_cach"] and canh["kieu"].isascii() else "", canh.get("nhac", ""),

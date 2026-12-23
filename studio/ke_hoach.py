@@ -113,10 +113,11 @@ def khuon(**truong) -> dict:
 
 CHOT_CHU, CHOT_DS = ("the_loai", "chu_the", "nguoi_xem", "giong_van", "ket"), ("phai_co", "khong_co", "thong_tin")
 KHUON_CHOT = khuon(**{k: CHUOI for k in CHOT_CHU}, **{k: DS for k in CHOT_DS})
-CHUNG = ("ten", "nhan_vat", "boi_canh", "san_pham", "ten_vat", "phong_cach")
-KHUON_CHUNG = khuon(**{k: CHUOI for k in CHUNG})
+CHUNG = ("ten", "nhan_vat", "boi_canh", "san_pham", "ten_vat", "cach_dung", "dung_sai", "phong_cach")
+KHUON_CHUNG = khuon(**{k: CHUOI for k in CHUNG}, do_kem=DS)
 KHUON_DAN_Y = khuon(canh={"type": "array", "items": khuon(
-    so=SO_NGUYEN, vai=CHUOI, y=CHUOI, bo_cuc=CHUOI, cach={"type": "string", "enum": ["quay", "chu"]}, co_san_pham=DUNG_SAI)},
+    so=SO_NGUYEN, vai=CHUOI, y=CHUOI, bo_cuc=CHUOI, cach={"type": "string", "enum": ["quay", "chu"]}, co_san_pham=DUNG_SAI,
+    dang_dung=DUNG_SAI)},
     phai_co_o_canh={"type": "array", "items": SO_NGUYEN})
 TRUONG = ("ten", "loi", "anh", "chuyen_dong", "tieu_de")
 KHUON_CANH = khuon(canh={"type": "array", "items": khuon(
@@ -163,6 +164,7 @@ def co_vat(anh: str, ten_vat: str) -> bool:
 
 CO_CHU = re.compile(r"[\"“”«»]|\b(?:text|caption|subtitle|lettering|words?|typography|slogan)\b", re.I)
 CO_DAU = re.compile(r"[À-ỹđĐ]")
+VO_HINH = re.compile(r"\b(?:breath|smell|odou?r|scent|aroma|fragrance|bacteria|germs?|freshness|flavou?r)\b", re.I)  # máy không vẽ ra được
 
 
 def loi_canh(c: dict, x: dict, da: dict, biet: str) -> list[str]:
@@ -196,6 +198,12 @@ def loi_canh(c: dict, x: dict, da: dict, biet: str) -> list[str]:
         ra.append("mô tả hình không được có chữ viết trong hình")
     if c.get("co_san_pham") and chung["ten_vat"] and not co_vat(x["anh"], chung["ten_vat"]):
         ra.append(f"hình phải có {chung['ten_vat']}")
+    thieu = [v for v in chung.get("do_kem", []) if c.get("dang_dung") and not co_vat(x["anh"], v)]
+    if thieu:
+        ra.append("cảnh đang dùng sản phẩm phải có " + ", ".join(thieu))
+    vo_hinh = VO_HINH.search(f"{x['anh']} {x['chuyen_dong']}")
+    if vo_hinh:
+        ra.append(f"hình tả thứ không nhìn thấy được ({vo_hinh[0]}), tả bằng nét mặt hoặc cử chỉ")
     return ra
 
 
@@ -246,6 +254,8 @@ def ta_chung(da: dict, dung=lambda: False) -> dict:
         _can(co_vat(d["san_pham"], d["ten_vat"]), "san_pham phải nhắc đúng ten_vat")
         for k in CHUNG[1:]:
             _can(not CO_DAU.search(d[k]), f"{k} phải bằng tiếng Anh")
+        _can(not CO_DAU.search(" ".join(map(str, d["do_kem"]))), "do_kem phải bằng tiếng Anh")
+        _can(not d["ten_vat"].strip() or d["cach_dung"].strip(), "thiếu cach_dung")
 
     d = may.hoi_qwen(HE_THONG, f"""Yêu cầu mới: {da['yeu_cau']}
 Đã chốt: {json.dumps(da['chot'], ensure_ascii=False)}
@@ -255,10 +265,15 @@ Trả JSON để máy vẽ dùng:
 - ten: tên ngắn của video mới, tiếng Việt đúng chính tả, tối đa 6 chữ.
 - ten_vat: dịch đúng vật chính trong chu_the sang tiếng Anh, 1 đến 3 từ, danh từ chính đứng cuối. Ví dụ "ấm siêu tốc" là "electric kettle". Chủ đề không phải vật nhìn thấy được (dịch vụ, kiến thức, câu chuyện) thì để rỗng.
 - san_pham: tả vật đó cho người chưa từng thấy: hình dáng, bộ phận, màu, chất liệu, bắt đầu bằng ten_vat, tiếng Anh. ten_vat rỗng thì để rỗng.
+- cach_dung: cách dùng đúng của vật đó ngoài đời, nhìn thấy được: tay nào cầm gì, vật nào chạm vào đâu, tiếng Anh, tối đa 25 từ. ten_vat rỗng thì để rỗng.
+- do_kem: món đồ khác BẮT BUỘC phải có thì mới dùng được vật đó, tiếng Anh, mỗi món 1 đến 2 từ, nhiều nhất 2 món. Ví dụ cà phê hòa tan cần ["cup"]; dầu gội chỉ cần tay nên là [].
+- dung_sai: cách dùng sai mà máy vẽ dễ nhầm, tiếng Anh, tối đa 15 từ. Ví dụ cà phê hòa tan là "eating the powder straight from the jar".
 - nhan_vat: ngoại hình nhân vật chính, tiếng Anh, cụ thể (quốc tịch, tuổi, tóc, quần áo). Người dùng không nói thì là người Việt Nam. Không cần người thì để rỗng.
 - boi_canh: bối cảnh chính hợp với chủ thể mới, tiếng Anh.
 - phong_cach: ánh sáng, màu, kiểu hình, tiếng Anh, tối đa 20 từ.""", KHUON_CHUNG, kiem, dung)
-    return {k: d[k].strip() for k in CHUNG}
+    kq = {k: d[k].strip() for k in CHUNG}
+    kq["do_kem"] = [v for v in cat(d["do_kem"], 4) if tu(v) and tu(v) != tu(kq["ten_vat"])][:2] if kq["ten_vat"] else []
+    return kq
 
 
 def dan_y(da: dict, dung=lambda: False) -> dict[int, dict]:
@@ -291,6 +306,7 @@ Lập dàn ý video mới: đủ {len(canh)} cảnh, giữ nguyên số "so", c�
 - bo_cuc: chỉ lấy cỡ cảnh, góc máy, vị trí người và vật từ hình mẫu, tiếng Anh, không gọi tên đồ vật hay hành động cũ.
 - cach: "quay" là cảnh hình ảnh, "chu" là cảnh chữ và đồ họa. Theo kieu_mau; chỉ đổi khi nội dung mới cần. Cảnh có nhiều chữ, số, danh sách hoặc giao diện phần mềm thì chọn "chu".
 - co_san_pham: vật chính có hiện trong hình không.
+- dang_dung: trong cảnh có người đang dùng vật chính không (chỉ cầm, khoe hoặc để trên bàn là false).
 {f"Cảnh cuối: {chot['ket']}." if chot['ket'] else ''}
 - phai_co_o_canh: với từng mục trong phai_co, theo đúng thứ tự, ghi số cảnh có mục đó ({len(chot['phai_co'])} số).""", KHUON_DAN_Y, kiem, dung)
     return {int(x["so"]): x for x in d["canh"]}
@@ -306,6 +322,8 @@ def viet(da: dict, nhom: list[dict], truoc: str, dung, sua: dict[int, tuple] | N
              "loai_canh": "chữ và đồ họa" if c["cong_cu"] == "code" else "hình ảnh", "loi_tu": it, "loi_den": nhieu}
         if c["cong_cu"] != "code" and chung["ten_vat"]:
             b["vat_trong_hinh"] = chung["ten_vat"] if c["co_san_pham"] else "không cần"
+            if c.get("dang_dung"):
+                b["dang_dung"] = {"cach_dung": chung["cach_dung"], "phai_thay": chung["do_kem"], "khong_duoc": chung["dung_sai"]}
         if sua:
             cu, loi = sua[c["so"]]
             b.update(ban_cu={k: cu[k] for k in (*TRUONG, "dong")}, phai_sua=loi)
@@ -326,7 +344,7 @@ Video có {len(da['canh'])} cảnh. Lời của các cảnh trước: {truoc or 
 Mỗi cảnh:
 - ten: tên ngắn tiếng Việt, tối đa 6 chữ.
 - loi: lời đọc tiếng Việt đủ dấu, nối tiếp cảnh trước, nói đúng ý y, từ loi_tu đến loi_den tiếng.
-- anh: tả khung hình đầu bằng tiếng Anh: ai, đang làm gì với vật nào, ở đâu, cỡ cảnh. Có vat_trong_hinh thì gọi đúng tên vật đó và cách dùng đúng của nó. Không tả chữ viết trong hình.
+- anh: tả khung hình đầu bằng tiếng Anh: ai, đang làm gì với vật nào, ở đâu, cỡ cảnh. Có vat_trong_hinh thì gọi đúng tên vật đó và cách dùng đúng của nó. Có dang_dung thì tả rõ tay nào cầm gì theo cach_dung, gọi tên đủ các món trong phai_thay. Chỉ tả thứ mắt nhìn thấy: mùi, hơi thở, vi khuẩn, cảm giác thì đổi thành nét mặt, cử chỉ. Không tả chữ viết trong hình.
 - co_nguoi: trong hình có nhân vật chính không.
 - chuyen_dong: chuyển động trong cảnh bằng tiếng Anh, một hành động đơn giản, đúng cách dùng của vật.
 - mau: kiểu cảnh chữ: tieu_de, danh_sach, gia, so_lieu hoặc logo (cảnh kết).
@@ -340,7 +358,7 @@ def lap(da: dict, dung=lambda: False, tien=lambda x, n, b="Viết kịch bản":
     canh = da["canh"]
     if not (giu_chot and da.get("chot")):
         da["chot"] = chot_yeu_cau(da, dung)
-    if not (giu_chot and da["chung"].get("theo") == da["chot"]):  # người dùng không sửa bản chốt thì giữ cả phần tả hình
+    if not (giu_chot and da["chung"].get("theo") == da["chot"] and "cach_dung" in da["chung"]):  # người dùng không sửa bản chốt thì giữ cả phần tả hình
         da["chung"] = {**ta_chung(da, dung), "theo": json.loads(json.dumps(da["chot"]))}
     da["ten"] = da["chung"]["ten"][:60] or da["ten"]
     biet = " . ".join([da["yeu_cau"], da["chot"]["chu_the"], *da["chot"]["phai_co"], *da["chot"]["thong_tin"]])
@@ -353,7 +371,8 @@ def lap(da: dict, dung=lambda: False, tien=lambda x, n, b="Viết kịch bản":
     for c in canh:
         x = y[c["so"]]
         c.update(vai=x["vai"].strip()[:60], y=x["y"].strip()[:300], bo_cuc=x["bo_cuc"].strip()[:300],
-                 co_san_pham=bool(x["co_san_pham"] and da["chung"]["ten_vat"]))
+                 co_san_pham=bool(x["co_san_pham"] and da["chung"]["ten_vat"]),
+                 dang_dung=bool(x["dang_dung"] and da["chung"]["ten_vat"]))
         if not c.get("cc_tay") and c["cong_cu"] != "tai_len":  # người dùng đã tự chọn cách làm thì giữ
             c["cong_cu"] = "code" if x["cach"] == "chu" and co_code else c["cc_goc"] if c["cc_goc"] not in ("code", "tai_len") else "wan"
 
