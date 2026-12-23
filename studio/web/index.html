@@ -77,6 +77,8 @@ dialog::backdrop{background:#0006}#hoiLai p{margin:12px 0 20px}dialog>.hang{just
 <div class="muc"><label for="cdTu">Tự động làm đến khi ra video</label><input type="checkbox" id="cdTu"><span class="mo">Không cần bấm xác nhận từng bước. Dừng lúc nào cũng được.</span></div>
 <div class="muc"><label for="cdSua">Sửa kịch bản tối đa</label><select id="cdSua"><option value="3">3 lần</option><option value="5">5 lần</option><option value="8">8 lần</option></select></div>
 <div class="muc"><label for="cdAnh">Số ảnh vẽ thử mỗi cảnh AI</label><select id="cdAnh"><option value="1">1 ảnh</option><option value="3">3 ảnh</option><option value="5">5 ảnh</option></select></div>
+<div class="muc"><label for="cdViet">Model viết kịch bản</label><select id="cdViet"><option value="35b">Qwen 35B</option><option value="8b">Qwen 8B</option></select><span class="mo">35B lớn hơn, chạy chậm hơn. Máy chưa tải 35B thì tự dùng 8B.</span></div>
+<div class="muc"><label for="cdWan">Model làm clip AI</label><select id="cdWan"><option value="14b">Wan 14B</option><option value="5b">Wan 5B</option></select><span class="mo">14B chuyển động đẹp hơn. Máy chưa tải 14B thì tự dùng 5B.</span></div>
 <div class="muc"><label for="cdGiong">Giọng đọc mặc định</label><select id="cdGiong"></select><span class="mo">Dùng cho dự án mới.</span></div>
 <p class="do" id="cdLoi" role="alert" hidden></p>
 <div class="hang"><button id="cdHuy">Hủy</button><button id="cdLuu" class="chinh">Lưu</button></div>
@@ -205,10 +207,10 @@ document.addEventListener('change',ev=>{const t=ev.target,s=t.dataset;
 const gui=f=>{if(!f)return;const co=cd.tu_dong;$('tha').textContent='Đang chép video';lam(`du-an?ten=${encodeURIComponent(f.name)}&tieng=${$('tieng').value}`,'PUT',f).then(()=>{$('tha').textContent='Thả video mẫu vào đây';if(co&&d&&!loi)guiYc()})};
 const guiYc=()=>{clearTimeout(henYc);if(d&&chuaCo())lam(DA('/yeu-cau'),'PATCH',{yeu_cau:$('yc1').value,giong:$('gi1').value})};
 $('yc1').oninput=()=>{clearTimeout(henYc);henYc=setTimeout(guiYc,700)};$('yc1').onchange=guiYc;$('gi1').onchange=guiYc;
-function moCaiDat(){const t=cd.giong;$('cdTu').checked=cd.tu_dong;$('cdSua').value=cd.sua_kich_ban;$('cdAnh').value=cd.so_anh;$('cdLoi').hidden=true;dsGiong($('cdGiong'),t);
+function moCaiDat(){const t=cd.giong;$('cdTu').checked=cd.tu_dong;$('cdSua').value=cd.sua_kich_ban;$('cdAnh').value=cd.so_anh;$('cdWan').value=cd.wan;$('cdViet').value=cd.qwen_viet;$('cdLoi').hidden=true;dsGiong($('cdGiong'),t);
  $('caiDat').showModal();layG().then(()=>{if(G)dsGiong($('cdGiong'),$('cdGiong').value)})}
 $('cdHuy').onclick=()=>$('caiDat').close();
-$('cdLuu').onclick=async()=>{const b=$('cdLuu');b.disabled=true;try{cd=await goi('cai-dat','PATCH',{tu_dong:$('cdTu').checked,sua_kich_ban:+$('cdSua').value,so_anh:+$('cdAnh').value,giong:$('cdGiong').value});$('caiDat').close();if(!d&&sanYc)dsGiong($('gi1'),cd.giong);ve()}catch(x){$('cdLoi').textContent=x.message;$('cdLoi').hidden=false}b.disabled=false};
+$('cdLuu').onclick=async()=>{const b=$('cdLuu');b.disabled=true;try{cd=await goi('cai-dat','PATCH',{tu_dong:$('cdTu').checked,sua_kich_ban:+$('cdSua').value,so_anh:+$('cdAnh').value,wan:$('cdWan').value,qwen_viet:$('cdViet').value,giong:$('cdGiong').value});$('caiDat').close();if(!d&&sanYc)dsGiong($('gi1'),cd.giong);ve()}catch(x){$('cdLoi').textContent=x.message;$('cdLoi').hidden=false}b.disabled=false};
 $('tha').onclick=()=>$('fv').click();$('fv').onchange=ev=>{gui(ev.target.files[0]);ev.target.value=''};
 addEventListener('dragover',ev=>{ev.preventDefault();$('tha').classList.add('vao')});addEventListener('dragleave',()=>$('tha').classList.remove('vao'));
 addEventListener('drop',ev=>{ev.preventDefault();$('tha').classList.remove('vao');if(!nha&&!d)gui(ev.dataTransfer.files[0])});

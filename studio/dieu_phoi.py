@@ -198,6 +198,9 @@ def xem_anh_gui(d: DuAn) -> None:
         d.luu(loai_anh={**biet, **{p.name: kiem_hinh.xem_anh_gui(p, d.dung) for p in moi}})
 
 
+VIET_THAY = "Kịch bản viết bằng"
+
+
 def lap(d: DuAn) -> None:
     pt = d.goc / "phan_tich"
     if (chua_xem_hinh(pt) or not (pt / "breakdown.json").is_file()) and not any(c.get("cc_tay") or c["cong_cu"] == "tai_len" for c in d.da["canh"]):
@@ -209,10 +212,16 @@ def lap(d: DuAn) -> None:
         d.luu(buoc=b, tien=[x, n])
 
     d.luu(buoc="Hiểu yêu cầu")
+    may.bat_dau_viet()
     nhap = copy.deepcopy(d.da)  # viết xong hết mới thay kế hoạch cũ, lỗi giữa chừng thì không để lại kế hoạch dở
     with may.nho_cau_tra_loi(d.goc / "ke_hoach_do.json"):  # lỗi giữa chừng thì lần sau viết tiếp từ đợt đang dở
         ke_hoach.lap(nhap, d.dung, tien, bool(d.da.get("giu_chot")), cai_dat.doc()["sua_kich_ban"])
-    d.luu(canh=nhap["canh"], chung=nhap["chung"], chot=nhap["chot"], giu_chot=False,
+    ghi(d, f"kịch bản viết bằng {may.model_viet()}" + (f" ({may.viet_hong()})" if may.viet_hong() else ""))
+    may.nha_ollama()
+    chu_y = [x for x in d.da["chu_y"] if not x.startswith(VIET_THAY)]
+    if may.viet_hong():
+        chu_y.append(f"{VIET_THAY} {may.model_qwen()} vì {may.viet_hong()}.")
+    d.luu(canh=nhap["canh"], chung=nhap["chung"], chot=nhap["chot"], giu_chot=False, chu_y=chu_y,
           **({} if d.da.get("ten_rieng") else {"ten": nhap["ten"]}))
     for c in d.da["canh"]:
         d.xoa_clip(c)
@@ -455,6 +464,9 @@ def tao(d: DuAn) -> None:
     mau = [str(c["so"]) for c in d.da["canh"] if c.get("du_phong")]
     if mau:
         d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(mau)} chưa vẽ được hình nên chỉ có chữ. Chọn Làm lại để vẽ lần nữa."])
+    xau = [str(c["so"]) for c in d.da["canh"] if c.get("hinh_xau")]
+    if xau:
+        d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(xau)}: hình minh họa vẽ mấy lần vẫn còn lỗi. Chưa ưng thì chọn Làm lại."])
     chua = [str(c["so"]) for c in d.da["canh"] if c.get("chua_kiem")]
     if chua:
         d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(chua)}: Qwen chưa kiểm được hình, tự xem lại."])

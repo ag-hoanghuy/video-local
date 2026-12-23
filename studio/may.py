@@ -55,6 +55,38 @@ def model_qwen() -> str:
     return os.getenv("STUDIO_QWEN_MODEL") or "qwen3-vl:8b-instruct"  # tên qwen3-vl:8b là bản thinking: suy nghĩ hết lượt, bỏ trống câu trả lời
 
 
+VIET = {"35b": "qwen3.6:35b-a3b"}  # model viết kịch bản lớn hơn; xem hình thì vẫn là model_qwen()
+_viet_hong: list[str] = []  # lý do model viết không dùng được trong lần chạy này; có lý do nghĩa là đã về model_qwen()
+_viet_sai: list[str] = []  # các câu model viết trả lời chưa đạt; hai câu thì thôi dùng, vì mỗi lần đổi model mất cả phút
+
+
+def ten_viet() -> str:
+    """Model viết người dùng chọn, rỗng nếu viết luôn bằng model xem hình."""
+    from studio import cai_dat
+
+    return os.getenv("STUDIO_QWEN_VIET") or VIET.get(cai_dat.doc()["qwen_viet"], "")
+
+
+def bat_dau_viet() -> str:
+    """Gọi trước mỗi lượt viết: thử lại model viết từ đầu. Trả tên model sẽ dùng."""
+    _viet_hong.clear()
+    _viet_sai.clear()
+    ten = ten_viet()
+    if ten and ten != model_qwen() and co_model(ten) is False:
+        _viet_hong.append(f"chưa tải {ten}")
+    if model_viet() != model_qwen():
+        nha_ollama()  # model xem hình còn nằm trên card thì model lớn bị đẩy ra RAM nhiều hơn
+    return model_viet()
+
+
+def model_viet() -> str:
+    return model_qwen() if _viet_hong else ten_viet() or model_qwen()
+
+
+def viet_hong() -> str:
+    return _viet_hong[0] if _viet_hong else ""
+
+
 def comfy_url() -> str:
     return (os.getenv("COMFYUI_URL") or "http://127.0.0.1:8188").rstrip("/")
 
@@ -72,18 +104,21 @@ def ollama_chay() -> bool:
 
 def kiem_model() -> None:
     """Báo ngay khi máy chưa tải model Qwen, khỏi chạy cả buổi mới lỗi. Ollama chưa bật thì bước sau tự báo."""
-    ten = model_qwen() if ":" in model_qwen() else model_qwen() + ":latest"
+    if co_model(model_qwen()) is False:
+        raise SaiModel(thieu_model(model_qwen()))
+
+
+def co_model(ten: str) -> bool | None:
+    """Ollama đã tải model này chưa; None nếu không hỏi được."""
     try:
         r = requests.get(ollama_url() + "/api/tags", timeout=5)
-        co = [m["name"] for m in r.json()["models"]] if r.ok else [ten]
+        return (ten if ":" in ten else ten + ":latest") in [m["name"] for m in r.json()["models"]] if r.ok else None
     except (requests.RequestException, ValueError, KeyError, TypeError):
-        return
-    if ten not in co:
-        raise SaiModel(thieu_model())
+        return None
 
 
-def thieu_model() -> str:
-    return f"Chưa có model {model_qwen()}. Mở PowerShell chạy: ollama pull {model_qwen()} rồi bấm Tiếp tục."
+def thieu_model(ten: str) -> str:
+    return f"Chưa có model {ten}. Mở PowerShell chạy: ollama pull {ten} rồi bấm Tiếp tục."
 
 
 def comfy_chay() -> bool:
@@ -95,10 +130,11 @@ def comfy_chay() -> bool:
 
 # ------------------------------------------------------------------ bộ nhớ card: mỗi lúc một bên dùng
 def nha_ollama() -> None:
-    try:
-        requests.post(ollama_url() + "/api/generate", json={"model": model_qwen(), "keep_alive": 0}, timeout=30)
-    except requests.RequestException:
-        pass
+    for ten in dict.fromkeys([model_qwen(), ten_viet() or model_qwen()]):
+        try:
+            requests.post(ollama_url() + "/api/generate", json={"model": ten, "keep_alive": 0}, timeout=30)
+        except requests.RequestException:
+            pass
 
 
 def nha_comfy() -> None:
@@ -224,10 +260,48 @@ def nho_cau_tra_loi(file: Path):
         _so_tay = None
 
 
+def viet_qwen(he_thong: str, cau: str, khuon: dict, *a, **k) -> dict:
+    """Như hoi_qwen nhưng dùng model viết. Model đó hỏng (thiếu RAM, chỉ suy nghĩ, trả lời sai khuôn) thì model_qwen() viết thay."""
+    ten = model_viet()
+    if ten == model_qwen():
+        return hoi_qwen(he_thong, cau, khuon, *a, **k)
+    try:  # vài bản Ollama bỏ qua `format` khi tắt suy nghĩ, nên nhắc khuôn trong lời
+        return hoi_qwen(f"{he_thong}\nTrả đúng một JSON theo khuôn: {json.dumps(khuon, ensure_ascii=False)}", cau, khuon, *a, model=ten, **k)
+    except LoiStudio as exc:
+        if not ollama_chay():
+            raise
+        if isinstance(exc, QwenHong):
+            _viet_sai.append(str(exc))
+        if len(_viet_sai) != 1 or not isinstance(exc, QwenHong):
+            _viet_hong.append(f"{ten} lỗi: {str(exc)[:160]}")
+    nha_ollama()
+    return hoi_qwen(he_thong, cau, khuon, *a, **k)
+
+
+def dung_khuon(d, khuon: dict, ten: str = "câu trả lời") -> None:
+    """Ném ValueError khi thiếu trường hoặc sai kiểu."""
+    kieu = {"object": dict, "array": list, "string": str, "boolean": bool, "integer": int}.get(khuon.get("type"))
+    if kieu and (not isinstance(d, kieu) or kieu is int and isinstance(d, bool)):
+        raise ValueError(f"{ten} sai kiểu")
+    if "enum" in khuon and d not in khuon["enum"]:
+        raise ValueError(f"{ten} phải là một trong: {', '.join(map(str, khuon['enum']))}")
+    if kieu is dict:
+        for k in khuon.get("required", []):
+            if k not in d:
+                raise ValueError(f"thiếu {k}")
+        for k, x in khuon.get("properties", {}).items():
+            if k in d:
+                dung_khuon(d[k], x, k)
+    if kieu is list:
+        for x in d:
+            dung_khuon(x, khuon.get("items", {}), ten)
+
+
 def hoi_qwen(he_thong: str, cau: str, khuon: dict, kiem=lambda d: None, dung=lambda: False, lan: int = 3,
-             anh: list[Path] = (), nong: float = 0.6, toi_da: int = 0) -> dict:
+             anh: list[Path] = (), nong: float = 0.6, toi_da: int = 0, model: str = "") -> dict:
     """Hỏi Qwen, bắt trả JSON theo khuôn; `kiem` ném ValueError nếu nội dung chưa đạt thì hỏi lại. `toi_da`: cắt khi viết quá số token này."""
-    khoa = hashlib.sha1(json.dumps([model_qwen(), he_thong, cau, khuon], ensure_ascii=False).encode()).hexdigest()
+    model = model or model_qwen()
+    khoa = hashlib.sha1(json.dumps([model, he_thong, cau, khuon], ensure_ascii=False).encode()).hexdigest()
     if _so_tay and not anh and khoa in _so_tay[1]:
         d = _so_tay[1].pop(khoa)  # chỉ dùng một lần: hỏi lại y câu này là vì cần câu trả lời khác
         try:
@@ -243,25 +317,27 @@ def hoi_qwen(he_thong: str, cau: str, khuon: dict, kiem=lambda d: None, dung=lam
         if loi:
             tin.append({"role": "user", "content": f"Lần trước sai: {loi}. Trả lại JSON đầy đủ, đúng yêu cầu."})
         try:
-            r = requests.post(ollama_url() + "/api/chat", timeout=900, json={
-                "model": model_qwen(), "messages": tin, "stream": False, "think": False, "format": khuon,
+            r = requests.post(ollama_url() + "/api/chat", timeout=900 if model == model_qwen() else 1800, json={
+                "model": model, "messages": tin, "stream": False, "think": False, "format": khuon,
                 "keep_alive": "5m", "options": {"num_ctx": NHO, "temperature": nong + 0.1 * i, **({"num_predict": toi_da} if toi_da else {})}})
         except requests.Timeout:
             raise LoiStudio("Qwen trả lời quá lâu. Thử lại.") from None
         except requests.RequestException:
             raise LoiStudio("Chưa bật Ollama. Chạy start-studio.bat rồi thử lại.") from None
         if r.status_code == 404:
-            raise SaiModel(thieu_model())
+            raise SaiModel(thieu_model(model))
         if not r.ok:
             raise LoiStudio(f"Ollama báo lỗi: {r.text[:200]}")
         tra = r.json()
         chu = re.sub(r"<think>.*?</think>", "", str((tra.get("message") or {}).get("content") or ""), flags=re.S)
         if not chu.strip() and (tra.get("message") or {}).get("thinking"):
-            raise SaiModel(f"Model {model_qwen()} chỉ suy nghĩ mà không trả lời. Hãy dùng bản instruct, ví dụ qwen3-vl:8b-instruct.")
+            raise SaiModel(f"Model {model} chỉ suy nghĩ mà không trả lời. Hãy dùng bản instruct, ví dụ qwen3-vl:8b-instruct.")
         dut = True
         try:
             d = json.loads(chu[chu.index("{"):chu.rindex("}") + 1])
             dut = False
+            if model != model_qwen():
+                dung_khuon(d, khuon)
             kiem(d)
             if _so_tay and not anh:
                 _so_tay[2][khoa] = d

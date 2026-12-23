@@ -167,7 +167,7 @@ class DuAn:
         """Bỏ dấu đạt / chưa đạt của lần kiểm trước."""
         for ten in ("clip.mp4", *(["anh.png"] if ca_anh else [])):
             self.ban_giu.pop((canh["so"], ten), None)
-        for k in ("chua_dat", "nhac", "chap_nhan", "clip_dat", "chua_kiem", "du_phong", "tu_nhan", *(["anh_dat"] if ca_anh else [])):
+        for k in ("chua_dat", "nhac", "chap_nhan", "clip_dat", "chua_kiem", "du_phong", "hinh_xau", "tu_nhan", *(["anh_dat"] if ca_anh else [])):
             canh.pop(k, None)
         canh.update(xong=False, loi_bao="")
 

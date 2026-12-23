@@ -1,4 +1,5 @@
 """Cảnh chữ: Qwen chọn 1 đến 2 hình, FLUX vẽ từng hình trên nền trơn, code tách nền, đặt chữ và cho chuyển động.
+Cảnh dài thì chia thành nhiều nhịp theo lời đọc, mỗi nhịp một hình và một dòng chữ riêng.
 
 Qwen 8B không vẽ được hình bằng code, nên ở đây nó chỉ chọn vẽ gì. Chữ lấy nguyên từ kịch bản (tieu_de, dong).
 """
@@ -21,6 +22,9 @@ CU_DONG = ("rung", "nhun", "lac", "di_ngang", "phong")
 NET_VE = "flat vector cartoon illustration, bold dark outline, simple solid colors, clean shapes"
 NEN_VE = {"green": "pure bright green (#00ff00)", "magenta": "pure bright magenta (#ff00ff)"}
 VE_LAI = 3  # số lần vẽ tối đa cho một hình
+NHIP, NHIP_DAI, NHIP_NHIEU = 5.5, 8, 10  # giây mỗi nhịp; cảnh dài hơn chừng này giây mới chia; nhiều nhất bấy nhiêu nhịp
+NHO_HINH = 12  # số hình đã chọn trước đó đưa cho Qwen xem để tránh
+XANH = re.compile(r"\b(?:green|plants?|lea(?:f|ves)|trees?|grass|matcha|lime|cactus|banknotes?|dollars?)\b", re.I)
 KIEU = 4  # số kiểu bố cục; hai cảnh chữ liền nhau không dùng cùng một kiểu
 NGUOI = re.compile(r"\b(?:man|men|woman|women|person|people|boy|girl|crowd|customers?|owner|barista|worker|staff|seller|vendor|line of)\b", re.I)
 NOI = set("a an the of with in on at and or to for from by near next standing sitting holding wearing looking smiling it his her their is are while into out over under behind some each other".split())
@@ -54,25 +58,75 @@ def de_bai(c: dict, da: dict) -> dict:
             "san_pham": chung.get("san_pham", "") if c.get("co_san_pham") else ""}
 
 
-def chon(c: dict, da: dict, dung=lambda: False, truoc: str = "") -> list[dict]:
-    de, lan = de_bai(c, da), []
+def tach_nhip(c: dict) -> list[dict]:
+    """Cảnh dài -> các nhịp nối nhau, mỗi nhịp là bản sao của cảnh với phần lời, chữ lớn và số khung riêng. Cảnh ngắn thì một nhịp."""
+    from studio.ke_hoach import lay_tu_loi
+
+    giay, w = c.get("giay") or 0, (c.get("loi") or "").split()
+    n = min(NHIP_NHIEU, round(giay / NHIP), len(w) // 4) if giay > NHIP_DAI else 1
+    if n < 2:
+        return [c]
+    moc = [0]
+    for i in range(1, n):  # cắt ở chỗ hết câu, hết vế gần nhất; không có thì cắt đều
+        dich, xa = i * len(w) / n, len(w) / n / 2
+        ung = [k for k in range(moc[-1] + 2, len(w) - 1) if abs(k - dich) < xa]
+        moc.append(min(ung, key=lambda k: abs(k - dich) - (xa if w[k - 1][-1] in ".!?" else xa * .6 if w[k - 1][-1] in ",;:" else 0), default=round(dich)))
+    moc.append(len(w))
+    khung = [round(c["khung"] * k / len(w)) for k in moc]
+    ra, dong = [], [[] for _ in range(n)]
+    for d in c.get("dong") or []:  # dòng phụ hiện đúng lúc lời đọc nhắc tới nó
+        t = set(re.findall(r"\w+", d.lower()))
+        khop = [len(t & set(re.findall(r"\w+", " ".join(w[a:b]).lower()))) for a, b in zip(moc, moc[1:])]
+        dong[khop.index(max(khop))].append(d)
+    for i, (a, b) in enumerate(zip(moc, moc[1:])):
+        loi = " ".join(w[a:b])
+        chu = lay_tu_loi(loi)
+        ra.append({**c, "loi": loi, "khung": khung[i + 1] - khung[i], "tieu_de": c.get("tieu_de") if i == 0 else chu[:1].upper() + chu[1:],
+                   "dong": dong[i][:2]})
+    return ra
+
+
+def giong_hinh(ta: str, cu: list[str]) -> str:
+    """Hình đã chọn vẽ gần như cùng một thứ, rỗng nếu không có."""
+    v = vat_chinh(ta)
+    return next((x for x in cu if v and len(v & vat_chinh(x)) >= 0.6 * len(v | vat_chinh(x))), "")
+
+
+def chon(c: dict, da: dict, dung=lambda: False, cu: list[str] = (), nhan_vat: bool = True) -> list[dict]:
+    """`cu`: các hình đã chọn trước đó; `nhan_vat`: có được vẽ nhân vật chính không."""
+    from studio.ke_hoach import CO_CHU
+
+    de, lan, cu = de_bai(c, da), [], list(cu)[-NHO_HINH:]
+    if not nhan_vat:
+        de.pop("nhan_vat_chinh")
 
     def kiem(d):
         lan.append(1)
         for v in d["hinh"]:
             if not v["ta"].strip() or not v["ta"].isascii():
                 raise ValueError("ta phải viết bằng tiếng Anh")
+        if len(lan) < 3:
+            chu = next((m[0] for v in d["hinh"] if (m := CO_CHU.search(v["ta"]))), "")
+            if chu:
+                raise ValueError(f"máy vẽ không viết được chữ, bỏ \"{chu}\" và vẽ đồ vật hoặc hành động")
+            if not nhan_vat and any(v["la_nhan_vat"] for v in d["hinh"]):
+                raise ValueError("cảnh này không vẽ nhân vật chính, chọn đồ vật, người khác hoặc hậu quả được nhắc trong loi_doc")
+            giong = giong_hinh(d["hinh"][0]["ta"], cu)
+            if giong:
+                raise ValueError(f"hình thứ nhất giống hình đã có ({giong[:80]}), chọn thứ khác trong loi_doc")
         if len(d["hinh"]) == 2 and len(lan) < 3:
             trung = vat_chinh(d["hinh"][0]["ta"]) & vat_chinh(d["hinh"][1]["ta"])
             if trung:
                 raise ValueError(f"hai hình cùng vẽ {', '.join(sorted(trung))}: bỏ hình thứ hai hoặc thay bằng thứ khác hẳn")
 
-    d = may.hoi_qwen(HE, f"""Cảnh: {json.dumps(de, ensure_ascii=False)}
-{f"Hình chính của cảnh chữ ngay trước, đừng chọn lại y hệt: {truoc}" if truoc else ""}
+    da_co = "".join(f"\n- {x[:90]}" for x in cu)
+    d = may.viet_qwen(HE, f"""Cảnh: {json.dumps(de, ensure_ascii=False)}
+{f"Các hình đã dùng ở cảnh trước, không chọn lại thứ giống vậy:{da_co}" if da_co else ""}
 
-hinh: 1 hoặc 2 hình. Hình thứ nhất là hình chính, vẽ thật to, tắt tiếng nhìn vẫn hiểu ý cảnh. Chỉ thêm hình thứ hai khi nó nói thêm điều khác hẳn; thứ đã có trong hình thứ nhất thì không vẽ lại.
+hinh: 1 hoặc 2 hình. Hình thứ nhất là hình chính, vẽ thật to, tắt tiếng nhìn vẫn hiểu ý cảnh. Chọn đúng món đồ, sự việc hoặc hậu quả cụ thể nhất được nhắc trong loi_doc (ví dụ hàng khách dài, hóa đơn chất đống, máy bốc khói), không chọn một người chỉ đứng không.
+{"Chỉ vẽ nhân vật chính khi việc người đó làm là ý của cảnh; khi đó phải tả rõ tư thế và món đồ đang dùng." if nhan_vat else "Cảnh này KHÔNG vẽ nhân vật chính, vì các hình trước đã có rồi."} Chỉ thêm hình thứ hai khi nó nói thêm điều khác hẳn; thứ đã có trong hình thứ nhất thì không vẽ lại.
 - ten: tên tiếng Việt.
-- ta: tiếng Anh, 8 đến 25 từ: một vật, một người, hoặc một người đang làm gì với một vật, hoặc một nhóm người đứng sát nhau. Nêu hình dáng, màu, nét mặt, trạng thái (ví dụ "a broken espresso machine leaking smoke"). Không tả nền, không tả chữ.
+- ta: tiếng Anh, 8 đến 25 từ: một vật, một người, hoặc một người đang làm gì với một vật, hoặc một nhóm người đứng sát nhau. Nêu hình dáng, màu, nét mặt, trạng thái (ví dụ "a broken espresso machine leaking smoke"). Không tả nền, không tả chữ, biển hiệu, màn hình.
 - la_nhan_vat: hình có nhân vật chính không.
 - co_mau_xanh_la: hình có mảng màu xanh lá không.
 - cu_dong: rung (chỉ dành cho máy hỏng), nhun (người, vật vui), lac (nghiêng qua lại), di_ngang (xe chạy, người chạy), phong (nhấn mạnh).""",
@@ -83,6 +137,7 @@ hinh: 1 hoặc 2 hình. Hình thứ nhất là hình chính, vẽ thật to, t�
     for v in hinh:
         if v["cu_dong"] == "rung" and (v["la_nhan_vat"] or NGUOI.search(v["ta"])):
             v["cu_dong"] = "nhun"
+        v["la_nhan_vat"] = v["la_nhan_vat"] and nhan_vat
     return hinh
 
 
@@ -104,20 +159,18 @@ def tach_nen(anh: Image.Image) -> tuple[Image.Image | None, str]:
     rong.paste(gan, (1, 1))
     ImageDraw.floodfill(rong, (0, 0), 128)  # chỉ bỏ nền nối với mép ảnh, và lỗ hở đúng y màu nền
     ngoai = np.asarray(rong)[1:-1, 1:-1] == 128
+    # độ ám màu nền của từng điểm: các kênh mạnh của nền trội hơn các kênh còn lại bao nhiêu
+    manh, yeu = [k for k in range(3) if nen[k] > 170], [k for k in range(3) if nen[k] < 90]
+    am = (a[..., manh].min(2) - a[..., yeu].max(2)).clip(0) if manh and yeu else np.zeros((h, w), np.int16)
     if nen.max() - nen.min() > 120:
-        ngoai = ngoai | (xa < 45)
+        ngoai = ngoai | (xa < 45) | (am > 110)  # khe hở kẹt giữa các chi tiết, kể cả khi bị tối đi
     vat = Image.fromarray((~ngoai * 255).astype(np.uint8)).filter(ImageFilter.MedianFilter(5)).filter(ImageFilter.MinFilter(3))
     phan = np.asarray(vat).mean() / 255
     if not 0.04 < phan < 0.85:
         return None, f"tách nền còn {phan:.0%} khung hình"
-    # màu nền ám vào viền: kéo kênh màu nền về mức các kênh còn lại
-    mau = a.copy()
-    manh, yeu = [k for k in range(3) if nen[k] > 170], [k for k in range(3) if nen[k] < 90]
-    if manh and yeu:
-        vien = np.asarray(vat.filter(ImageFilter.MinFilter(9))) == 0
-        tran = mau[..., yeu].max(2)
-        for k in manh:
-            mau[..., k] = np.where(vien, np.minimum(mau[..., k], tran), mau[..., k])
+    mau = a.copy()  # nền hắt màu lên cả vật (ly nâu thành ám xanh), nên khử trên toàn hình
+    for k in manh if yeu else []:
+        mau[..., k] -= am
     le = max(8, min(h, w) // 90)
     hop = vat.getbbox()
     vat = vat.crop(hop)
@@ -133,15 +186,17 @@ def tach_nen(anh: Image.Image) -> tuple[Image.Image | None, str]:
     return hinh, ""
 
 
-def ve_mot(nc, v: dict, tm: Path, i: int, ghi) -> Path:
+def ve_mot(nc, v: dict, tm: Path, i: int | str, ghi) -> Path:
     """Vẽ một hình rồi tách nền, hỏng thì vẽ lại. Nhân vật chính và sản phẩm thì vẽ theo ảnh chuẩn cho giống các cảnh khác."""
-    nen = "magenta" if v.get("co_mau_xanh_la") else "green"
+    nen = "magenta" if v.get("co_mau_xanh_la") or XANH.search(v["ta"]) else "green"
     ta, theo, loi = v["ta"].strip().rstrip("."), [], ""
     if v.get("san_pham"):
         theo, giong = wan.anh_chuan(nc, "san_pham")[:2], "exactly the same object as in reference image 1"
     elif v.get("la_nhan_vat"):
         ta += f". The main person: {nc.da['chung'].get('nhan_vat', '')}"
-        theo, giong = wan.anh_chuan(nc, "nhan_vat")[:1], "same face, hair and outfit as in reference image 1"
+        theo, giong = wan.anh_chuan(nc, "nhan_vat")[:1], "same face, hair and outfit as in reference image 1, but in the new pose and with every object described here"
+    if v.get("nhac"):
+        ta += f". {v['nhac']}"
     vuong = SimpleNamespace(da={"rong": 1024, "cao": 1024}, dung=nc.dung)
     for lan in range(1, VE_LAI + 1):
         ref = theo if lan < VE_LAI else []  # ảnh chuẩn có nền riêng, đôi khi kéo theo cả nền: lần cuối bỏ ảnh chuẩn
@@ -172,7 +227,18 @@ def ve(c: dict, nc, hinh: list[dict], ghi) -> None:
             ghi(str(exc))
     if not dat:
         raise RuntimeError(str(loi))
-    (tm / "chon.json").write_text(json.dumps({"de": de_bai(c, nc.da), "hinh": dat}, ensure_ascii=False, indent=1), encoding="utf-8")
+    ghi_chon(c, nc, dat, False)
+
+
+def ghi_chon(c: dict, nc, hinh: list[dict], da_kiem: bool) -> None:
+    (nc.thu_muc(c) / "chon.json").write_text(json.dumps({"de": de_bai(c, nc.da), "da_kiem": da_kiem, "hinh": hinh}, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def da_kiem(c: dict, nc) -> bool:
+    try:
+        return bool(json.loads((nc.thu_muc(c) / "chon.json").read_text(encoding="utf-8")).get("da_kiem"))
+    except (OSError, ValueError, AttributeError):
+        return False
 
 
 def da_ve(c: dict, nc) -> list[dict]:

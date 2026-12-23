@@ -10,7 +10,7 @@ Cần: Windows, card NVIDIA 12GB trở lên, RAM 32GB, ổ trống khoảng 50GB
 
 Bấm đúp `setup.bat` rồi chờ. Lỗi mạng giữa chừng thì chạy lại, file tải dở sẽ được tải tiếp.
 
-- `setup.bat full`: tải thêm Wan 14B, chuyển động đẹp hơn, nặng thêm khoảng 31GB.
+- `setup.bat full`: tải thêm Wan 14B (31GB, chuyển động đẹp hơn) và Qwen 35B (23GB, để viết kịch bản). Có rồi thì Studio tự dùng, đổi được trong Cài đặt.
 
 ## Studio (dễ nhất)
 

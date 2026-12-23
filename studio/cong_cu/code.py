@@ -8,7 +8,7 @@ import re
 import shutil
 from pathlib import Path
 
-from studio import canh_chu, may
+from studio import canh_chu, kiem_hinh, may
 from studio.cong_cu import wan
 from studio.may import GOC, LoiStudio
 
@@ -17,6 +17,8 @@ import dung_code
 MAU = Path(__file__).resolve().parent.parent / "mau_canh"
 GSAP = GOC / "hyperframes/node_modules/hyperframes/dist/vendor/npm/gsap@3.15.0/dist/gsap.min.js"
 SO = re.compile(r"\d+(?:[.,]\d+)*")
+KIEM_LAI = 2  # số lượt vẽ lại hình cảnh chữ bị Qwen chê
+NGUOI_CACH = 2  # vẽ nhân vật chính rồi thì ít nhất bấy nhiêu hình sau vẽ thứ khác
 
 
 # ------------------------------------------------------------------ màu và cỡ chữ
@@ -98,8 +100,8 @@ def co_chu(chu: str, rong: float, lon: int, nho: int, dong: int) -> int:
     return nho
 
 
-def _cot(dong: list[str], e) -> str:
-    """Thanh biểu đồ từ các dòng "tên: số"; độ dài thanh theo đúng tỉ lệ các số."""
+def so_lieu(dong: list[str]) -> list[tuple[str, str, float]]:
+    """Các dòng "tên: số" -> [(tên, chữ của số, số)]."""
     muc = []
     for d in dong:
         ten, _, gia = d.rpartition(":")
@@ -109,8 +111,14 @@ def _cot(dong: list[str], e) -> str:
         s = m.group()
         so = float(re.sub(r"[.,](?=\d{3}(?:\D|$))", "", s).replace(",", "."))
         muc.append((ten.strip(), gia.strip(), so))
+    return muc
+
+
+def _cot(dong: list[str], e) -> str:
+    """Thanh biểu đồ từ các dòng "tên: số"; độ dài thanh theo đúng tỉ lệ các số."""
+    muc = so_lieu(dong)
     dinh = max((m[2] for m in muc), default=0) or 1
-    cung_loai = len({SO.sub("", g).strip() for _, g, _ in muc}) == 1 and len(muc) > 1
+    cung_loai = len({SO.sub("", g).strip() for _, g, _ in muc}) == 1 and len({s for _, _, s in muc}) > 1
     return "".join(f'<div class="cot vao"><div class="nhan-cot"><span>{e(t)}</span><b>{e(g)}</b></div>'
                    + (f'<div class="ranh"><i class="thanh" style="width:{max(2, s / dinh * 100):.1f}%"></i></div>' if cung_loai else "")
                    + "</div>" for t, g, s in muc)
@@ -166,8 +174,8 @@ def dung_html(canh: dict, da: dict, logo: str | None, san_pham: str | None = Non
 
 
 def bang_so(c: dict) -> bool:
-    """Cảnh có từ hai dòng "tên: số" thì vẽ biểu đồ bằng mẫu, thanh dài đúng tỉ lệ."""
-    return c.get("mau") == "so_lieu" and sum(bool(":" in d and SO.search(d.rpartition(":")[2])) for d in c.get("dong") or []) >= 2
+    """Cảnh có từ hai dòng "tên: số" khác nhau thì vẽ biểu đồ bằng mẫu. Các số bằng nhau thì biểu đồ không nói lên gì, vẽ hình như cảnh khác."""
+    return c.get("mau") == "so_lieu" and len({s for _, _, s in so_lieu(c.get("dong") or [])}) >= 2
 
 
 def ghi_loi(nc, c, loi):
@@ -176,39 +184,107 @@ def ghi_loi(nc, c, loi):
 
 
 def chuan_bi_hinh(ds: list[dict], nc) -> None:
-    """Chọn hình cho mọi cảnh chữ bằng Qwen, rồi mới vẽ hết bằng FLUX: card chỉ đổi model một lần."""
-    ds = [c for c in ds if not bang_so(c) and not canh_chu.da_ve(c, nc)]
+    """Chọn hình cho mọi cảnh chữ bằng Qwen, vẽ hết bằng FLUX, rồi cho Qwen kiểm hết: mỗi lượt card chỉ đổi model một lần."""
+    ds = [c for c in ds if not bang_so(c) and not (canh_chu.da_ve(c, nc) and canh_chu.da_kiem(c, nc))]
     if not ds:
         return
     if not may.ollama_chay():
         raise LoiStudio("Chưa bật Ollama. Chạy start-studio.bat rồi bấm Tiếp tục.")
     if not may.comfy_chay():
         raise LoiStudio("Chưa bật ComfyUI. Chạy start-studio.bat rồi bấm Tiếp tục.")
-    may.nha_comfy()
-    chon, truoc = [], ""
-    for i, c in enumerate(ds):
-        nc.luu(buoc="Chọn hình cho cảnh chữ", tien=[i, len(ds)])
-        sp = c.get("co_san_pham") and not c.get("neu_van_de") and nc.da["chung"].get("ten_vat") and wan.anh_chuan(nc, "san_pham")
-        if sp:  # có ảnh sản phẩm thì hình chính là chính nó
-            hinh = [{"ten": nc.da["chung"]["ten_vat"], "ta": nc.da["chung"].get("san_pham") or nc.da["chung"]["ten_vat"], "san_pham": True,
-                     "co_mau_xanh_la": bool(re.search(r"\bgreen\b", nc.da["chung"].get("san_pham", ""), re.I)), "cu_dong": "phong"}]
-        else:
+    can = {c["so"]: c for c in ds if not canh_chu.da_ve(c, nc)}
+    if can:
+        chon = _chon_hinh(can, nc)
+        for i, (c, hinh) in enumerate(chon):
+            nc.luu(buoc="Vẽ hình cho cảnh chữ", tien=[i, len(chon)])
             try:
-                hinh = canh_chu.chon(c, nc.da, nc.dung, truoc)
+                canh_chu.ve(c, nc, hinh, lambda cau, c=c: ghi_loi(nc, c, cau))
+            except RuntimeError as exc:
+                if isinstance(exc, LoiStudio):
+                    raise
+                ghi_loi(nc, c, exc)
+    _kiem_hinh([c for c in ds if canh_chu.da_ve(c, nc)], nc)
+
+
+def _chon_hinh(can: dict[int, dict], nc) -> list[tuple[dict, list[dict]]]:
+    may.nha_comfy()
+    may.bat_dau_viet()
+    chon, cu, nguoi = [], [], []  # cu: mọi hình trước đó theo thứ tự video; nguoi: từng hình có nhân vật chính không
+    chung = nc.da["chung"]
+    for c in [x for x in nc.da["canh"] if x["cong_cu"] == "code" and not bang_so(x)]:
+        if c["so"] not in can:  # đã vẽ từ lần trước
+            da = canh_chu.da_ve(c, nc)
+            cu += [v["ta"] for v in da]
+            nguoi += [bool(v.get("la_nhan_vat")) for v in da]
+            continue
+        c, hinh = can[c["so"]], []
+        nc.luu(buoc="Chọn hình cho cảnh chữ", tien=[len(chon), len(can)])
+        sp = c.get("co_san_pham") and not c.get("neu_van_de") and chung.get("ten_vat") and wan.anh_chuan(nc, "san_pham")
+        for k, n in enumerate(canh_chu.tach_nhip(c)):
+            if sp and k == 0:  # có ảnh sản phẩm thì hình chính là chính nó
+                hinh.append({"ten": chung["ten_vat"], "ta": chung.get("san_pham") or chung["ten_vat"], "san_pham": True, "nhip": 0,
+                             "co_mau_xanh_la": bool(re.search(r"\bgreen\b", chung.get("san_pham", ""), re.I)), "cu_dong": "phong"})
+                continue
+            try:
+                moi = canh_chu.chon(n, nc.da, nc.dung, cu, not any(nguoi[-NGUOI_CACH:]))
             except may.QwenHong as exc:
                 ghi_loi(nc, c, exc)
                 continue
-            truoc = hinh[0]["ta"]
-        chon.append((c, hinh))
+            hinh += [{**v, "nhip": k} for v in moi]
+            cu += [v["ta"] for v in moi]
+            nguoi.append(any(v["la_nhan_vat"] for v in moi))
+        if hinh:
+            chon.append((c, hinh))
     may.nha_ollama()
-    for i, (c, hinh) in enumerate(chon):
-        nc.luu(buoc="Vẽ hình cho cảnh chữ", tien=[i, len(chon)])
-        try:
-            canh_chu.ve(c, nc, hinh, lambda cau, c=c: ghi_loi(nc, c, cau))
-        except RuntimeError as exc:
-            if isinstance(exc, LoiStudio):
+    return chon
+
+
+def _kiem_hinh(ds: list[dict], nc) -> None:
+    """Qwen xem từng hình vừa vẽ; hình lỗi thì vẽ lại, giữ bản ít lỗi hơn. Hết lượt vẫn lỗi: hình phụ thì bỏ, hình chính thì dùng và báo."""
+    bo = [(c, canh_chu.da_ve(c, nc)) for c in ds]
+    cho = [(c, v, v) for c, hinh in bo for v in hinh if not v.get("san_pham")]  # (cảnh, hình đang giữ, bản cần xem); sản phẩm thật có nhãn chữ nên không xét
+    for lan in range(KIEM_LAI + 1):
+        if not cho:
+            break
+        may.nha_comfy()
+        for i, (c, v, moi) in enumerate(cho):
+            if nc.dung():
+                raise may.DaDung
+            nc.luu(buoc="Kiểm hình cảnh chữ", tien=[i, len(cho)])
+            try:
+                loi, nhac = kiem_hinh.cham_ve(nc.thu_muc(c) / moi["file"], v["ta"], nc.dung)
+            except may.QwenHong as exc:
+                loi, nhac = [], ""
+                ghi_loi(nc, c, f"chưa kiểm được hình: {exc}")
+            if loi:
+                ghi_loi(nc, c, f"hình \"{v['ten']}\": {'; '.join(loi)}")
+            if moi is v or len(loi) < len(v["loi"]):
+                v.update(file=moi["file"], loi=loi)
+            v["nhac"] = nhac
+        may.nha_ollama()
+        hong = [(c, v) for c, v, _ in cho if v["loi"]]
+        cho = []
+        if lan == KIEM_LAI:
+            break
+        for i, (c, v) in enumerate(hong):
+            nc.luu(buoc="Vẽ lại hình chưa đạt", tien=[i, len(hong)])
+            tm = nc.thu_muc(c)
+            try:
+                p = canh_chu.ve_mot(nc, v, tm, f"{Path(v['file']).stem[4:]}_{lan + 1}", lambda cau, c=c: ghi_loi(nc, c, cau))
+            except (may.DaDung, LoiStudio):
                 raise
-            ghi_loi(nc, c, exc)
+            except Exception as exc:  # vẽ lại không được thì vẫn còn bản cũ
+                ghi_loi(nc, c, exc)
+                continue
+            cho.append((c, v, {**v, "file": p.name}))
+    for c, hinh in bo:
+        giu = [v for v in hinh if not v.get("loi") or not any(x is not v and x.get("nhip") == v.get("nhip") and not x.get("loi") for x in hinh)]
+        c["hinh_xau"] = any(v.get("loi") for v in giu)
+        canh_chu.ghi_chon(c, nc, [{k: x for k, x in v.items() if k != "nhac"} for v in giu], True)
+
+
+def so_nhip(c: dict) -> int:
+    return 1 if bang_so(c) else len(canh_chu.tach_nhip(c))
 
 
 def lam(canh: dict, nc) -> None:
@@ -231,10 +307,15 @@ def lam(canh: dict, nc) -> None:
         for v in hinh:
             shutil.copyfile(nc.thu_muc(canh) / v["file"], tm / v["file"])
         nc.luu(buoc=f"Dựng cảnh chữ {canh['so']}")
-        thu_tu = [c["so"] for c in nc.da["canh"] if c["cong_cu"] == "code"]
-        kieu = thu_tu.index(canh["so"]) if canh["so"] in thu_tu else 0
-        giay = dung_code.at(canh["khung"], dung_code.fps_value(nc.da["fps"]))
-        return render(canh, nc, tm, canh_chu.trang(canh, nc.da, hinh, tm, mau_canh(canh, nc.da), kieu, giay, logo if logo and _cuoi(canh, nc.da) else ""))
+        kieu = sum(so_nhip(c) for c in nc.da["canh"] if c["cong_cu"] == "code" and c["so"] < canh["so"])
+        nhip, trang = canh_chu.tach_nhip(canh), []
+        co = sorted({v.get("nhip", 0) for v in hinh})
+        for k, n in enumerate(nhip):
+            gan = min(co, key=lambda x: abs(x - k))  # nhịp không vẽ được hình thì dùng hình của nhịp gần nhất
+            giay = dung_code.at(n["khung"], dung_code.fps_value(nc.da["fps"]))
+            trang.append(canh_chu.trang(n, nc.da, [v for v in hinh if v.get("nhip", 0) == gan], tm, mau_canh(canh, nc.da), kieu + k, giay,
+                                        logo if logo and _cuoi(canh, nc.da) and k == len(nhip) - 1 else ""))
+        return render(canh, nc, tm, *trang)
     if not bang_so(canh):
         canh["du_phong"] = True
     sp = anh_san_pham(canh, nc)
@@ -243,14 +324,18 @@ def lam(canh: dict, nc) -> None:
     render(canh, nc, tm, dung_html(canh, nc.da, logo, "san_pham" + sp.suffix if sp else None))
 
 
-def render(canh, nc, tm, trang):
-    (tm / "index.html").write_text(trang, encoding="utf-8")
+def render(canh, nc, tm, *trang):
+    """Xuất từng trang HTML thành một đoạn rồi nối lại thành clip của cảnh."""
     (tm / "hyperframes.json").write_text(json.dumps({"paths": {"blocks": "compositions", "assets": "assets"}}), encoding="utf-8")
     (tm / "meta.json").write_text(json.dumps({"id": f"canh{canh['so']}", "name": f"canh{canh['so']}"}), encoding="utf-8")
-    ra = nc.thu_muc(canh) / "render.mp4"
-    ra.unlink(missing_ok=True)
-    ma = may.chay([dung_code.hf_bin(), "render", "--quality", "high", "--output", ra], nc.nhat_ky, nc.dung, cwd=tm,
-                  env=dung_code.NO_TELEMETRY)
-    if ma != 0 or not ra.is_file():
-        raise RuntimeError("HyperFrames render lỗi (xem nhat_ky.txt)")
-    nc.chuan_hoa([ra], canh)
+    doan = []
+    for i, x in enumerate(trang, 1):
+        (tm / "index.html").write_text(x, encoding="utf-8")
+        ra = nc.thu_muc(canh) / ("render.mp4" if len(trang) == 1 else f"render_{i}.mp4")
+        ra.unlink(missing_ok=True)
+        ma = may.chay([dung_code.hf_bin(), "render", "--quality", "high", "--output", ra], nc.nhat_ky, nc.dung, cwd=tm,
+                      env=dung_code.NO_TELEMETRY)
+        if ma != 0 or not ra.is_file():
+            raise RuntimeError("HyperFrames render lỗi (xem nhat_ky.txt)")
+        doan.append(ra)
+    nc.chuan_hoa(doan, canh)

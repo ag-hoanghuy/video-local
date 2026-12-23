@@ -38,6 +38,7 @@ class FakeComfyUI:
         self.mp4 = mp4_bytes
         self.png = _png()
         self.fail = fail  # None | "reject" | "runtime"
+        self.nut: dict[str, dict] = {}  # /object_info/<node>
         self._server = ThreadingHTTPServer(("127.0.0.1", 0), self._handler())
         self.url = f"http://127.0.0.1:{self._server.server_address[1]}"
         self._thread = threading.Thread(target=self._server.serve_forever, daemon=True)
@@ -92,6 +93,8 @@ class FakeComfyUI:
                             outputs[nid] = {"images": [{"filename": f"{pid}.mp4", "subfolder": "video-local", "type": "output"}],
                                             "animated": [True]}
                     return self._json(200, {pid: {"outputs": outputs, "status": {"status_str": "success", "completed": True}}})
+                if u.path.startswith("/object_info/") and u.path.rsplit("/", 1)[1] in fake.nut:
+                    return self._json(200, fake.nut[u.path.rsplit("/", 1)[1]])
                 if u.path == "/view":
                     name = parse_qs(u.query)["filename"][0]
                     return self._send(200, fake.mp4 if name.endswith(".mp4") else fake.png, "application/octet-stream")

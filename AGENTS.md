@@ -73,9 +73,14 @@ engines; the commands above keep working without it.
 - `studio/kiem_hinh.py`: Qwen3-VL looks at every image and clip and compares it with the brief. Each scene gets 3 first frames and Qwen keeps
   the best (`dieu_phoi.chon_anh`). Failed ones are redone; still wrong
   means the job stops with the reason (`chua_dat`) and the user picks "Vẫn dùng" or several scenes to redo in one run (`chi_lam`). Real-model check list: `tests/YEU_CAU_THU.md`.
-- `studio/canh_chu.py` + `cong_cu/code.py`: text scenes. Qwen 8B cannot draw usable SVG, so it only picks 1-2 pictures; FLUX draws each on a flat green or
+- `studio/canh_chu.py` + `cong_cu/code.py`: text scenes. Qwen cannot draw usable SVG, so it only picks 1-2 pictures (avoiding earlier ones; the main character at most every third); FLUX draws each on a flat green or
   magenta background; code cuts them out, picks one of 4 layouts and animates with GSAP. All pictures are chosen, then drawn, before any clip
-  (`code.chuan_bi_hinh`). No picture after 3 tries: text-only template (`du_phong`) and a note. "nền ..., chữ ..." in the request sets the colours.
+  (`code.chuan_bi_hinh`), then Qwen 8B checks each one (`kiem_hinh.cham_ve`: arms, stray text, missing objects) and bad ones are redrawn twice. A scene
+  over 8 s is cut into beats along its narration (`tach_nhip`), each with its own picture and title. No picture after 3 tries: text-only template (`du_phong`) and a note. "nền ..., chữ ..." in the request sets the colours.
+- `studio/may.py`: `viet_qwen` writes with `qwen3.6:35b-a3b` (setting `qwen_viet`, env `STUDIO_QWEN_VIET`); `hoi_qwen` looks at pictures with the 8B. If the 35B is
+  missing or fails, the 8B writes and the page says so. The 35B is larger than a 16 GB card, so part of it runs from RAM.
+- `studio/cong_cu/wan.py`: clips use Wan 14B when ComfyUI lists its files (`co_14b`), else 5B; setting `wan`. On the RTX 4070 Ti Super a 5 s clip took
+  about 94 s with 14B (480x832, 4 steps) and 305 s with 5B (704x1280).
 - `studio/cai_dat.py`: settings for all projects (`out/studio/cai_dat.json`), read at the start of each step. `tu_dong` runs analysis -> plan -> video
   without stopping; scenes that never pass use the best version (`tu_nhan`) and are listed at the end.
 - `studio/dieu_phoi.py`: one job at a time; frees Qwen before ComfyUI and back; every step is on disk, so it resumes.

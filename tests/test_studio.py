@@ -21,6 +21,7 @@ from starlette.testclient import TestClient  # noqa: E402
 from studio import cai_dat, cong_cu, dieu_phoi, doan, giong, ke_hoach, kiem_tra, may, server  # noqa: E402
 from studio.cong_cu import code, wan  # noqa: E402
 from studio.du_an import DuAn  # noqa: E402
+from custom_tools.comfyui_local.workflows import model_files, wan_length  # noqa: E402 (studio đã thêm đường dẫn)
 
 GOC_WEB = {"origin": "http://127.0.0.1:8190"}
 
@@ -300,6 +301,65 @@ def test_ti_le():
     assert wan.ti_le(1080, 1920) == "9:16" and wan.ti_le(1080, 1350) == "3:4" and wan.ti_le(1920, 1080) == "16:9"
 
 
+# ------------------------------------------------------------------ Wan 14B
+def ds_file(thieu=""):
+    m = model_files()
+    return {n: {n: {"input": {"required": {"ten": ["COMBO", {"options": [m[k] for k in ks if k != thieu]}]}}}} for n, ks in {
+        "UNETLoader": ("wan5b_unet", "wan14b_high", "wan14b_low"), "LoraLoaderModelOnly": ("wan14b_lora_high", "wan14b_lora_low"),
+        "VAELoader": ("wan21_vae",)}.items()}
+
+
+def test_co_14b(monkeypatch):
+    with FakeComfyUI() as cf:
+        monkeypatch.setenv("COMFYUI_URL", cf.url)
+        assert not wan.co_14b()
+        cf.nut = ds_file()
+        assert wan.co_14b()
+        for thieu in ("wan14b_high", "wan14b_low", "wan14b_lora_high", "wan14b_lora_low", "wan21_vae"):
+            cf.nut = ds_file(thieu)  # tải dở thì chưa dùng
+            assert not wan.co_14b()
+    assert not wan.co_14b()  # ComfyUI tắt
+
+
+@pytest.mark.parametrize("co, chon, lon", [(True, "14b", True), (True, "5b", False), (False, "14b", False)])
+def test_ca_luong_chon_wan(moi_truong, co, chon, lon):
+    web, _, cf, tmp = moi_truong
+    cf.nut = ds_file() if co else {}
+    web.patch("/api/cai-dat", json={"wan": chon})
+    ma = den_ke_hoach(web, tmp)["ma"]
+    web.post(f"/api/du-an/{ma}/tao")
+    d = cho(web, ma)
+    assert d["trang_thai"] == "xong", d["loi"]
+    clip = [w for w in map(json.dumps, cf.prompts.values()) if "SaveVideo" in w]
+    assert len(clip) == 3 and all((model_files()["wan14b_high"] in w) == lon for w in clip)
+    assert f"Wan {'14B' if lon else '5B'}" in DuAn(ma).nhat_ky.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("lon", [True, False])
+def test_clip_wan_du_khung(tmp_path, monkeypatch, lon):
+    """Wan làm tròn xuống bội số 4 khung: cảnh dài ghép nhiều đoạn không được hụt."""
+    from PIL import Image
+
+    monkeypatch.setenv("STUDIO_OUT", str(tmp_path))
+    monkeypatch.setattr(wan, "co_14b", lambda: lon)
+    d = DuAn.moi("mau", "vi")
+    d.luu(rong=270, cao=480, fps="30", canh=[])
+    f, nhieu, co = (16, 81, "240x416") if lon else (24, 121, "176x320")
+
+    def goi(tool, nc, output_path, duration, **k):
+        assert tool.fps == f
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", f"testsrc2=size={co}:rate={f}", "-frames:v",
+                        str(wan_length(duration, f, nhieu)), "-pix_fmt", "yuv420p", output_path], check=True)
+
+    monkeypatch.setattr(wan, "_goi", goi)
+    for so, giay in enumerate((1.2, 3.1, 4.9, 5.0, 6.3, 8.7, 10.1, 13.6), 1):
+        c = dict(so=so, giay=giay, khung=round(giay * 30), anh="a", chuyen_dong="b", may_quay="")
+        Image.new("RGB", (8, 8)).save(d.thu_muc(c) / "anh.png")
+        wan.lam(c, d)
+        t = may.thong_tin(d.clip(c))
+        assert abs(t["dai"] - giay) < 0.03 and (t["rong"], t["cao"]) == (270, 480), (giay, t)
+
+
 # ------------------------------------------------------------------ kiểm tra clip
 def test_kiem_tra_clip(tmp_path):
     assert kiem_tra.loi_clip(video(tmp_path / "a.mp4", 2), 2, 640, 360) == ""
@@ -463,6 +523,7 @@ def test_giu_ban_tot_nhat(monkeypatch):
         return {1: k}
 
     monkeypatch.setattr(ke_hoach, "viet", viet)
+    monkeypatch.setattr(ke_hoach, "viet_them", lambda *a: "sai " * 99)  # viết thêm mà quá dài thì không lấy
     ra, loi = ke_hoach.sua_canh(da, c, x(5), "", "", None, 4, lambda lan: None)
     assert ke_hoach.so_tieng(ra["loi"]) == 10 and "thêm 7 tiếng" in loi[0]
 
@@ -580,6 +641,7 @@ def test_video_ngan_van_hoi_mot_lan(moi_truong):
 
 def test_loi_giua_chung_thi_viet_tiep_tu_dot_do(moi_truong, monkeypatch):
     web, q, _, tmp = moi_truong
+    monkeypatch.setenv("STUDIO_QWEN_VIET", may.model_qwen())  # có model viết riêng thì 8B viết thay, xem test_model_viet_hong
     d = den_ke_hoach(web, tmp)
     q.dem.clear()
     q.canh = lambda kq, lan, x: {} if lan <= 3 else kq  # viết cảnh hỏng cả ba lần
@@ -949,9 +1011,9 @@ def test_cai_dat(moi_truong, monkeypatch):
     web, _, cf, tmp = moi_truong
     assert web.get("/api/cai-dat").json() == cai_dat.MAC_DINH and not cai_dat.MAC_DINH["tu_dong"]
     monkeypatch.setattr(giong, "_ds", [giong.tach("Đức Trí — Nam · Nam · x")])
-    moi = {"tu_dong": False, "sua_kich_ban": 3, "so_anh": 1, "giong": "Đức Trí"}
+    moi = {"tu_dong": False, "sua_kich_ban": 3, "so_anh": 1, "wan": "5b", "qwen_viet": "8b", "giong": "Đức Trí"}
     assert web.patch("/api/cai-dat", json=moi).json() == moi == cai_dat.doc()
-    for sai_ in ({"so_anh": 99}, {"so_anh": True}, {"tu_dong": 1}, {"sua_kich_ban": "5"}):
+    for sai_ in ({"so_anh": 99}, {"so_anh": True}, {"tu_dong": 1}, {"sua_kich_ban": "5"}, {"wan": "99b"}, {"qwen_viet": "7b"}):
         assert web.patch("/api/cai-dat", json=sai_).status_code == 400
     assert web.patch("/api/cai-dat", json={"giong": "Ai Đó"}).status_code == 409
     assert cai_dat.doc() == moi and gui_mau(web, tmp)["giong"] == "Đức Trí"
@@ -1175,3 +1237,118 @@ def test_chu_tren_man_hinh_lay_tu_loi_doc():
 
 def test_net_ve_mau_khong_keo_theo_do_vat():
     assert wan.loc_kieu("Flat 2D cartoon style, robot in an office, soft lighting; clean text") == "Flat 2D cartoon style, soft lighting"
+
+
+# ------------------------------------------------------------------ model viết riêng
+VIET = may.VIET["35b"]
+
+
+@pytest.fixture
+def viet_moi():
+    may._viet_hong.clear()
+    may._viet_sai.clear()
+    yield
+    may._viet_hong.clear()
+    may._viet_sai.clear()
+
+
+def test_model_viet_chi_dung_de_viet(moi_truong, viet_moi):
+    web, q, _, tmp = moi_truong
+    d = den_ke_hoach(web, tmp)
+    assert {x["model"] for x in q.hoi} == {VIET} and not d["chu_y"]  # khuôn cũng ghi trong lời, phòng Ollama bỏ qua `format`
+    assert all('"required"' in x["messages"][0]["content"] and x["think"] is False for x in q.hoi)
+    assert f"viết bằng {VIET}" in server.dp.lay(d["ma"]).nhat_ky.read_text(encoding="utf-8")
+    q.hoi.clear()
+    web.post(f"/api/du-an/{d['ma']}/tao")
+    assert cho(web, d["ma"])["trang_thai"] == "xong"
+    assert {x["model"] for x in q.hoi} == {may.model_qwen()}  # xem hình vẫn là model nhỏ
+
+
+def test_chua_tai_model_viet_thi_dung_model_nho_va_bao(moi_truong, monkeypatch, viet_moi):
+    web, q, _, tmp = moi_truong
+    monkeypatch.setattr(may, "co_model", lambda ten: ten != VIET)
+    d = den_ke_hoach(web, tmp)
+    assert {x["model"] for x in q.hoi} == {may.model_qwen()} and [x for x in d["chu_y"] if f"chưa tải {VIET}" in x]
+    web.patch("/api/cai-dat", json={"qwen_viet": "8b"})
+    web.post(f"/api/du-an/{d['ma']}/ke-hoach", json={"yeu_cau": "trà sữa", "giong": "khong", "giu_phong_cach": True, "giu_chuyen_dong": True})
+    assert not cho(web, d["ma"])["chu_y"]  # tự chọn 8B thì không cần nhắc
+
+
+@pytest.mark.parametrize("loi, bo_luon", [(may.LoiStudio("model requires more system memory"), True), (may.SaiModel("chỉ suy nghĩ"), True), (may.QwenHong("viết sai"), False)])
+def test_model_viet_hong(monkeypatch, tmp_path, viet_moi, loi, bo_luon):
+    monkeypatch.setenv("STUDIO_OUT", str(tmp_path))
+    monkeypatch.setattr(may, "ollama_chay", lambda: True)
+    monkeypatch.setattr(may, "nha_ollama", lambda: None)
+    goi = []
+
+    def hoi(*a, model="", **k):
+        goi.append(model)
+        if model:
+            raise loi
+        return {"ok": 1}
+
+    monkeypatch.setattr(may, "hoi_qwen", hoi)
+    assert may.viet_qwen("a", "b", {}) == {"ok": 1} and goi == [VIET, ""]
+    may.viet_qwen("a", "b", {})
+    assert goi[2:] == ([""] if bo_luon else [VIET, ""])
+    may.viet_qwen("a", "b", {})
+    assert goi[-2:] != [VIET, ""] and may.viet_hong()  # sai hai câu thì thôi dùng
+    monkeypatch.setattr(may, "ollama_chay", lambda: False)
+    may._viet_hong.clear()
+    with pytest.raises(may.LoiStudio):  # Ollama tắt thì phải báo, không đổi model
+        may.viet_qwen("a", "b", {})
+
+
+def test_dung_khuon():
+    k = ke_hoach.KHUON_DAN_Y
+    x = {"so": 1, "vai": "a", "y": "b", "neu_van_de": False, "co_san_pham": True, "dang_dung": False}
+    may.dung_khuon({"canh": [x], "phai_co_o_canh": [1]}, k)
+    for sai_ in ({"canh": [x]}, {"canh": [{**x, "so": "1"}], "phai_co_o_canh": []}, {"canh": [{**x, "so": True}], "phai_co_o_canh": []},
+                 {"canh": [{"so": 1}], "phai_co_o_canh": []}, {"canh": x, "phai_co_o_canh": []}):
+        with pytest.raises(ValueError):
+            may.dung_khuon(sai_, k)
+    with pytest.raises(ValueError, match="một trong"):
+        may.dung_khuon("bang", {"type": "string", "enum": ["gia"]})
+
+
+def test_cau_da_noi_thi_khong_noi_lai():
+    cu = [(3, "Khách cười rộn rã, nhưng anh ta vẫn đứng phăng phắc, tay cầm quạt, mặt nhăn nhó"), (9, "bảy level pha cà phê ở quán của Tèo")]
+    so, cum = ke_hoach.lap_lai("Trời mưa to, nước ngập tới gối, khách chạy hết cả mà anh vẫn đứng phăng phắc tay cầm quạt đợi đơn mới", cu)
+    assert so == 3 and "đứng phăng phắc tay cầm" in cum
+    assert ke_hoach.lap_lai("Hôm nay kể tiếp bảy level pha cà phê ở quán mới mở bên sông", cu, "bảy level pha cà phê ở quán")[0] == 0
+    assert ke_hoach.lap_lai("Anh ta vẫn đứng bán", cu)[0] == 0
+
+
+def test_chu_lon_khong_chi_ghi_ten_muc():
+    c = {"cong_cu": "code", "y": "mở quán thứ hai", "muc": "Level 6"}
+    x = dict(ten="Mở quán", loi="Level 6: Mở thêm quán thứ hai, chủ quán chạy qua chạy lại", anh="", chuyen_dong="", co_nguoi=False, mau="tieu_de", tieu_de="Level 6", dong=[])
+    ke_hoach.dien(c, x, "7 level cà phê")
+    assert c["tieu_de"] == "Mở thêm quán thứ hai"
+
+
+def test_canh_dai_loi_ngan_thi_viet_noi_them(monkeypatch):
+    da, c = _da(yeu_cau="kể chuyện mèo", chung={"ten_vat": ""}, chot={}, giong="Trúc Ly"), {**_da()["canh"][0], "so": 1, "giay": 20, "co_san_pham": False, "y": "mèo đi chơi"}
+    da["canh"] = [c]
+    x = {"ten": "a", "loi": "Con mèo mở cửa đi chơi.", "anh": "a cat", "chuyen_dong": "", "tieu_de": "", "dong": []}
+    monkeypatch.setattr(ke_hoach, "viet", lambda *a: {1: x})
+    kho, xin = iter("t" + chr(97 + i % 26) + chr(97 + i // 26) for i in range(500)), []
+
+    def viet_qwen(he, cau, khuon, kiem, dung):
+        n = int(re.search(r"khoảng (\d+) tiếng", cau)[1])
+        xin.append(n)
+        with pytest.raises(ValueError):
+            kiem({"them": "Con mèo mở cửa đi chơi " * (n // 6)})
+        d = {"them": " ".join(next(kho) for _ in range(n)) + "."}
+        kiem(d)
+        return d
+
+    monkeypatch.setattr(may, "viet_qwen", viet_qwen)
+    ra, loi = ke_hoach.sua_canh(da, c, x, "", "", None, 1, lambda lan: None)
+    it, nhieu = ke_hoach.gioi_han(c, True)
+    assert it * 0.9 <= ke_hoach.so_tieng(ra["loi"]) <= nhieu and ra["loi"].startswith(x["loi"]) and not loi
+
+
+def test_mau_chu_khong_lot_vao_hinh(moi_truong):
+    web, q, _, tmp = moi_truong
+    q.chung = lambda kq, lan, x: {**kq, "phong_cach": "flat cartoon, bold yellow text, dark blue background, golden letters"}
+    assert den_ke_hoach(web, tmp)["chung"]["phong_cach"] == "flat cartoon, dark blue background"

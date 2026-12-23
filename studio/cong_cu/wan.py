@@ -1,4 +1,6 @@
-"""FLUX.2 vẽ khung đầu, Wan 2.2 làm cho nó chuyển động (cả hai chạy trong ComfyUI)."""
+"""FLUX.2 vẽ khung đầu, Wan 2.2 làm cho nó chuyển động (cả hai chạy trong ComfyUI).
+
+Mặc định dùng Wan 14B; máy chưa tải (setup.bat full) hoặc chọn 5B trong Cài đặt thì dùng 5B."""
 
 from __future__ import annotations
 
@@ -8,7 +10,9 @@ import re
 import threading
 from pathlib import Path
 
-from studio import may
+import requests
+
+from studio import cai_dat, may
 from studio.may import DaDung, LoiStudio
 
 TOI_DA = 5.0  # giây mỗi clip Wan; cảnh dài hơn thì nối tiếp từ khung cuối
@@ -118,11 +122,30 @@ def _ve(canh: dict, nc, dest: Path) -> None:
     _anh(nc, dest, ". ".join(p.strip().rstrip(".") for p in phan if p.strip()) + ".", refs)
 
 
+def co_14b() -> bool:
+    """ComfyUI đã thấy đủ file của Wan 14B chưa."""
+    from custom_tools.comfyui_local.workflows import model_files
+
+    m = model_files()
+    try:
+        for nut, can in (("UNETLoader", ("wan14b_high", "wan14b_low")), ("LoraLoaderModelOnly", ("wan14b_lora_high", "wan14b_lora_low")),
+                         ("VAELoader", ("wan21_vae",))):
+            r = requests.get(f"{may.comfy_url()}/object_info/{nut}", timeout=30)
+            if not r.ok or any(f'"{m[k]}"' not in r.text for k in can):
+                return False
+    except requests.RequestException:
+        return False
+    return True
+
+
 def lam(canh: dict, nc) -> None:
-    from custom_tools.comfyui_local.video_tool import LocalWan22VideoGeneratorTool
+    from custom_tools.comfyui_local.video_tool import LocalWan22_14BVideoGeneratorTool, LocalWan22VideoGeneratorTool
 
     tm = nc.thu_muc(canh)
     chuan_bi(canh, nc)
+    lon = cai_dat.doc()["wan"] == "14b" and co_14b()
+    with nc.nhat_ky.open("a", encoding="utf-8") as f:
+        f.write(f"cảnh {canh['so']}: Wan {'14B' if lon else '5B'}\n")
     n = max(1, math.ceil(canh["giay"] / TOI_DA - 0.02))
     moi = canh["giay"] / n
     may_quay = canh["may_quay"] if nc.da["giu_chuyen_dong"] else ""
@@ -133,8 +156,8 @@ def lam(canh: dict, nc) -> None:
         p = tm / f"phan_{i}.mp4"
         if not p.is_file():
             tam = tm / f"phan_{i}.tam.mp4"
-            _goi(LocalWan22VideoGeneratorTool(), nc, prompt=prompt, output_dir=str(tm), output_path=str(tam),
-                 image_path=str(dau), duration=min(TOI_DA, max(2.0, moi + 0.1)),
+            _goi((LocalWan22_14BVideoGeneratorTool if lon else LocalWan22VideoGeneratorTool)(), nc, prompt=prompt, output_dir=str(tm), output_path=str(tam),
+                 image_path=str(dau), duration=min(TOI_DA, max(2.0, moi + 0.25)),
                  aspect_ratio=ti_le(nc.da["rong"], nc.da["cao"]), seed=random.randint(1, 2**48))
             tam.replace(p)
         phan.append(p)
