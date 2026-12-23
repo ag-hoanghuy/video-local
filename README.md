@@ -20,8 +20,10 @@ Bấm đúp `start-studio.bat`, trình duyệt tự mở. Bấm **Tạo dự án
 2. **Sáng tạo:** viết muốn đổi thành gì, bấm **Lập kế hoạch**. Xem ô **Máy hiểu là**, sai thì bấm **Sửa** rồi **Viết lại theo đây**. Bấm tên cảnh để sửa lời, đổi cách làm, hoặc dùng clip của mình. Rồi bấm **Tạo video**.
 3. **Xuất bản:** xem, làm lại cảnh xấu, tải MP4 hoặc mở thư mục cho CapCut.
 
+- **Cài đặt** (góc phải trên): bật **Tự động làm đến khi ra video** thì viết yêu cầu, thả video vào rồi chờ, không phải bấm từng bước. Cảnh nào làm mãi chưa đúng thì máy dùng tạm bản tốt nhất và báo ở cuối.
+- Kịch bản sai (dài, ngắn, số lạ, chữ chung chung) thì máy tự sửa từng cảnh, tối đa 5 lần mới báo đỏ.
 - Thêm ảnh nhân vật, sản phẩm để giữ đúng mặt và đồ. File tên có chữ `logo` thì được đặt vào cảnh logo.
-- Mỗi cảnh AI vẽ 3 ảnh rồi tự chọn ảnh tốt nhất. Studio tự xem lại từng ảnh, từng clip. Sai yêu cầu thì tự làm lại, vẫn sai thì báo đỏ kèm lý do: bấm **Vẫn dùng**, hoặc chọn **Làm lại** ở các cảnh muốn sửa rồi chạy một lượt.
+- Mỗi cảnh AI vẽ 3 ảnh (đổi được trong Cài đặt) rồi tự chọn ảnh tốt nhất. Studio tự xem lại từng ảnh, từng clip. Sai yêu cầu thì tự làm lại, vẫn sai thì báo đỏ kèm lý do: bấm **Vẫn dùng**, hoặc chọn **Làm lại** ở các cảnh muốn sửa rồi chạy một lượt.
 - Bán sản phẩm thật thì nên **Thêm ảnh** của nó, máy tự vẽ dễ sai hình dáng. Ảnh này cũng hiện trên bảng chữ và cảnh kết.
 - **Giọng đọc:** 25 giọng VieNeu, gõ để tìm, bấm **Nghe thử**. Chọn **Tắt lời** nếu không cần.
 - Nhiều dự án thì xếp hàng chạy lần lượt. Nhân bản để thử hướng khác mà không mất bản cũ.

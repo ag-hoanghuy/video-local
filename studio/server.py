@@ -18,7 +18,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse
 from starlette.routing import Route
 
-from studio import cong_cu, dieu_phoi, giong, may
+from studio import cai_dat, cong_cu, dieu_phoi, giong, may
 from studio import ke_hoach as ke_hoach_
 from studio.du_an import DUOI_ANH, DUOI_VIDEO, DuAn
 from studio.may import LoiStudio
@@ -132,14 +132,36 @@ async def nghe_thu(req):
     return FileResponse(p, media_type="audio/wav")
 
 
-async def chon_giong(d: DuAn, x: dict) -> str:
+async def chon_giong(dang_dung: str, x: dict) -> str:
     ten = str(x["giong"])
-    return ten if ten == d.da["giong"] else await run_in_threadpool(giong.kiem, ten)
+    return ten if ten == dang_dung else await run_in_threadpool(giong.kiem, ten)
+
+
+async def xem_cai_dat(req):
+    return cai_dat.doc()
+
+
+async def sua_cai_dat(req):
+    x = await req.json()
+    doi = {k: x[k] for k in cai_dat.MAC_DINH if k in x}
+    if "giong" in doi:
+        doi["giong"] = await chon_giong(cai_dat.doc()["giong"], doi)
+    return cai_dat.luu(doi)
+
+
+async def yeu_cau(req):
+    """Viết yêu cầu ngay trong lúc đang phân tích: chế độ tự động phân tích xong là lấy ra lập kế hoạch."""
+    d, x = lay(req, False), await req.json()
+    if d.dang_chay() and d.da["trang_thai"] != "phan_tich":
+        raise LoiStudio("Đang chạy. Bấm Dừng trước.")
+    d.luu(yeu_cau=str(x["yeu_cau"]).strip()[:3000])
+    d.luu(giong=await chon_giong(d.da["giong"], x))
+    return gon(d)
 
 
 async def moi(req):
     ten, d_ = duoi(req, DUOI_VIDEO)
-    d = DuAn.moi(ten, "vi" if req.query_params.get("tieng") == "vi" else "auto")
+    d = DuAn.moi(ten, "vi" if req.query_params.get("tieng") == "vi" else "auto", cai_dat.doc()["giong"])
     try:
         await nhan_file(req, d.goc / f"mau{d_}", MAX_VIDEO)
         await run_in_threadpool(may.thong_tin, d.mau)
@@ -192,7 +214,7 @@ async def ke_hoach(req):
         raise LoiStudio("Viết yêu cầu trước.")
     if not d.da["canh"]:
         raise LoiStudio("Chưa phân tích xong video mẫu.")
-    d.luu(yeu_cau=yc, giong=await chon_giong(d, x), giu_phong_cach=bool(x["giu_phong_cach"]), giu_chuyen_dong=bool(x["giu_chuyen_dong"]),
+    d.luu(yeu_cau=yc, giong=await chon_giong(d.da["giong"], x), giu_phong_cach=bool(x["giu_phong_cach"]), giu_chuyen_dong=bool(x["giu_chuyen_dong"]),
           giu_chot=bool(x.get("giu_chot") and d.da.get("chot")))
     dp.giao(d, "lap")
     return gon(d)
@@ -226,7 +248,7 @@ async def van_dung(req):
 
 async def dat_giong(req):
     d, x = lay(req), await req.json()
-    d.luu(giong=await chon_giong(d, x))
+    d.luu(giong=await chon_giong(d.da["giong"], x))
     return gon(d)
 
 
@@ -356,10 +378,11 @@ def _r(duong, ham, cach):
 DA = "/api/du-an/{ma}"
 app = Starlette(routes=[
     Route("/", trang), _r("/api/may", may_nay, "GET"), _r("/api/du-an", danh_sach, "GET"), _r("/api/du-an", moi, "PUT"),
+    _r("/api/cai-dat", xem_cai_dat, "GET"), _r("/api/cai-dat", sua_cai_dat, "PATCH"),
     _r("/api/giong", cac_giong, "GET"), Route("/api/giong/nghe", nghe_thu),
     _r(DA, doi_ten, "PATCH"), _r(DA, xoa, "DELETE"), _r(DA + "/nhan-ban", nhan_ban, "POST"),
     _r(DA, xem, "GET"), _r(DA + "/anh", them_anh, "PUT"), _r(DA + "/anh", bo_anh, "DELETE"),
-    _r(DA + "/ke-hoach", ke_hoach, "POST"), _r(DA + "/chot", sua_chot, "PATCH"), _r(DA + "/giong", dat_giong, "PATCH"), _r(DA + "/tao", tao, "POST"),
+    _r(DA + "/ke-hoach", ke_hoach, "POST"), _r(DA + "/chot", sua_chot, "PATCH"), _r(DA + "/yeu-cau", yeu_cau, "PATCH"), _r(DA + "/giong", dat_giong, "PATCH"), _r(DA + "/tao", tao, "POST"),
     _r(DA + "/tiep", tiep, "POST"), _r(DA + "/dung", dung, "POST"), _r(DA + "/capcut", capcut, "POST"),
     _r(DA + "/canh/{so:int}", sua_canh, "PATCH"), _r(DA + "/canh/{so:int}/clip", clip_rieng, "PUT"),
     _r(DA + "/lam-lai", lam_lai, "POST"), _r(DA + "/canh/{so:int}/van-dung", van_dung, "POST"), Route(DA + "/tep/{duong:path}", tep),

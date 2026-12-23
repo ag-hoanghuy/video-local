@@ -17,7 +17,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 from fake_comfyui import FakeComfyUI  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
-from studio import cong_cu, dieu_phoi, giong, ke_hoach, kiem_tra, may, server  # noqa: E402
+from studio import cai_dat, cong_cu, dieu_phoi, giong, ke_hoach, kiem_tra, may, server  # noqa: E402
 from studio.cong_cu import code, wan  # noqa: E402
 from studio.du_an import DuAn  # noqa: E402
 
@@ -108,7 +108,7 @@ class QwenGia:
             return "anh", {"loai": "san_pham", "ta": "a red toothbrush"}
         # lời vừa đủ theo giới hạn của từng cảnh
         den = [int(x) for x in re.findall(r'"loi_den": (\d+)', cau)]
-        return "canh", {"canh": [{"so": s, "ten": f"Cảnh {s}", "loi": " ".join(self.LOI.split()[:n]), "anh": f"scene {s}, she holds a milk tea",
+        return "canh", {"canh": [{"so": s, "ten": f"Ly trà {s}", "loi": " ".join(self.LOI.split()[:n]), "anh": f"scene {s}, she holds a milk tea",
                                   "chuyen_dong": "she smiles", "co_nguoi": True, "mau": "tieu_de", "tieu_de": "Trà sữa", "dong": ["Giảm giá"]}
                                  for s, n in zip(so, den)]}
 
@@ -438,7 +438,45 @@ def test_viet_mai_khong_dat_thi_bao(moi_truong):
     web, q, _, tmp = moi_truong
     q.canh = lambda kq, lan, x: {"canh": [{**c, "loi": "Giảm 50% ngay"} for c in kq["canh"]]}
     d = den_ke_hoach(web, tmp)
-    assert q.dem["canh"] == 1 + ke_hoach.SUA_LAI and all("số" in c["canh_bao"] for c in d["canh"])
+    assert q.dem["canh"] == 1 + 3 * ke_hoach.SUA_LAI and all("số" in c["canh_bao"] for c in d["canh"])  # mỗi cảnh 5 lần
+
+
+def test_sua_tung_canh_dat_thi_dung(moi_truong):
+    web, q, _, tmp = moi_truong
+    q.canh = lambda kq, lan, x: kq if lan == 5 else {"canh": [{**c, "loi": "Giảm 50% ngay"} if c["so"] == 2 else c for c in kq["canh"]]}
+    d = den_ke_hoach(web, tmp)
+    assert q.dem["canh"] == 5 and not any(c.get("canh_bao") for c in d["canh"])
+    assert all(re.findall(r'"so": (\d+)', x["messages"][1]["content"]) == ["2"] for x in q.hoi[-4:])
+
+
+def test_giu_ban_tot_nhat(monkeypatch):
+    da, c = _da(chung={"ten_vat": ""}, chot={}), {**_da()["canh"][0], "co_san_pham": False}
+    x = lambda n: {"ten": "a", "loi": "răng " * n, "anh": "a cat", "chuyen_dong": "", "tieu_de": "", "dong": []}
+    tra = iter([x(10), x(3), may.QwenHong("hỏng"), x(1)])
+
+    def viet(*a):
+        k = next(tra)
+        if isinstance(k, Exception):
+            raise k
+        return {1: k}
+
+    monkeypatch.setattr(ke_hoach, "viet", viet)
+    ra, loi = ke_hoach.sua_canh(da, c, x(5), "", "", None, 4, lambda lan: None)
+    assert ke_hoach.so_tieng(ra["loi"]) == 10 and "thêm 7 tiếng" in loi[0]
+
+
+@pytest.mark.parametrize("chu, la", [("Level 1", False), ("Cấp độ 7", False), ("Level 8", True), ("giá 50k", True), ("Level 3 giảm 5%", True)])
+def test_dem_muc_theo_yeu_cau(chu, la):
+    assert ke_hoach.so_la(chu, "7 level pha cà phê, giá 29k") is la
+    assert ke_hoach.so_la("Level 1", "pha cà phê")
+
+
+def test_ten_phai_co_noi_dung(moi_truong):
+    web, q, _, tmp = moi_truong
+    q.canh = lambda kq, lan, x: {"canh": [{**c, "ten": "Mở Đầu", "tieu_de": "Chi Tiết" if lan == 1 else "Trà đậm vị"} for c in kq["canh"]]}
+    d = den_ke_hoach(web, tmp)
+    assert q.dem["canh"] == 2 and "chung chung" in q.hoi[-1]["messages"][1]["content"]  # chỉ bảng chữ mới phải viết lại chữ lớn
+    assert d["canh"][0]["ten"] == "Trà đậm vị" and [c["vai"] for c in d["canh"]] == ["trà sữa ngon"] * 3
 
 
 def test_dan_y_phai_du_thu_nguoi_dung_doi(moi_truong):
@@ -892,3 +930,120 @@ def test_file_khong_phai_video(moi_truong):
     assert web.put("/api/du-an?ten=a.mp4", content=b"abc").status_code == 409
     assert web.put("/api/du-an?ten=a.exe", content=b"abc").status_code == 409
     assert web.get("/api/du-an").json() == []
+
+
+# ------------------------------------------------------------------ cài đặt, chế độ tự động
+def bat_tu_dong(web, **them):
+    assert web.patch("/api/cai-dat", json={"tu_dong": True, **them}).status_code == 200
+
+
+def gui_mau(web, tmp):
+    r = web.put("/api/du-an?ten=a.mp4&tieng=vi", content=video(tmp / "mau.mp4", 9).read_bytes())
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_cai_dat(moi_truong, monkeypatch):
+    web, _, cf, tmp = moi_truong
+    assert web.get("/api/cai-dat").json() == cai_dat.MAC_DINH and not cai_dat.MAC_DINH["tu_dong"]
+    monkeypatch.setattr(giong, "_ds", [giong.tach("Đức Trí — Nam · Nam · x")])
+    moi = {"tu_dong": False, "sua_kich_ban": 3, "so_anh": 1, "giong": "Đức Trí"}
+    assert web.patch("/api/cai-dat", json=moi).json() == moi == cai_dat.doc()
+    for sai_ in ({"so_anh": 99}, {"so_anh": True}, {"tu_dong": 1}, {"sua_kich_ban": "5"}):
+        assert web.patch("/api/cai-dat", json=sai_).status_code == 400
+    assert web.patch("/api/cai-dat", json={"giong": "Ai Đó"}).status_code == 409
+    assert cai_dat.doc() == moi and gui_mau(web, tmp)["giong"] == "Đức Trí"
+    ma = den_ke_hoach(web, tmp)["ma"]
+    web.post(f"/api/du-an/{ma}/tao")
+    assert cho(web, ma)["trang_thai"] == "xong"
+    assert sum("SaveImage" in json.dumps(w) for w in cf.prompts.values()) == 4  # nhân vật, sản phẩm, mỗi cảnh một ảnh
+    (cai_dat.kho() / "cai_dat.json").write_text("hỏng", encoding="utf-8")
+    assert web.get("/api/cai-dat").json() == cai_dat.MAC_DINH
+
+
+def test_tu_dong_tu_dau_den_cuoi(moi_truong, monkeypatch):
+    web, _, _, tmp = moi_truong
+    bat_tu_dong(web)
+    cham, goc = threading.Event(), dieu_phoi.phan_tich
+    monkeypatch.setattr(dieu_phoi, "phan_tich", lambda d: (cham.wait(20), goc(d)))
+    ma = gui_mau(web, tmp)["ma"]
+    r = web.patch(f"/api/du-an/{ma}/yeu-cau", json={"yeu_cau": "quảng cáo trà sữa", "giong": "khong"})  # viết trong lúc đang phân tích
+    assert r.status_code == 200, r.text
+    cham.set()
+    d = cho(web, ma, 90)  # không lúc nào về trạng thái nghỉ giữa các bước
+    assert d["trang_thai"] == "xong" and d["co_video"] and d["yeu_cau"] == "quảng cáo trà sữa", d["loi"]
+
+
+def test_tu_dong_chua_co_yeu_cau_thi_cho(moi_truong):
+    web, _, _, tmp = moi_truong
+    bat_tu_dong(web)
+    ma = gui_mau(web, tmp)["ma"]
+    assert cho(web, ma)["trang_thai"] == "cho_yeu_cau"
+    web.post(f"/api/du-an/{ma}/ke-hoach", json={"yeu_cau": "trà sữa", "giong": "khong", "giu_phong_cach": True, "giu_chuyen_dong": True})
+    assert cho(web, ma, 90)["trang_thai"] == "xong"
+
+
+def test_tu_dong_van_dung_duoc(moi_truong, monkeypatch):
+    web, _, _, tmp = moi_truong
+    ma = den_ke_hoach(web, tmp)["ma"]
+    bat_tu_dong(web)
+    cham, goc = threading.Event(), dieu_phoi.lap
+    monkeypatch.setattr(dieu_phoi, "lap", lambda d: (goc(d), cham.wait(20)))
+    web.post(f"/api/du-an/{ma}/ke-hoach", json={"yeu_cau": "trà sữa", "giong": "khong", "giu_phong_cach": True, "giu_chuyen_dong": True})
+    web.post(f"/api/du-an/{ma}/dung")
+    cham.set()
+    d = cho(web, ma)
+    assert d["trang_thai"] == "dung" and not d["co_video"]
+    monkeypatch.setattr(dieu_phoi, "lap", goc)
+    web.post(f"/api/du-an/{ma}/tiep")
+    assert cho(web, ma, 90)["trang_thai"] == "xong"
+
+
+def test_tu_dong_canh_chua_dat_thi_dung_ban_tot(moi_truong):
+    web, q, _, tmp = moi_truong
+    ma = den_ke_hoach(web, tmp)["ma"]
+    bat_tu_dong(web)
+    q.xem = sai(lambda cau, lan: "scene 2" in cau or "scene 3" in cau and "khung hình của một clip" in cau)  # cảnh 2 hỏng ảnh, cảnh 3 hỏng clip
+    web.post(f"/api/du-an/{ma}/tao")
+    d = cho(web, ma, 90)
+    assert d["trang_thai"] == "xong" and d["co_video"], d["loi"]
+    assert any("Cảnh 2, 3 làm mãi" in c for c in d["chu_y"]) and [bool(c.get("tu_nhan")) for c in d["canh"]] == [False, True, True]
+    q.xem = lambda kq, lan, x: kq
+    web.post(f"/api/du-an/{ma}/lam-lai", json={"so": [2]})
+    d = cho(web, ma, 90)
+    assert d["trang_thai"] == "xong" and not d["canh"][1].get("tu_nhan") and any("Cảnh 3 làm mãi" in c for c in d["chu_y"])
+
+
+def test_lay_lai_ban_it_loi_hon(moi_truong):
+    web, _, _, tmp = moi_truong
+    d = server.dp.lay(den_ke_hoach(web, tmp)["ma"])
+    c = d.da["canh"][1]
+    d.clip(c).write_text("cũ")
+    c.update(chua_dat="méo", nhac="n")
+    dieu_phoi.bo_ban_hong(d, c)
+    d.clip(c).write_text("mới")
+    c["chua_dat"] = "méo; sai vật"
+    assert dieu_phoi.nhan_ban_tot(d, c, "clip.mp4") and d.clip(c).read_text() == "cũ" and c["chua_dat"] == "méo"
+    d.xoa_clip(c)  # người dùng đổi kịch bản: bản cất của kịch bản cũ không được quay lại
+    assert not dieu_phoi.nhan_ban_tot(d, c, "clip.mp4")
+
+
+def test_tu_dong_khong_co_clip_thi_moi_dung(moi_truong):
+    web, _, cf, tmp = moi_truong
+    ma = den_ke_hoach(web, tmp)["ma"]
+    bat_tu_dong(web)
+    cf.mp4 = video(tmp / "den.mp4", 5.04, nguon="color").read_bytes()
+    web.post(f"/api/du-an/{ma}/tao")
+    d = cho(web, ma, 90)
+    assert d["trang_thai"] == "loi" and "2, 3" in d["loi"] and not d["co_video"]
+
+
+def test_tu_dong_qwen_hong_thi_tu_chay_tiep(moi_truong):
+    web, q, _, tmp = moi_truong
+    d = den_ke_hoach(web, tmp)
+    q.dem.clear()
+    q.canh = lambda kq, lan, x: {} if lan <= 3 else kq
+    bat_tu_dong(web)
+    web.post(f"/api/du-an/{d['ma']}/ke-hoach", json={"yeu_cau": "trà sữa mới", "giong": "khong", "giu_phong_cach": True, "giu_chuyen_dong": True})
+    d = cho(web, d["ma"], 90)
+    assert d["trang_thai"] == "xong" and q.dem["y"] == 1, d["loi"]

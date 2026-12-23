@@ -32,8 +32,10 @@ input[type=checkbox]{width:20px;height:20px;accent-color:#8a4b2a}
 video{display:block;margin:auto;max-width:100%;max-height:62vh;border-radius:12px;background:#000}
 .luoi{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:12px;align-items:start}.luoi div{display:grid;gap:6px}.luoi img,.luoi i{width:100%;aspect-ratio:3/4;object-fit:cover;border-radius:8px;display:block;background:var(--line)}.luoi button{padding:0 6px;font-size:14px}.luoi [aria-pressed=true]{border-color:var(--tea);background:color-mix(in srgb,var(--tea) 16%,transparent);font-weight:600}
 .chonlai{position:sticky;top:0;z-index:2;background:var(--card);padding:8px 0}
-#hoiLai{width:min(440px,92vw);padding:22px;border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink)}
-#hoiLai::backdrop{background:#0006}#hoiLai p{margin:12px 0 20px}#hoiLai .hang{justify-content:flex-end}
+dialog{width:min(440px,92vw);padding:22px;border:1px solid var(--line);border-radius:18px;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:#0006}#hoiLai p{margin:12px 0 20px}dialog>.hang{justify-content:flex-end}
+#caiDat{padding:22px}#caiDat .muc{display:grid;grid-template-columns:1fr auto;gap:4px 16px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line)}#caiDat .muc select{max-width:190px}#caiDat .muc .mo{grid-column:1/-1}#caiDat>.hang{margin-top:18px}
+#truoc{display:grid;gap:12px}
 #nha{max-width:1320px;margin:auto;display:grid;gap:20px}#nha h1,#dau input{font-size:22px;font-weight:800;margin:0}
 .the-da{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:20px}.the-da article{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .bia{display:block;width:100%;height:190px;border:0;border-radius:0;padding:0;background:#2a1a13}.bia img,.bia video{width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
@@ -50,12 +52,14 @@ video{display:block;margin:auto;max-width:100%;max-height:62vh;border-radius:12p
 </style>
 </head>
 <body>
-<div id="nha" hidden><div class="hang"><h1>Dự án trên máy</h1><button class="chinh day" data-moi>+ Tạo dự án</button></div><p class="do" id="loinha" role="alert" hidden></p><div class="the-da" id="cacda"></div></div>
-<div id="dau" hidden><button data-nha>← Dự án</button><input type="text" id="ten" aria-label="Tên dự án" maxlength="80"></div>
+<div id="nha" hidden><div class="hang"><h1>Dự án trên máy</h1><button class="day" data-cd>Cài đặt</button><button class="chinh" data-moi>+ Tạo dự án</button></div><p class="do" id="loinha" role="alert" hidden></p><div class="the-da" id="cacda"></div></div>
+<div id="dau" hidden><button data-nha>← Dự án</button><input type="text" id="ten" aria-label="Tên dự án" maxlength="80"><button data-cd style="margin-left:auto">Cài đặt</button></div>
 <main hidden>
 <nav><button data-b="1">1. Phân tích</button><button data-b="2">2. Sáng tạo</button><button data-b="3">3. Xuất bản</button></nav>
 <div id="bao" role="status" hidden></div>
 <section id="b1">
+<div id="truoc" hidden><textarea id="yc1" aria-label="Yêu cầu" maxlength="3000" placeholder="Muốn đổi thành gì? Ví dụ: quảng cáo trà sữa, nữ Việt Nam, quán ở Hà Nội"></textarea>
+<div class="hang"><label>Giọng đọc <select id="gi1"></select></label></div><p class="mo">Tự động đang bật: phân tích xong máy làm luôn đến khi ra video.</p></div>
 <button class="tha" id="tha">Thả video mẫu vào đây</button><input type="file" id="fv" accept=".mp4,.mov,.webm,.mkv,.m4v" hidden>
 <div class="hang"><label>Tiếng trong video mẫu <select id="tieng"><option value="vi">Tiếng Việt</option><option value="auto">Tiếng khác</option></select></label></div>
 <video id="mau" controls playsinline hidden></video>
@@ -68,10 +72,19 @@ video{display:block;margin:auto;max-width:100%;max-height:62vh;border-radius:12p
 <p id="hoiLaiMoTa">Studio sẽ dựng lại toàn bộ <strong id="tongLai"></strong> cảnh, kể cả các cảnh đã xong. Kết quả phân tích, kịch bản và các bản video đã xuất vẫn được giữ lại.</p>
 <div class="hang"><button id="huyLai" autofocus>Hủy</button><button id="xacNhanLai" class="chinh">Làm lại tất cả</button></div>
 </dialog>
+<dialog id="caiDat" aria-labelledby="caiDatTen">
+<h2 id="caiDatTen">Cài đặt</h2>
+<div class="muc"><label for="cdTu">Tự động làm đến khi ra video</label><input type="checkbox" id="cdTu"><span class="mo">Không cần bấm xác nhận từng bước. Dừng lúc nào cũng được.</span></div>
+<div class="muc"><label for="cdSua">Sửa kịch bản tối đa</label><select id="cdSua"><option value="3">3 lần</option><option value="5">5 lần</option><option value="8">8 lần</option></select></div>
+<div class="muc"><label for="cdAnh">Số ảnh vẽ thử mỗi cảnh AI</label><select id="cdAnh"><option value="1">1 ảnh</option><option value="3">3 ảnh</option><option value="5">5 ảnh</option></select></div>
+<div class="muc"><label for="cdGiong">Giọng đọc mặc định</label><select id="cdGiong"></select><span class="mo">Dùng cho dự án mới.</span></div>
+<p class="do" id="cdLoi" role="alert" hidden></p>
+<div class="hang"><button id="cdHuy">Hủy</button><button id="cdLuu" class="chinh">Lưu</button></div>
+</dialog>
 <input type="file" id="fa" accept=".png,.jpg,.jpeg,.webp" multiple hidden><input type="file" id="fc" accept=".mp4,.mov,.webm,.mkv,.m4v" hidden>
 <script>
 const $=i=>document.getElementById(i),e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
-let d=null,may=null,nhap={},hang=Promise.resolve(),nha=true,G=null,gh,buoc=1,mo=new Set,chon=new Set,ve_='',hen,loi='',soClip,luot=0;
+let d=null,may=null,nhap={},hang=Promise.resolve(),nha=true,G=null,gh,buoc=1,mo=new Set,chon=new Set,ve_='',hen,loi='',soClip,luot=0,cd={},sanYc=false,henYc;
 const goi=async(duong,cach='GET',than)=>{let r;try{r=await fetch('/api/'+duong,{method:cach,body:than instanceof Blob?than:than&&JSON.stringify(than)})}catch{throw Error('Studio đã tắt. Mở lại start-studio.bat.')}const j=await r.json();if(!r.ok)throw Error(j.loi||'Lỗi');return j};
 const T=(p,b='')=>`/api/du-an/${d.ma}/tep/${p}?v=${d.ban||0}${b}`;
 // mọi thao tác đi qua đây: gọi, nhận trạng thái mới, vẽ lại
@@ -80,7 +93,7 @@ const lam=(duong,cach,than,sang)=>hang=hang.then(async()=>{loi='';luot++;try{con
 const DA=(p='')=>`du-an/${d.ma}${p}`;
 const TT={moi:'Mới',phan_tich:'Đang phân tích',cho_yeu_cau:'Chờ yêu cầu',lap:'Đang viết',ke_hoach:'Chờ duyệt',tao:'Đang tạo',xong:'Xong',loi:'Lỗi',dung:'Đã dừng'};
 const hop=()=>!d?1:d.trang_thai=='xong'||d.viec=='tao'?3:d.canh.length?2:1;
-function theo(){clearTimeout(hen);if(nha)return;if(!d?.dang_chay)return;const l=luot,ma=d.ma;hen=setTimeout(async()=>{try{const x=await goi('du-an/'+ma);if(l!=luot||d?.ma!=ma)return;const het=!x.dang_chay;d=x;loi='';if(het)buoc=hop()}catch(x){loi=x.message}ve();theo()},1500)}
+function theo(){clearTimeout(hen);if(nha)return;if(!d?.dang_chay)return;const l=luot,ma=d.ma;hen=setTimeout(async()=>{try{const x=await goi('du-an/'+ma);if(l!=luot||d?.ma!=ma)return;const sang=!x.dang_chay||x.viec!=d.viec;d=x;loi='';if(sang)buoc=hop()}catch(x){loi=x.message}ve();theo()},1500)}
 function ve(){
  $('nha').hidden=!nha;$('dau').hidden=nha;document.querySelector('main').hidden=nha;
  if(nha){$('loinha').textContent=loi;$('loinha').hidden=!loi;return}
@@ -89,7 +102,7 @@ function ve(){
  for(const i of[1,2,3])$('b'+i).hidden=i!=buoc;
  bao();if(buoc==1)ve1();
  // chỉ vẽ lại khi dữ liệu đổi, để không mất chữ đang gõ và video đang xem
- const k=JSON.stringify([buoc,d&&{...d,buoc:0,tien:0,dang_lam:0,luc:0},[...mo],[...chon],moC,may]);if(k==ve_)return;ve_=k;
+ const k=JSON.stringify([buoc,d&&{...d,buoc:0,tien:0,dang_lam:0,luc:0},[...mo],[...chon],moC,may,cd.tu_dong]);if(k==ve_)return;ve_=k;
  if(d&&buoc==2)ve2();if(d&&buoc==3)ve3()}
 function bao(){const l=loi||d?.loi,h=[];
  if(l)h.push(`<p class="do" role="alert">${e(l)}</p>`);
@@ -98,7 +111,11 @@ function bao(){const l=loi||d?.loi,h=[];
  if(!d?.dang_chay)for(const c of d?.chu_y||[])h.push(`<p class="mo">${e(c)}</p>`);
  $('bao').innerHTML=h.join('');$('bao').hidden=!h.length;
  if($('dung'))$('dung').onclick=()=>lam(DA('/dung'),'POST');if($('tiep'))$('tiep').onclick=()=>lam(DA('/tiep'),'POST')}
-function ve1(){$('tha').hidden=!!d;$('tieng').closest('.hang').hidden=!!d;$('mau').hidden=!d;if(d){const u=`/api/du-an/${d.ma}/tep/${d.mau}`;if($('mau').getAttribute('src')!=u)$('mau').src=u}else $('mau').removeAttribute('src')}
+const chuaCo=()=>cd.tu_dong&&(!d||d.dang_chay&&d.viec=='phan_tich');
+function dsGiong(o,t){const ds=(G||[]).some(g=>g.ten==t)||t=='khong'||!t?G||[]:[{ten:t},...(G||[])];o.innerHTML=[{ten:'khong'},...ds].map(g=>`<option value="${e(g.ten)}">${e(tg(g.ten))}</option>`).join('');o.value=t}
+function ve1(){$('truoc').hidden=!chuaCo();
+ if(chuaCo()&&!sanYc){sanYc=true;$('yc1').value=d?.yeu_cau||'';dsGiong($('gi1'),d?d.giong:cd.giong);layG().then(()=>G&&dsGiong($('gi1'),$('gi1').value))}
+ $('tha').hidden=!!d;$('tieng').closest('.hang').hidden=!!d;$('mau').hidden=!d;if(d){const u=`/api/du-an/${d.ma}/tep/${d.mau}`;if($('mau').getAttribute('src')!=u)$('mau').src=u}else $('mau').removeAttribute('src')}
 const I={chep:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2"/></svg>',xoa:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>'};
 let cu='';
 async function ve0(){clearTimeout(hen);if(!nha)return;let ds;try{ds=await goi('du-an')}catch(x){loi=x.message;ve();hen=setTimeout(ve0,4000);return}
@@ -106,7 +123,7 @@ async function ve0(){clearTimeout(hen);if(!nha)return;let ds;try{ds=await goi('d
  return `<article><button class="bia" data-da="${x.ma}" aria-label="Mở ${e(x.ten)}">${/\.(jpe?g|png|webp)$/i.test(x.bia)?`<img src="${u}" alt="" loading="lazy">`:x.bia?`<video src="${u}#t=0.5" muted preload="metadata"></video>`:''}</button><div class="duoi"><b title="${e(x.ten)}">${e(x.ten)}</b><div class="hang"><span class="mo">${x.dang_chay?e(x.buoc||'Đang chạy')+(n?` ${Math.min(a+1,n)}/${n}`:''):x.trang_thai=='loi'?'<span class="do">Bị lỗi</span>':`${x.so_canh} cảnh · ${x.so_ban} bản xuất`}</span><button class="icon" data-nb="${x.ma}" title="Nhân bản" aria-label="Nhân bản ${e(x.ten)}" ${x.dang_chay?'disabled':''}>${I.chep}</button><button class="icon do" data-xd="${x.ma}" data-ten="${e(x.ten)}" title="Xóa" aria-label="Xóa ${e(x.ten)}" ${x.dang_chay?'disabled':''}>${I.xoa}</button><button data-da="${x.ma}">Mở</button></div></div></article>`}).join(''):'<p class="mo">Chưa có dự án nào.</p>'}
  if(ds.some(x=>x.dang_chay))hen=setTimeout(ve0,2500)}
 // #  : các dự án,  #moi : tạo dự án,  #<mã> : mở dự án
-async function di(){const h=location.hash.slice(1);if(d&&!nha&&h==d.ma)return;luot++;clearTimeout(hen);loi='';nhap={};mo.clear();moC=false;ve_='';
+async function di(){const h=location.hash.slice(1);if(d&&!nha&&h==d.ma)return;luot++;clearTimeout(hen);loi='';nhap={};mo.clear();moC=false;ve_='';sanYc=false;clearTimeout(henYc);
  if(!h||h=='moi'){nha=!h;d=null;buoc=1;ve();if(nha)ve0();return}
  try{const x=await goi('du-an/'+h);if(location.hash.slice(1)!=h)return;d=x;nha=false;buoc=hop();ve();theo()}catch(x){d=null;nha=true;loi=x.message;ve();ve0()}}
 // ô chọn giọng: gõ (không cần dấu) để tìm trong các giọng VieNeu
@@ -135,7 +152,7 @@ function ve2(){const k=d.dang_chay?'disabled':'',co=Object.keys(d.chung).length&
 <div class="hang"><label><input type="checkbox" id="pc" ${d.giu_phong_cach?'checked':''} ${k}>Giữ phong cách</label><label><input type="checkbox" id="cd" ${d.giu_chuyen_dong?'checked':''} ${k}>Giữ chuyển động</label>
 <div class="hang"><div class="cg"><input type="text" id="gi" role="combobox" aria-label="Giọng đọc" aria-expanded="false" aria-controls="dsg" autocomplete="off" placeholder="${e(tg(d.giong))}" ${k}><ul id="dsg" role="listbox" hidden></ul></div><button id="nghe" ${d.giong=='khong'?'hidden':''}>${am?'Dừng nghe':'Nghe thử'}</button></div></div>
 <div class="hang"><button id="ta" ${k}>Thêm ảnh</button>${d.anh_tai_len.map(a=>`<span class="the">${e(a)}<button data-xa="${e(a)}" aria-label="Bỏ ${e(a)}" ${k}>✕</button></span>`).join('')}<button id="lap" class="day ${co?'':'chinh'}" ${k}>${co?'Lập lại kế hoạch':'Lập kế hoạch'}</button></div>
-${co?`${hieu(k)}<ol class="ds">${d.canh.map(c=>canh(c,k)).join('')}</ol><div class="hang"><button id="tao" class="chinh day" ${k}>Tạo video</button></div>`:''}`;
+${co?`${hieu(k)}<ol class="ds">${d.canh.map(c=>canh(c,k)).join('')}</ol><div class="hang"><button id="tao" class="chinh day" ${k}>Tạo video</button></div>`:''}${cd.tu_dong?'<p class="mo">Tự động đang bật: lập kế hoạch xong máy tạo video luôn.</p>':''}`;
  const g=()=>({yeu_cau:$('yc').value,giong:d.giong,giu_phong_cach:$('pc').checked,giu_chuyen_dong:$('cd').checked});
  const nho=()=>{const{giong,...x}=g();nhap=x;Object.assign(d,x)};for(const i of['yc','pc','cd'])$(i).oninput=nho;
  oGiong(t=>{nho();delete nhap.giong;lam(DA('/giong'),'PATCH',{giong:t})});if(!G)layG().then(()=>{if(G&&$('gi'))$('gi').placeholder=tg(d.giong)});
@@ -162,7 +179,7 @@ function ve3(){const k=d.dang_chay?'disabled':'',lai=k?[]:d.canh.filter(c=>c.co_
  for(const s of chon)if(!lai.includes(s))chon.delete(s);
  $('b3').innerHTML=`${d.co_video&&!d.dang_chay?`<video controls playsinline src="${T('xuat/'+(d.xem||'video.mp4'))}"></video>${d.ban_xuat.length>1?`<div class="hang" style="justify-content:center"><select id="ban" aria-label="Bản xuất">${d.ban_xuat.map((b,i)=>`<option value="${b}" ${(d.xem||d.ban_xuat.at(-1))==b?'selected':''}>Bản ${i+1}${i==d.ban_xuat.length-1?' (mới nhất)':''}</option>`).join('')}</select></div>`:''}<div class="hang" style="justify-content:center"><a class="nut chinh" href="${T('xuat/'+(d.xem||'video.mp4'),'&tai=1')}">Tải MP4</a><button id="cc">Mở thư mục cho CapCut</button></div>`:''}
 ${!k&&d.canh.length?`<div class="hang chonlai"><button id="laiTatCa">Làm lại tất cả</button>${dor.length?`<button id="chondo">Chọn hết cảnh đỏ</button>`:''}${lai.length?`<button id="lamlai" class="chinh day" ${chon.size?'':'disabled'}>${chon.size?`Làm lại ${chon.size} cảnh`:'Chọn cảnh để làm lại'}</button>`:''}</div>`:''}
-<div class="luoi">${d.canh.map(c=>`<div>${c.co_clip?`<video src="${T(`canh/${String(c.so).padStart(2,'0')}/clip.mp4`,'&c='+(c.xong?1:0))}#t=0.5" muted preload="metadata" style="width:100%;aspect-ratio:3/4;object-fit:cover" aria-label="Cảnh ${c.so}"></video>`:c.co_anh?`<img src="${T(`canh/${String(c.so).padStart(2,'0')}/anh.png`)}" alt="Ảnh cảnh ${c.so}">`:'<i></i>'}<span class="mo">Cảnh ${c.so}${c.loi_bao?' <span class="do">lỗi</span>':''}${hong(c)?`<br><span class="do">${e(c.chua_dat)}</span>`:''}</span>${hong(c)&&!k?`<button data-vd="${c.so}">Vẫn dùng</button>`:''}${(c.co_clip||hong(c))&&!k?`<button data-ll="${c.so}" aria-pressed="${chon.has(c.so)}">${chon.has(c.so)?'✓ ':''}Làm lại</button>`:''}</div>`).join('')}</div>`;
+<div class="luoi">${d.canh.map(c=>`<div>${c.co_clip?`<video src="${T(`canh/${String(c.so).padStart(2,'0')}/clip.mp4`,'&c='+(c.xong?1:0))}#t=0.5" muted preload="metadata" style="width:100%;aspect-ratio:3/4;object-fit:cover" aria-label="Cảnh ${c.so}"></video>`:c.co_anh?`<img src="${T(`canh/${String(c.so).padStart(2,'0')}/anh.png`)}" alt="Ảnh cảnh ${c.so}">`:'<i></i>'}<span class="mo">Cảnh ${c.so}${c.loi_bao?' <span class="do">lỗi</span>':''}${hong(c)||c.tu_nhan?`<br><span class="do">${e(c.chua_dat)}</span>`:''}</span>${hong(c)&&!k?`<button data-vd="${c.so}">Vẫn dùng</button>`:''}${(c.co_clip||hong(c))&&!k?`<button data-ll="${c.so}" aria-pressed="${chon.has(c.so)}">${chon.has(c.so)?'✓ ':''}Làm lại</button>`:''}</div>`).join('')}</div>`;
  if($('ban'))$('ban').onchange=ev=>{d.xem=ev.target.value;ve()};
  if($('chondo'))$('chondo').onclick=()=>{dor.forEach(s=>chon.add(s));ve()};
  if($('lamlai'))$('lamlai').onclick=()=>guiLai([...chon]);
@@ -174,7 +191,7 @@ ${!k&&d.canh.length?`<div class="hang chonlai"><button id="laiTatCa">Làm lại 
  };
  if($('cc'))$('cc').onclick=()=>lam(DA('/capcut'),'POST')}
 document.addEventListener('click',ev=>{const t=ev.target.closest('button,video');if(!t)return;const s=t.dataset;
- if('nha' in s)location.hash='';else if('moi' in s)location.hash='moi';else if(s.da)location.hash=s.da;
+ if('nha' in s)location.hash='';else if('cd' in s)moCaiDat();else if('moi' in s)location.hash='moi';else if(s.da)location.hash=s.da;
  else if(s.nb){t.disabled=true;loi='';goi(`du-an/${s.nb}/nhan-ban`,'POST').catch(x=>{loi=x.message;cu=''}).then(()=>{ve();ve0()})}
  else if(s.xd){if(confirm(`Xóa hẳn dự án "${s.ten}"? Clip và video của dự án sẽ mất, không lấy lại được.`)){loi='';goi('du-an/'+s.xd,'DELETE').catch(x=>loi=x.message).then(()=>{ve();ve0()})}}
  else if(s.b){buoc=+s.b;ve()} else if(s.mo){mo.has(+s.mo)?mo.delete(+s.mo):mo.add(+s.mo);ve()}else if(s.xa)lam(DA('/anh?ten='+encodeURIComponent(s.xa)),'DELETE');
@@ -185,14 +202,20 @@ document.addEventListener('change',ev=>{const t=ev.target,s=t.dataset;
  else if(s.sp)lam(DA('/canh/'+s.sp),'PATCH',{co_san_pham:t.checked});
  else if(s.ct)lam(DA('/chot'),'PATCH',{[s.ct]:t.tagName=='TEXTAREA'?t.value.split('\n'):t.value});
  else if(s.f)lam(DA('/canh/'+s.so),'PATCH',{[s.f]:s.f=='dong'?t.value.split('\n'):t.value})});
-const gui=f=>{if(!f)return;$('tha').textContent='Đang chép video';lam(`du-an?ten=${encodeURIComponent(f.name)}&tieng=${$('tieng').value}`,'PUT',f).then(()=>$('tha').textContent='Thả video mẫu vào đây')};
+const gui=f=>{if(!f)return;const co=cd.tu_dong;$('tha').textContent='Đang chép video';lam(`du-an?ten=${encodeURIComponent(f.name)}&tieng=${$('tieng').value}`,'PUT',f).then(()=>{$('tha').textContent='Thả video mẫu vào đây';if(co&&d&&!loi)guiYc()})};
+const guiYc=()=>{clearTimeout(henYc);if(d&&chuaCo())lam(DA('/yeu-cau'),'PATCH',{yeu_cau:$('yc1').value,giong:$('gi1').value})};
+$('yc1').oninput=()=>{clearTimeout(henYc);henYc=setTimeout(guiYc,700)};$('yc1').onchange=guiYc;$('gi1').onchange=guiYc;
+function moCaiDat(){const t=cd.giong;$('cdTu').checked=cd.tu_dong;$('cdSua').value=cd.sua_kich_ban;$('cdAnh').value=cd.so_anh;$('cdLoi').hidden=true;dsGiong($('cdGiong'),t);
+ $('caiDat').showModal();layG().then(()=>{if(G)dsGiong($('cdGiong'),$('cdGiong').value)})}
+$('cdHuy').onclick=()=>$('caiDat').close();
+$('cdLuu').onclick=async()=>{const b=$('cdLuu');b.disabled=true;try{cd=await goi('cai-dat','PATCH',{tu_dong:$('cdTu').checked,sua_kich_ban:+$('cdSua').value,so_anh:+$('cdAnh').value,giong:$('cdGiong').value});$('caiDat').close();if(!d&&sanYc)dsGiong($('gi1'),cd.giong);ve()}catch(x){$('cdLoi').textContent=x.message;$('cdLoi').hidden=false}b.disabled=false};
 $('tha').onclick=()=>$('fv').click();$('fv').onchange=ev=>{gui(ev.target.files[0]);ev.target.value=''};
 addEventListener('dragover',ev=>{ev.preventDefault();$('tha').classList.add('vao')});addEventListener('dragleave',()=>$('tha').classList.remove('vao'));
 addEventListener('drop',ev=>{ev.preventDefault();$('tha').classList.remove('vao');if(!nha&&!d)gui(ev.dataTransfer.files[0])});
 $('fa').onchange=async ev=>{const fs=[...ev.target.files];ev.target.value='';for(const f of fs){await lam(DA('/anh?ten='+encodeURIComponent(f.name)),'PUT',f);if(loi)break}};
 $('fc').onchange=ev=>{const f=ev.target.files[0];ev.target.value='';if(f)lam(DA(`/canh/${soClip}/clip?ten=${encodeURIComponent(f.name)}`),'PUT',f)};
 addEventListener('hashchange',di);$('ten').onchange=()=>lam(DA(),'PATCH',{ten:$('ten').value});$('ten').onkeydown=ev=>{if(ev.key=='Enter')ev.target.blur()};
-(async()=>{try{may=await goi('may')}catch(x){loi=x.message}di()})();
+(async()=>{try{[may,cd]=await Promise.all([goi('may'),goi('cai-dat')])}catch(x){loi=x.message}di()})();
 </script>
 </body>
 </html>

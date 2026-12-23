@@ -38,15 +38,16 @@ class DuAn:
         self.da = json.loads(f.read_text(encoding="utf-8"))
         self.da["giong"] = make_voice.VIENEU_VOICES.get(self.da["giong"], self.da["giong"])  # dự án cũ ghi nu / nam
         self._dung = threading.Event()
+        self.ban_giu: dict[tuple[int, str], str] = {}  # (số cảnh, tên file) -> lỗi của bản đang cất trong canh/<số>/giu
 
     @classmethod
-    def moi(cls, ten: str, tieng: str) -> "DuAn":
+    def moi(cls, ten: str, tieng: str, giong: str = make_voice.VIENEU_VOICES["nu"]) -> "DuAn":
         ma = time.strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(2)
         goc = kho() / ma
         goc.mkdir(parents=True)
         da = {"ma": ma, "ten": Path(ten).stem[:60], "luc": time.time(), "tieng": tieng, "trang_thai": "moi", "viec": "",
               "buoc": "", "tien": [0, 0], "loi": "", "yeu_cau": "", "giu_phong_cach": True, "giu_chuyen_dong": True,
-              "giong": make_voice.VIENEU_VOICES["nu"], "canh": [], "chung": {}, "chu_y": []}
+              "giong": giong, "canh": [], "chung": {}, "chu_y": []}
         (goc / "du_an.json").write_text(json.dumps(da, ensure_ascii=False), encoding="utf-8")
         return cls(ma)
 
@@ -164,7 +165,9 @@ class DuAn:
 
     def bo_ket_qua(self, canh: dict, ca_anh: bool) -> None:
         """Bỏ dấu đạt / chưa đạt của lần kiểm trước."""
-        for k in ("chua_dat", "nhac", "chap_nhan", "clip_dat", "chua_kiem", "du_phong", *(["anh_dat"] if ca_anh else [])):
+        for ten in ("clip.mp4", *(["anh.png"] if ca_anh else [])):
+            self.ban_giu.pop((canh["so"], ten), None)
+        for k in ("chua_dat", "nhac", "chap_nhan", "clip_dat", "chua_kiem", "du_phong", "tu_nhan", *(["anh_dat"] if ca_anh else [])):
             canh.pop(k, None)
         canh.update(xong=False, loi_bao="")
 

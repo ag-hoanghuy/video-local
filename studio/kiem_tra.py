@@ -10,15 +10,19 @@ import numpy as np
 from studio import may
 
 
+DAU_CANH = 1.5  # giây
+
+
 def khung_nho(video: Path, giay: float, n: int = 8) -> np.ndarray:
-    r = subprocess.run(["ffmpeg", "-v", "error", "-i", str(video), "-vf", f"fps={n / max(giay, 0.1):.4f},scale=48:48,format=gray",
+    """n khung hình cỡ nhỏ, cách đều trong `giay` giây đầu của clip."""
+    r = subprocess.run(["ffmpeg", "-v", "error", "-t", f"{giay:.3f}", "-i", str(video), "-vf", f"fps={n / max(giay, 0.1):.4f},scale=48:48,format=gray",
                         "-f", "rawvideo", "-"], capture_output=True, stdin=subprocess.DEVNULL, creationflags=may.KHONG_CUA_SO)
     d = np.frombuffer(r.stdout, np.uint8)
     return d[: len(d) // 2304 * 2304].reshape(-1, 48, 48).astype(float)
 
 
-def loi_clip(video: Path, giay: float, rong: int, cao: int, xet_dung_hinh: bool = True) -> str:
-    """Câu báo lỗi, rỗng nếu đạt."""
+def loi_clip(video: Path, giay: float, rong: int, cao: int, xet_dung_hinh: bool = True, do_hoa: bool = False) -> str:
+    """Câu báo lỗi, rỗng nếu đạt. Đồ họa hay hiện ra ở đầu cảnh rồi đứng cho người xem đọc, nên xem kỹ cả đoạn đầu."""
     t = may.thong_tin(video)
     if abs(t["dai"] - giay) > 0.12:
         return f"dài {t['dai']:.1f} giây, cần {giay:.1f}"
@@ -29,9 +33,13 @@ def loi_clip(video: Path, giay: float, rong: int, cao: int, xet_dung_hinh: bool 
         return "không đọc được hình"
     if np.mean((k.mean(axis=(1, 2)) < 8) & (k.std(axis=(1, 2)) < 4)) > 0.5:
         return "hình bị đen"
-    if xet_dung_hinh and len(k) > 2 and np.abs(np.diff(k, axis=0)).mean() < 0.05:
+    if xet_dung_hinh and dung_im(k) and not (do_hoa and not dung_im(khung_nho(video, min(giay, DAU_CANH)))):
         return "hình đứng im"
     return ""
+
+
+def dung_im(k: np.ndarray) -> bool:
+    return len(k) > 2 and np.abs(np.diff(k, axis=0)).mean() < 0.05
 
 
 def khung_xem(video: Path, thu_muc: Path, giay: float) -> list[Path]:

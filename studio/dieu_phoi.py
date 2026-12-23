@@ -15,19 +15,21 @@ import time
 import traceback
 from pathlib import Path
 
-from studio import cong_cu, ke_hoach, kiem_hinh, kiem_tra, may
+from studio import cai_dat, cong_cu, ke_hoach, kiem_hinh, kiem_tra, may
 from studio.cong_cu import wan
 from studio.du_an import DuAn, kho
-from studio.may import GOC, DaDung, LoiStudio
+from studio.may import GOC, DaDung, LoiStudio, QwenHong
 
 import make_voice
 
 LAM_LAI = 2  # số lần tự làm lại khi máy báo lỗi hoặc ảnh chuẩn chưa đúng
-SO_ANH, LAM_LAI_ANH = 3, 1  # mỗi cảnh vẽ mấy ảnh để Qwen chọn, và vẽ lại cả lượt mấy lần khi không ảnh nào đạt
+LAM_LAI_ANH = 1  # vẽ lại cả lượt mấy lần khi không ảnh nào đạt; mỗi lượt vẽ mấy ảnh thì theo Cài đặt
 LAM_LAI_CLIP = 1  # clip mất vài phút mỗi cảnh nên chỉ tự làm lại một lần
 TEN_BUOC = {"survey": "Tìm cảnh", "cut_check": "Tìm cảnh", "local": "Đo từng cảnh", "look": "Xem từng cảnh",
             "look_again": "Xem lại cảnh bị sót", "voices": "Tách giọng", "speech": "Chép lời", "frames": "Xuất khung hình", "finish": "Tổng hợp"}
 CHO_QWEN = 300  # giây chờ mỗi câu khi phân tích
+XONG = {"phan_tich": "cho_yeu_cau", "lap": "ke_hoach", "tao": "xong"}
+QWEN_THU_LAI = 2  # chế độ tự động: Qwen trả lời hỏng thì tự chạy tiếp bước đó mấy lần rồi mới dừng
 
 
 class DieuPhoi:
@@ -84,21 +86,47 @@ class DieuPhoi:
     def _chay(self) -> None:
         while True:
             d, viec = self._hang.get()
-            t0 = time.time()
-            try:
+            while viec:
+                viec = self._mot_buoc(d, viec)
+
+    def _mot_buoc(self, d: DuAn, viec: str) -> str:
+        """Làm một bước, trả bước kế tiếp nếu chế độ tự động làm luôn được, không thì rỗng."""
+        t0 = time.time()
+        try:
+            for lan in range(QWEN_THU_LAI + 1):
                 if d.dung():
                     raise DaDung
-                {"phan_tich": phan_tich, "lap": lap, "tao": tao}[viec](d)
-                xong = {"phan_tich": "cho_yeu_cau", "lap": "ke_hoach", "tao": "xong"}[viec]
-                d.luu(trang_thai=xong, buoc="", tien=[0, 0], mat=round(time.time() - t0))
-            except DaDung:
-                d.luu(trang_thai="dung", buoc="", tien=[0, 0])
-            except LoiStudio as exc:
-                d.luu(trang_thai="loi", loi=str(exc), buoc="")
-            except Exception as exc:
-                with d.nhat_ky.open("a", encoding="utf-8") as fh:
-                    traceback.print_exc(file=fh)
-                d.luu(trang_thai="loi", loi=f"Lỗi: {str(exc)[:200]}", buoc="")
+                try:
+                    {"phan_tich": phan_tich, "lap": lap, "tao": tao}[viec](d)
+                    break
+                except QwenHong as exc:
+                    if lan == QWEN_THU_LAI or not cai_dat.doc()["tu_dong"]:
+                        raise
+                    ghi(d, f"tự chạy lại bước {viec}: {exc}")
+            sau = buoc_sau(d, viec) if cai_dat.doc()["tu_dong"] else ""
+            if sau:  # không qua trạng thái nghỉ, để trang web vẫn theo dõi tiếp và nút Dừng vẫn dừng được
+                d.luu(trang_thai=sau, viec=sau, chi_lam=[], buoc="Đang chờ", tien=[0, 0], mat=round(time.time() - t0))
+            else:
+                d.luu(trang_thai=XONG[viec], buoc="", tien=[0, 0], mat=round(time.time() - t0))
+            return sau
+        except DaDung:
+            d.luu(trang_thai="dung", buoc="", tien=[0, 0])
+        except LoiStudio as exc:
+            d.luu(trang_thai="loi", loi=str(exc), buoc="")
+        except Exception as exc:
+            with d.nhat_ky.open("a", encoding="utf-8") as fh:
+                traceback.print_exc(file=fh)
+            d.luu(trang_thai="loi", loi=f"Lỗi: {str(exc)[:200]}", buoc="")
+        return ""
+
+
+def buoc_sau(d: DuAn, viec: str) -> str:
+    return {"phan_tich": "lap" if d.da["yeu_cau"].strip() else "", "lap": "tao"}.get(viec, "")
+
+
+def ghi(d: DuAn, cau: str) -> None:
+    with d.nhat_ky.open("a", encoding="utf-8") as fh:
+        fh.write(cau + "\n")
 
 
 # ------------------------------------------------------------------ 1. phân tích
@@ -182,7 +210,7 @@ def lap(d: DuAn) -> None:
     d.luu(buoc="Hiểu yêu cầu")
     nhap = copy.deepcopy(d.da)  # viết xong hết mới thay kế hoạch cũ, lỗi giữa chừng thì không để lại kế hoạch dở
     with may.nho_cau_tra_loi(d.goc / "ke_hoach_do.json"):  # lỗi giữa chừng thì lần sau viết tiếp từ đợt đang dở
-        ke_hoach.lap(nhap, d.dung, tien, bool(d.da.get("giu_chot")))
+        ke_hoach.lap(nhap, d.dung, tien, bool(d.da.get("giu_chot")), cai_dat.doc()["sua_kich_ban"])
     d.luu(canh=nhap["canh"], chung=nhap["chung"], chot=nhap["chot"], giu_chot=False,
           **({} if d.da.get("ten_rieng") else {"ten": nhap["ten"]}))
     for c in d.da["canh"]:
@@ -198,9 +226,29 @@ def da_lam(d: DuAn, c: dict) -> bool:
 
 def bo_ban_hong(d: DuAn, c: dict) -> None:
     """Bỏ thứ vừa bị chấm chưa đạt để làm lại: clip hỏng thì giữ ảnh, ảnh hỏng thì vẽ lại."""
-    nhac = c.get("nhac", "")
-    d.xoa_clip(c, ca_anh=not d.clip(c).is_file())
+    nhac, p = c.get("nhac", ""), d.clip(c)
+    if not p.is_file():
+        p = d.thu_muc(c) / "anh.png"
+    if p.is_file() and c.get("chua_dat"):  # cất lại: chế độ tự động có thể cần nếu bản làm lại còn tệ hơn
+        (d.thu_muc(c) / "giu").mkdir(exist_ok=True)
+        shutil.copyfile(p, d.thu_muc(c) / "giu" / p.name)
+    loi = c.get("chua_dat") if p.is_file() else ""
+    d.xoa_clip(c, ca_anh=p.name == "anh.png")
     c["nhac"] = nhac
+    if loi:
+        d.ban_giu[c["so"], p.name] = loi
+
+
+def nhan_ban_tot(d: DuAn, c: dict, ten: str) -> bool:
+    """Chế độ tự động, hết lượt mà cảnh vẫn chưa đạt: nhận bản ít lỗi nhất rồi đi tiếp. Không có bản nào thì trả False."""
+    p, cu = d.thu_muc(c) / ten, d.ban_giu.get((c["so"], ten))
+    if cu and (not p.is_file() or not c.get("chua_dat") or cu.count(";") < c["chua_dat"].count(";")):
+        shutil.copyfile(d.thu_muc(c) / "giu" / ten, p)
+        c["chua_dat"] = cu
+    if not p.is_file():
+        return False
+    c.update(chap_nhan=True, tu_nhan=True, loi_bao="")
+    return True
 
 
 def mo_ta(c: dict, clip: bool) -> str:
@@ -299,14 +347,15 @@ def ve_goc(d: DuAn, kiem: bool) -> None:
 
 def ve_anh(d: DuAn, can: list[dict], ds: dict, kiem: bool) -> None:
     """Vẽ hết ảnh rồi mới kiểm hết, để card chỉ phải đổi model một lần mỗi vòng. Cảnh chưa đạt thì vẽ lại.
-    Có Qwen thì mỗi cảnh vẽ SO_ANH ảnh để chọn: vẽ ảnh nhanh hơn làm clip nhiều, mà ảnh hỏng thì clip hỏng theo."""
+    Có Qwen thì mỗi cảnh vẽ vài ảnh để chọn: vẽ ảnh nhanh hơn làm clip nhiều, mà ảnh hỏng thì clip hỏng theo."""
+    so_anh = cai_dat.doc()["so_anh"] if kiem else 1
     for lan in range(LAM_LAI_ANH + 1):
         can = [c for c in can if not c.get("anh_dat") and not (c.get("chap_nhan") and (d.thu_muc(c) / "anh.png").is_file())]
         for i, c in enumerate(can):
             d.luu(buoc="Vẽ lại ảnh chưa đạt" if lan else "Vẽ ảnh", tien=[i, len(can)])
             if c.get("chua_dat"):
                 bo_ban_hong(d, c)
-            thu(d, c, lambda c=c: cong_cu.nap(ds[c["cong_cu"]]).chuan_bi(c, d, SO_ANH if kiem else 1))
+            thu(d, c, lambda c=c: cong_cu.nap(ds[c["cong_cu"]]).chuan_bi(c, d, so_anh))
         can = [c for c in can if not c["loi_bao"]]
         if not (can and kiem):
             return
@@ -372,7 +421,16 @@ def tao(d: DuAn) -> None:
         may.nha_ollama()
         ve_goc(d, kiem)
         ve_anh(d, [c for c in ai if not d.clip(c).is_file()], ds, kiem)
+        if cai_dat.doc()["tu_dong"]:
+            for c in ai:
+                if not d.clip(c).is_file() and not c.get("chap_nhan") and (c.get("chua_dat") or c["loi_bao"]):
+                    nhan_ban_tot(d, c, "anh.png")
+            d.luu()
     lam_clip(d, [c for c in con if not c.get("chua_dat") or c.get("chap_nhan") or d.clip(c).is_file()], ds, kiem)
+    if cai_dat.doc()["tu_dong"]:
+        for c in con:
+            if not c["xong"] and c["cong_cu"] != "tai_len":
+                c["xong"] = nhan_ban_tot(d, c, "clip.mp4")
     d.luu(chi_lam=[])  # làm hết lượt đã chọn; dừng giữa chừng thì chưa tới đây nên Tiếp tục vẫn làm đúng các cảnh đó
     hong = [c["so"] for c in d.da["canh"] if not c["xong"]]
     if hong:
@@ -398,6 +456,12 @@ def tao(d: DuAn) -> None:
     chua = [str(c["so"]) for c in d.da["canh"] if c.get("chua_kiem")]
     if chua:
         d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(chua)}: Qwen chưa kiểm được hình, tự xem lại."])
+    tam = [str(c["so"]) for c in d.da["canh"] if c.get("tu_nhan")]
+    if tam:
+        d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(tam)} làm mãi chưa đúng hẳn, máy dùng tạm bản tốt nhất. Chưa ưng thì chọn Làm lại."])
+    loi_van = [str(c["so"]) for c in d.da["canh"] if c.get("canh_bao")]
+    if loi_van and cai_dat.doc()["tu_dong"]:
+        d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(loi_van)}: kịch bản sửa nhiều lần chưa đạt, xem lại ở bước Sáng tạo."])
 
 
 def thu(d: DuAn, c: dict, viec) -> None:
@@ -424,7 +488,7 @@ def thu(d: DuAn, c: dict, viec) -> None:
 def lam_canh(d: DuAn, c: dict, cc) -> None:
     c["xong"] = False
     cc.lam(c, d)
-    loi = kiem_tra.loi_clip(d.clip(c), d.giay_canh(c), d.da["rong"], d.da["cao"], c["cong_cu"] != "tai_len")
+    loi = kiem_tra.loi_clip(d.clip(c), d.giay_canh(c), d.da["rong"], d.da["cao"], c["cong_cu"] != "tai_len", c["cong_cu"] == "code")
     if loi:
         d.clip(c).unlink()
         for p in d.thu_muc(c).glob("phan_*"):

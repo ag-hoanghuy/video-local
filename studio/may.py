@@ -31,6 +31,14 @@ class LoiStudio(RuntimeError):
     """Lỗi có câu báo dễ hiểu cho người dùng."""
 
 
+class QwenHong(LoiStudio):
+    """Ollama vẫn chạy nhưng câu trả lời không dùng được. `dut`: đoạn chữ đã viết khi bị cắt giữa chừng."""
+
+    def __init__(self, cau: str, dut: str = ""):
+        super().__init__(cau)
+        self.dut = dut
+
+
 class DaDung(Exception):
     """Người dùng bấm Dừng."""
 
@@ -197,8 +205,8 @@ def nho_cau_tra_loi(file: Path):
 
 
 def hoi_qwen(he_thong: str, cau: str, khuon: dict, kiem=lambda d: None, dung=lambda: False, lan: int = 3,
-             anh: list[Path] = (), nong: float = 0.6) -> dict:
-    """Hỏi Qwen, bắt trả JSON theo khuôn; `kiem` ném ValueError nếu nội dung chưa đạt thì hỏi lại."""
+             anh: list[Path] = (), nong: float = 0.6, toi_da: int = 0) -> dict:
+    """Hỏi Qwen, bắt trả JSON theo khuôn; `kiem` ném ValueError nếu nội dung chưa đạt thì hỏi lại. `toi_da`: cắt khi viết quá số token này."""
     khoa = hashlib.sha1(json.dumps([model_qwen(), he_thong, cau, khuon], ensure_ascii=False).encode()).hexdigest()
     if _so_tay and not anh and khoa in _so_tay[1]:
         d = _so_tay[1].pop(khoa)  # chỉ dùng một lần: hỏi lại y câu này là vì cần câu trả lời khác
@@ -217,7 +225,7 @@ def hoi_qwen(he_thong: str, cau: str, khuon: dict, kiem=lambda d: None, dung=lam
         try:
             r = requests.post(ollama_url() + "/api/chat", timeout=900, json={
                 "model": model_qwen(), "messages": tin, "stream": False, "think": False, "format": khuon,
-                "keep_alive": "5m", "options": {"num_ctx": NHO, "temperature": nong + 0.1 * i}})
+                "keep_alive": "5m", "options": {"num_ctx": NHO, "temperature": nong + 0.1 * i, **({"num_predict": toi_da} if toi_da else {})}})
         except requests.Timeout:
             raise LoiStudio("Qwen trả lời quá lâu. Thử lại.") from None
         except requests.RequestException:
@@ -240,5 +248,5 @@ def hoi_qwen(he_thong: str, cau: str, khuon: dict, kiem=lambda d: None, dung=lam
         except (ValueError, KeyError, TypeError) as exc:
             loi = "câu trả lời bị đứt vì quá dài, viết ngắn lại" if tra.get("done_reason") == "length" else str(exc)[:200] or exc.__class__.__name__
     if dut:
-        raise LoiStudio(f"Qwen trả lời bị đứt giữa chừng sau {lan} lần, không phải do yêu cầu của bạn. Bấm Tiếp tục để chạy lại từ đoạn này.")
-    raise LoiStudio(f"Qwen viết chưa đạt sau {lan} lần ({loi}). Bấm Tiếp tục để thử lại, hoặc sửa yêu cầu rồi lập lại.")
+        raise QwenHong(f"Qwen trả lời bị đứt giữa chừng sau {lan} lần, không phải do yêu cầu của bạn. Bấm Tiếp tục để chạy lại từ đoạn này.", chu)
+    raise QwenHong(f"Qwen viết chưa đạt sau {lan} lần ({loi}). Bấm Tiếp tục để thử lại, hoặc sửa yêu cầu rồi lập lại.")
