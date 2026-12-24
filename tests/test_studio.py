@@ -1021,9 +1021,9 @@ def test_cai_dat(moi_truong, monkeypatch):
     web, _, cf, tmp = moi_truong
     assert web.get("/api/cai-dat").json() == cai_dat.MAC_DINH and not cai_dat.MAC_DINH["tu_dong"]
     monkeypatch.setattr(giong, "_ds", [giong.tach("Đức Trí — Nam · Nam · x")])
-    moi = {"tu_dong": False, "sua_kich_ban": 3, "so_anh": 1, "wan": "5b", "ve": "flux", "qwen_viet": "8b", "giong": "Đức Trí"}
+    moi = {"tu_dong": False, "sua_kich_ban": 3, "so_anh": 1, "wan": "5b", "ve": "flux", "qwen_viet": "8b", "qwen_xem": "35b", "giong": "Đức Trí"}
     assert web.patch("/api/cai-dat", json=moi).json() == moi == cai_dat.doc()
-    for sai_ in ({"so_anh": 99}, {"so_anh": True}, {"tu_dong": 1}, {"sua_kich_ban": "5"}, {"wan": "99b"}, {"qwen_viet": "7b"}):
+    for sai_ in ({"so_anh": 99}, {"so_anh": True}, {"tu_dong": 1}, {"sua_kich_ban": "5"}, {"wan": "99b"}, {"qwen_viet": "7b"}, {"qwen_xem": "7b"}):
         assert web.patch("/api/cai-dat", json=sai_).status_code == 400
     assert web.patch("/api/cai-dat", json={"giong": "Ai Đó"}).status_code == 409
     assert cai_dat.doc() == moi and gui_mau(web, tmp)["giong"] == "Đức Trí"
@@ -1255,11 +1255,12 @@ VIET = may.VIET["35b"]
 
 @pytest.fixture
 def viet_moi():
-    may._viet_hong.clear()
-    may._viet_sai.clear()
+    ds = (may._viet_hong, may._viet_sai, may._xem_hong, may._xem_sai)
+    for x in ds:
+        x.clear()
     yield
-    may._viet_hong.clear()
-    may._viet_sai.clear()
+    for x in ds:
+        x.clear()
 
 
 def test_model_viet_chi_dung_de_viet(moi_truong, viet_moi):
@@ -1307,6 +1308,79 @@ def test_model_viet_hong(monkeypatch, tmp_path, viet_moi, loi, bo_luon):
     may._viet_hong.clear()
     with pytest.raises(may.LoiStudio):  # Ollama tắt thì phải báo, không đổi model
         may.viet_qwen("a", "b", {})
+
+
+def test_chon_35b_xem_hinh_thi_lam_het(moi_truong, monkeypatch, viet_moi):
+    web, q, _, tmp = moi_truong
+    web.patch("/api/cai-dat", json={"qwen_xem": "35b"})
+    env = []
+    goc = may.chay
+    monkeypatch.setattr(may, "chay", lambda *a, **k: env.append(k.get("env") or {}) or goc(*a, **k))
+    d = den_ke_hoach(web, tmp)
+    e = next(x for x in env if "REA_VLM_MODEL" in x)
+    assert e["REA_VLM_MODEL"] == f"{VIET},{may.model_qwen()}" and int(e["REA_VLM_TIMEOUT"]) == dieu_phoi.CHO_QWEN_LON
+    web.post(f"/api/du-an/{d['ma']}/tao")
+    d = cho(web, d["ma"])
+    assert d["trang_thai"] == "xong", d["loi"]
+    xem = [x for x in q.hoi if "images" in x["messages"][1]]
+    assert xem and {x["model"] for x in q.hoi} == {VIET} and not [x for x in d["chu_y"] if dieu_phoi.XEM_THAY in x]
+    assert all('"required"' in x["messages"][0]["content"] and x["think"] is False for x in xem)
+
+
+def test_mac_dinh_phan_tich_bang_8b(moi_truong, monkeypatch, viet_moi):
+    web, _, _, tmp = moi_truong
+    env, goc = [], may.chay
+    monkeypatch.setattr(may, "chay", lambda *a, **k: env.append(k.get("env") or {}) or goc(*a, **k))
+    den_ke_hoach(web, tmp)
+    e = next(x for x in env if "REA_VLM_MODEL" in x)
+    assert e["REA_VLM_MODEL"] == may.model_qwen() and int(e["REA_VLM_TIMEOUT"]) == dieu_phoi.CHO_QWEN
+
+
+def test_chua_tai_35b_thi_8b_xem_va_bao(moi_truong, monkeypatch, viet_moi):
+    web, q, _, tmp = moi_truong
+    web.patch("/api/cai-dat", json={"qwen_xem": "35b", "qwen_viet": "8b"})
+    monkeypatch.setattr(may, "co_model", lambda ten: ten != VIET)
+    d = den_ke_hoach(web, tmp)
+    web.post(f"/api/du-an/{d['ma']}/tao")
+    d = cho(web, d["ma"])
+    assert {x["model"] for x in q.hoi} == {may.model_qwen()}
+    assert len([x for x in d["chu_y"] if x.startswith(dieu_phoi.XEM_THAY) and "chưa tải" in x]) == 1
+    web.patch("/api/cai-dat", json={"qwen_xem": "8b"})
+    web.post(f"/api/du-an/{d['ma']}/ke-hoach", json={"yeu_cau": "trà sữa", "giong": "khong", "giu_phong_cach": True, "giu_chuyen_dong": True})
+    assert not [x for x in cho(web, d["ma"])["chu_y"] if dieu_phoi.XEM_THAY in x]
+
+
+def test_xem_hong_khong_lam_hong_viet(monkeypatch, tmp_path, viet_moi):
+    monkeypatch.setenv("STUDIO_OUT", str(tmp_path))
+    cai_dat.luu({"qwen_xem": "35b"})
+    monkeypatch.setattr(may, "ollama_chay", lambda: True)
+    monkeypatch.setattr(may, "nha_ollama", lambda: None)
+    goi = []
+
+    def hoi(*a, model="", anh=(), **k):
+        goi.append((model, bool(anh)))
+        if model and anh:
+            raise may.LoiStudio("model không xem được hình")
+        return {"ok": 1}
+
+    monkeypatch.setattr(may, "hoi_qwen", hoi)
+    for _ in range(2):
+        assert may.xem_qwen("a", "b", {}, anh=["x"]) == {"ok": 1}
+    may.viet_qwen("a", "b", {})
+    assert goi == [(VIET, True), ("", True), ("", True), (VIET, False)] and may.xem_hong() and not may.viet_hong()
+    may.bat_dau_xem()
+    assert may.model_xem() == VIET  # bước sau thử lại
+
+
+def test_phan_tich_ghi_model_da_xem(monkeypatch, tmp_path, viet_moi):
+    monkeypatch.setenv("STUDIO_OUT", str(tmp_path))
+    cai_dat.luu({"qwen_xem": "35b"})
+    cau = []
+    monkeypatch.setattr(dieu_phoi, "ghi", lambda d, c: cau.append(c))
+    nho, b = may.model_qwen(), lambda *t: {"shots": [{"vlm": {"_model": x}} for x in t] + [{}]}
+    assert dieu_phoi.xem_bang(None, b(VIET, VIET)) == "" and f"{VIET} (2 cảnh)" in cau[-1]
+    assert "1/2 cảnh" in dieu_phoi.xem_bang(None, b(VIET, nho)) and may.model_xem() == VIET
+    assert "2/2 cảnh" in dieu_phoi.xem_bang(None, b(nho, nho)) and may.model_xem() == nho
 
 
 def test_dung_khuon():

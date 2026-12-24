@@ -8,8 +8,8 @@ from studio.du_an import KHOA, kho
 
 import make_voice
 
-MAC_DINH = {"tu_dong": False, "sua_kich_ban": 5, "so_anh": 3, "wan": "14b", "ve": "qwen", "qwen_viet": "35b", "giong": make_voice.VIENEU_VOICES["nu"]}
-CHON = {"tu_dong": (False, True), "sua_kich_ban": (3, 5, 8), "so_anh": (1, 3, 5), "wan": ("14b", "5b"), "ve": ("qwen", "flux"), "qwen_viet": ("35b", "8b")}
+MAC_DINH = {"tu_dong": False, "sua_kich_ban": 5, "so_anh": 3, "wan": "14b", "ve": "qwen", "qwen_viet": "35b", "qwen_xem": "8b", "giong": make_voice.VIENEU_VOICES["nu"]}
+CHON = {"tu_dong": (False, True), "sua_kich_ban": (3, 5, 8), "so_anh": (1, 3, 5), "wan": ("14b", "5b"), "ve": ("qwen", "flux"), "qwen_viet": ("35b", "8b"), "qwen_xem": ("8b", "35b")}
 
 
 def hop_le(k: str, v) -> bool:

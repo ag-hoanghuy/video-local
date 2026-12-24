@@ -27,7 +27,7 @@ LAM_LAI_ANH = 1  # vẽ lại cả lượt mấy lần khi không ảnh nào đ�
 LAM_LAI_CLIP = 1  # clip mất vài phút mỗi cảnh nên chỉ tự làm lại một lần
 TEN_BUOC = {"survey": "Tìm cảnh", "cut_check": "Tìm cảnh", "local": "Đo từng cảnh", "look": "Xem từng cảnh",
             "look_again": "Xem lại cảnh bị sót", "voices": "Tách giọng", "speech": "Chép lời", "frames": "Xuất khung hình", "finish": "Tổng hợp"}
-CHO_QWEN = 300  # giây chờ mỗi câu khi phân tích
+CHO_QWEN, CHO_QWEN_LON = 300, 900  # giây chờ mỗi câu khi phân tích; model lớn chạy một phần bằng RAM nên lâu hơn
 XONG = {"phan_tich": "cho_yeu_cau", "tim": "ke_hoach", "lap": "ke_hoach", "tao": "xong"}
 QWEN_THU_LAI = 2  # chế độ tự động: Qwen trả lời hỏng thì tự chạy tiếp bước đó mấy lần rồi mới dừng
 
@@ -98,11 +98,15 @@ class DieuPhoi:
         t0 = time.time()
         try:
             may.kiem_model()
+            may.bat_dau_xem()
             for lan in range(QWEN_THU_LAI + 1):
                 if d.dung():
                     raise DaDung
                 try:
-                    {"phan_tich": phan_tich, "tim": tim, "lap": lap, "tao": tao}[viec](d)
+                    try:
+                        {"phan_tich": phan_tich, "tim": tim, "lap": lap, "tao": tao}[viec](d)
+                    finally:
+                        bao_xem(d)
                     break
                 except QwenHong as exc:
                     if lan == QWEN_THU_LAI or not cai_dat.doc()["tu_dong"]:
@@ -136,6 +140,19 @@ def ghi(d: DuAn, cau: str) -> None:
         fh.write(cau + "\n")
 
 
+XEM_THAY = "Hình được xem bằng"
+
+
+def bao_xem(d: DuAn) -> None:
+    """Model xem hình đã chọn mà không dùng được thì nói rõ trên trang."""
+    cu = [x for x in d.da["chu_y"] if not x.startswith(XEM_THAY)]
+    if may.xem_hong():
+        cu.append(f"{XEM_THAY} {may.model_qwen()} vì {may.xem_hong()}.")
+        ghi(d, cu[-1])
+    if cu != d.da["chu_y"]:
+        d.luu(chu_y=cu)
+
+
 # ------------------------------------------------------------------ 1. phân tích
 def lenh_rea() -> list:
     exe = GOC / "rea-video" / ".venv" / "Scripts" / "rea-video.exe"
@@ -153,8 +170,20 @@ def chua_xem_hinh(pt: Path) -> bool:
     return not ((b.get("analysis") or {}).get("vlm") or {}).get("used")
 
 
+def xem_bang(d: DuAn, b: dict) -> str:
+    """Ghi model nào đã xem các cảnh. Trả câu báo khi model lớn được chọn mà model nhỏ phải xem thay."""
+    ten = [str(v["_model"]) for s in b["shots"] if (v := s.get("vlm") or {}).get("_model")]
+    if not ten:
+        return ""
+    ghi(d, "phân tích bằng " + ", ".join(f"{t} ({ten.count(t)} cảnh)" for t in dict.fromkeys(ten)))
+    lon, nho = may.model_xem(), may.model_qwen()
+    if lon not in ten:
+        may.thoi_xem(f"{lon} lỗi khi phân tích")  # khỏi chờ nó hỏng thêm lần nữa ở phần sau của bước này
+    return f"Phân tích: {ten.count(nho)}/{len(ten)} cảnh xem bằng {nho} vì {lon} lỗi." if nho in ten else ""
+
+
 def phan_tich(d: DuAn) -> None:
-    pt = d.goc / "phan_tich"
+    pt, lon = d.goc / "phan_tich", False
     if chua_xem_hinh(pt):
         (pt / "breakdown.json").unlink()
     if not (pt / "breakdown.json").is_file():
@@ -173,9 +202,11 @@ def phan_tich(d: DuAn) -> None:
 
         d.luu(buoc="Tìm cảnh")
         # "ollama" chỉ là chữ giữ chỗ, không phải key
+        lon = may.model_xem() != may.model_qwen()
         qwen = {"REA_VLM_BASE_URL": may.ollama_url() + "/v1", "REA_VLM_API_KEY": "ollama",
-                "REA_VLM_MODEL": may.model_qwen(), "REA_VLM_MEDIA": "frames",
-                "REA_VLM_OLLAMA_CTX": str(may.NHO), "REA_VLM_TIMEOUT": str(CHO_QWEN), "REA_VLM_MAX_TOKENS": "8000"}
+                "REA_VLM_MODEL": ",".join(dict.fromkeys([may.model_xem(), may.model_qwen()])),  # tên sau thay khi tên trước lỗi
+                "REA_VLM_MEDIA": "frames",
+                "REA_VLM_OLLAMA_CTX": str(may.NHO), "REA_VLM_TIMEOUT": str(CHO_QWEN_LON if lon else CHO_QWEN), "REA_VLM_MAX_TOKENS": "8000"}
         lenh = [*lenh_rea(), "decompose", d.mau, "-o", pt, "--vlm", "--lang", "en", "--workers", "1",  # một card: hỏi dồn thì câu sau hết giờ chờ
                 "--no-whole", "--no-moments"]  # hai lượt xem thêm mà Studio không dùng đến
         if d.da["tieng"] == "vi":
@@ -190,7 +221,9 @@ def phan_tich(d: DuAn) -> None:
         raise LoiStudio("Qwen không xem được cảnh nào nên chưa biết loại cảnh. Bấm Tiếp tục để xem lại. Vẫn lỗi thì gửi file nhat_ky.txt.")
     kq = ke_hoach.doc_phan_tich(b)
     sot = [str(c["so"]) for c in kq["canh"] if c.pop("chua_xem")]
+    thay = xem_bang(d, b) if lon else ""
     chu_y = [f"Cảnh {', '.join(sot)}: Qwen chưa xem được, loại cảnh chỉ là đoán."] if sot and vlm.get("status") == "partial" else []
+    chu_y += [thay] if thay else []
     if [(c["so"], c["khung"]) for c in d.da["canh"]] == [(c["so"], c["khung"]) for c in kq["canh"]]:  # đọc lại phân tích cũ: giữ phần đã nhận ra
         for c, cu in zip(kq["canh"], d.da["canh"]):
             c.update({k: cu[k] for k in ("that", "can_tai", "can_tai_tay", "can_gi") if k in cu})

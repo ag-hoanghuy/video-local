@@ -55,9 +55,11 @@ def model_qwen() -> str:
     return os.getenv("STUDIO_QWEN_MODEL") or "qwen3-vl:8b-instruct"  # tên qwen3-vl:8b là bản thinking: suy nghĩ hết lượt, bỏ trống câu trả lời
 
 
-VIET = {"35b": "qwen3.6:35b-a3b"}  # model viết kịch bản lớn hơn; xem hình thì vẫn là model_qwen()
+VIET = {"35b": "qwen3.6:35b-a3b"}  # model lớn, chọn được cho việc viết và việc xem hình; hỏng thì về model_qwen()
 _viet_hong: list[str] = []  # lý do model viết không dùng được trong lần chạy này; có lý do nghĩa là đã về model_qwen()
 _viet_sai: list[str] = []  # các câu model viết trả lời chưa đạt; hai câu thì thôi dùng, vì mỗi lần đổi model mất cả phút
+_xem_hong: list[str] = []  # như trên, cho model xem hình
+_xem_sai: list[str] = []
 
 
 def ten_viet() -> str:
@@ -74,7 +76,7 @@ def bat_dau_viet() -> str:
     ten = ten_viet()
     if ten and ten != model_qwen() and co_model(ten) is False:
         _viet_hong.append(f"chưa tải {ten}")
-    if model_viet() != model_qwen():
+    if model_viet() != model_xem():
         nha_ollama()  # model xem hình còn nằm trên card thì model lớn bị đẩy ra RAM nhiều hơn
     return model_viet()
 
@@ -85,6 +87,35 @@ def model_viet() -> str:
 
 def viet_hong() -> str:
     return _viet_hong[0] if _viet_hong else ""
+
+
+def ten_xem() -> str:
+    """Model xem hình lớn người dùng chọn, rỗng nếu dùng model_qwen()."""
+    from studio import cai_dat
+
+    return os.getenv("STUDIO_QWEN_XEM") or VIET.get(cai_dat.doc()["qwen_xem"], "")
+
+
+def bat_dau_xem() -> None:
+    """Gọi đầu mỗi bước: thử lại model xem hình từ đầu."""
+    _xem_hong.clear()
+    _xem_sai.clear()
+    ten = ten_xem()
+    if ten and ten != model_qwen() and co_model(ten) is False:
+        _xem_hong.append(f"chưa tải {ten}")
+
+
+def thoi_xem(ly_do: str) -> None:
+    """Từ đây đến hết bước, xem hình bằng model_qwen()."""
+    _xem_hong.append(ly_do)
+
+
+def model_xem() -> str:
+    return model_qwen() if _xem_hong else ten_xem() or model_qwen()
+
+
+def xem_hong() -> str:
+    return _xem_hong[0] if _xem_hong else ""
 
 
 def comfy_url() -> str:
@@ -130,7 +161,7 @@ def comfy_chay() -> bool:
 
 # ------------------------------------------------------------------ bộ nhớ card: mỗi lúc một bên dùng
 def nha_ollama() -> None:
-    for ten in dict.fromkeys([model_qwen(), ten_viet() or model_qwen()]):
+    for ten in dict.fromkeys([model_qwen(), ten_viet() or model_qwen(), ten_xem() or model_qwen()]):
         try:
             requests.post(ollama_url() + "/api/generate", json={"model": ten, "keep_alive": 0}, timeout=30)
         except requests.RequestException:
@@ -262,7 +293,15 @@ def nho_cau_tra_loi(file: Path):
 
 def viet_qwen(he_thong: str, cau: str, khuon: dict, *a, **k) -> dict:
     """Như hoi_qwen nhưng dùng model viết. Model đó hỏng (thiếu RAM, chỉ suy nghĩ, trả lời sai khuôn) thì model_qwen() viết thay."""
-    ten = model_viet()
+    return _hoi_lon(model_viet(), _viet_hong, _viet_sai, he_thong, cau, khuon, *a, **k)
+
+
+def xem_qwen(he_thong: str, cau: str, khuon: dict, *a, **k) -> dict:
+    """Như hoi_qwen nhưng dùng model xem hình, hỏng thì model_qwen() xem thay. Mọi câu có ảnh đều hỏi qua đây."""
+    return _hoi_lon(model_xem(), _xem_hong, _xem_sai, he_thong, cau, khuon, *a, **k)
+
+
+def _hoi_lon(ten: str, hong: list[str], sai: list[str], he_thong: str, cau: str, khuon: dict, *a, **k) -> dict:
     if ten == model_qwen():
         return hoi_qwen(he_thong, cau, khuon, *a, **k)
     try:  # vài bản Ollama bỏ qua `format` khi tắt suy nghĩ, nên nhắc khuôn trong lời
@@ -271,9 +310,9 @@ def viet_qwen(he_thong: str, cau: str, khuon: dict, *a, **k) -> dict:
         if not ollama_chay():
             raise
         if isinstance(exc, QwenHong):
-            _viet_sai.append(str(exc))
-        if len(_viet_sai) != 1 or not isinstance(exc, QwenHong):
-            _viet_hong.append(f"{ten} lỗi: {str(exc)[:160]}")
+            sai.append(str(exc))
+        if len(sai) != 1 or not isinstance(exc, QwenHong):
+            hong.append(f"{ten} lỗi: {str(exc)[:160]}")
     nha_ollama()
     return hoi_qwen(he_thong, cau, khuon, *a, **k)
 

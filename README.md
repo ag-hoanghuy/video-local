@@ -10,7 +10,7 @@ Cần: Windows, card NVIDIA 12GB trở lên, RAM 32GB, ổ trống khoảng 50GB
 
 Bấm đúp `setup.bat` rồi chờ. Lỗi mạng giữa chừng thì chạy lại, file tải dở sẽ được tải tiếp.
 
-- `setup.bat full`: tải thêm Wan 14B (31GB, chuyển động đẹp hơn), Qwen 35B (23GB, để viết kịch bản) và Qwen Image Edit (30GB, giữ đúng nhân vật, sản phẩm theo ảnh mẫu). Có rồi thì Studio tự dùng, đổi được trong Cài đặt.
+- `setup.bat full`: tải thêm Wan 14B (31GB, chuyển động đẹp hơn), Qwen 35B (23GB, để viết kịch bản, xem hình thì bật trong Cài đặt) và Qwen Image Edit (30GB, giữ đúng nhân vật, sản phẩm theo ảnh mẫu). Có rồi thì Studio tự dùng, đổi được trong Cài đặt.
 - `setup.bat edit`: chỉ tải thêm Qwen Image Edit.
 
 ## Studio (dễ nhất)

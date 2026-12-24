@@ -27,14 +27,14 @@ NHAC = {"vat": "The {vat} must be clearly visible, with its correct shape",
 
 def xem_anh_gui(p: Path, dung=lambda: False) -> dict:
     """Ảnh người dùng gửi là người, sản phẩm, bối cảnh hay logo; và tả bằng tiếng Anh."""
-    return may.hoi_qwen(HE_THONG, "Ảnh này chủ yếu cho thấy gì? loai: nguoi, san_pham, boi_canh hoặc logo. "
+    return may.xem_qwen(HE_THONG, "Ảnh này chủ yếu cho thấy gì? loai: nguoi, san_pham, boi_canh hoặc logo. "
                                   "ta: tả thật cụ thể bằng tiếng Anh (hình dáng, màu, chất liệu; người thì tuổi, tóc, quần áo), tối đa 40 từ.",
                         KHUON_ANH, dung=dung, anh=[p], nong=0.1)
 
 
 def chon(hinh: list[Path], ta: str, dung=lambda: False) -> int:
     """Các ảnh vẽ cùng một cảnh đều đạt: ảnh nào đẹp và đúng nhất (số thứ tự từ 0)."""
-    x = may.hoi_qwen(HE_THONG, f"""{len(hinh)} hình này cùng vẽ một cảnh, đánh số 1 đến {len(hinh)} theo thứ tự.
+    x = may.xem_qwen(HE_THONG, f"""{len(hinh)} hình này cùng vẽ một cảnh, đánh số 1 đến {len(hinh)} theo thứ tự.
 Yêu cầu của cảnh: {ta}
 
 - so_sanh: mỗi hình một câu ngắn: mặt, bàn tay, món đồ, hành động có tự nhiên và đúng yêu cầu không.
@@ -54,7 +54,7 @@ def cham_ve(p: Path, ta: str, dung=lambda: False) -> tuple[list[str], str]:
         trang.alpha_composite(im)
     trang.convert("RGB").save(nen, quality=90)
     try:
-        x = may.hoi_qwen(HE_THONG, f"""Hình minh họa vẽ kiểu hoạt hình. Yêu cầu của hình: {ta}
+        x = may.xem_qwen(HE_THONG, f"""Hình minh họa vẽ kiểu hoạt hình. Yêu cầu của hình: {ta}
 
 - thay: liệt kê người và đồ vật thật sự nhìn thấy.
 - so_tay: người có nhiều cánh tay nhất trong hình có mấy cánh tay. Đếm từng cánh tay. Không có người thì ghi 0.
@@ -103,7 +103,7 @@ Vật chính phải có: {vat or '(không có)'}
 - dung_cach: {f"dựa vào tay_cam. Cách dùng đúng: {cach['dung']}. Cách dùng sai: {cach['sai'] or '(không ghi)'}. Có người đang dùng sai cách thì ghi false; dùng đúng, hoặc chỉ cầm, chỉ trưng bày thì ghi true." if cach else "ghi true."}
 - dung_canh: hành động và nơi chốn có đúng yêu cầu không. Chỉ ghi false khi sai rõ ràng; khác vài chi tiết nhỏ vẫn là true. Bỏ qua thứ mắt không nhìn thấy được (mùi, hơi thở, vị, cảm giác).
 - ly_do: chỗ sai rõ nhất, tiếng Việt, một câu ngắn. Không sai thì để rỗng."""
-    x = may.hoi_qwen(HE_THONG, cau, KHUON_XEM, dung=dung, anh=[*hinh, *([mau] if mau else [])], nong=0.1)
+    x = may.xem_qwen(HE_THONG, cau, KHUON_XEM, dung=dung, anh=[*hinh, *([mau] if mau else [])], nong=0.1)
     loi, nhac = [], []
 
     def sai(ma, cau):

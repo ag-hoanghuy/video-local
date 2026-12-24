@@ -58,7 +58,7 @@ def tim(d: DuAn) -> None:
             if not hinh:
                 continue
             try:
-                x = may.hoi_qwen(HE, f"""{len(hinh)} khung hình này lấy từ cùng một cảnh của video, theo thứ tự.
+                x = may.xem_qwen(HE, f"""{len(hinh)} khung hình này lấy từ cùng một cảnh của video, theo thứ tự.
 - thay: liệt kê những gì nhìn thấy trong cảnh.
 - loai: trong bố cục đồ họa có ĐẶT LỒNG một thứ có thật nào không?
   man_hinh: ảnh chụp trang web, ứng dụng, điện thoại, đoạn chat, bài đăng, mã lệnh, bảng tính thật.
@@ -174,7 +174,7 @@ def xem(d: DuAn, c: dict, nhip: list[dict]) -> None:
                 raise ValueError(f"nhip phải từ 1 đến {len(nhip)}")
 
         try:
-            x = may.hoi_qwen(HE, f"""Hình này người dùng tải lên để đặt vào video{" (một khung của clip)" if tam else ""}.
+            x = may.xem_qwen(HE, f"""Hình này người dùng tải lên để đặt vào video{" (một khung của clip)" if tam else ""}.
 Lời đọc của cảnh, chia từng đoạn:
 {loi}
 
