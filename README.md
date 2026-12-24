@@ -24,7 +24,7 @@ Bấm đúp `start-studio.bat`, trình duyệt tự mở. Bấm **Tạo dự án
 - **Cần bạn tải lên:** cảnh mẫu có ảnh chụp màn hình, ảnh hoặc clip thật thì Studio liệt kê ra. Bấm **Tải lên**, hoặc **Không cần** để máy vẽ thay. Máy làm các cảnh khác trước, tải xong thì bấm **Tiếp tục**.
 - Bấm vào cảnh để xem đúng đoạn đó trong video mẫu, so với bản mới, tải ảnh thật, hoặc đổi **Kiểu dựng** (các bước, dòng thời gian, số lớn, hỏi đáp, danh sách, sơ đồ, lệnh, so sánh...).
 - **Khung kênh:** điền tên kênh, dòng chữ dưới đáy, ảnh người dẫn trong Cài đặt, mọi cảnh sẽ có khung và phụ đề chạy theo giọng.
-- **Cài đặt** (góc phải trên): bật **Tự động làm đến khi ra video** thì viết yêu cầu, thả video vào rồi chờ, không phải bấm từng bước. Cảnh nào làm mãi chưa đúng thì máy dùng tạm bản tốt nhất và báo ở cuối.
+- **Cài đặt** (góc phải trên): bật **Tự động làm đến khi ra video** thì viết yêu cầu, thêm ảnh sản phẩm nếu có, chọn video, bấm **Bắt đầu** rồi chờ, không phải bấm từng bước. Cảnh nào làm mãi chưa đúng thì máy dùng tạm bản tốt nhất và báo ở cuối.
 - Kịch bản sai (dài, ngắn, số lạ, chữ chung chung) thì máy tự sửa từng cảnh, tối đa 5 lần mới báo đỏ.
 - Thêm ảnh nhân vật, sản phẩm để giữ đúng mặt và đồ. File tên có chữ `logo` thì được đặt vào cảnh logo.
 - Mỗi cảnh AI vẽ 3 ảnh (đổi được trong Cài đặt) rồi tự chọn ảnh tốt nhất. Studio tự xem lại từng ảnh, từng clip. Sai yêu cầu thì tự làm lại, vẫn sai thì báo đỏ kèm lý do: bấm **Vẫn dùng**, hoặc chọn **Làm lại** ở các cảnh muốn sửa rồi chạy một lượt.

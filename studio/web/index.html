@@ -61,9 +61,11 @@ dialog::backdrop{background:#0006}#hoiLai p{margin:12px 0 20px}dialog>.hang{just
 <div id="bao" role="status" hidden></div>
 <section id="b1">
 <div id="truoc" hidden><textarea id="yc1" aria-label="Yêu cầu" maxlength="3000" placeholder="Muốn đổi thành gì? Ví dụ: quảng cáo trà sữa, nữ Việt Nam, quán ở Hà Nội"></textarea>
-<div class="hang"><label>Giọng đọc <select id="gi1"></select></label></div><p class="mo">Tự động đang bật: phân tích xong máy làm luôn đến khi ra video.</p></div>
+<div class="hang"><label>Giọng đọc <select id="gi1"></select></label></div>
+<div class="hang"><button id="ta1">Thêm ảnh</button><span class="hang" id="anh1"></span></div><p class="mo">Ảnh sản phẩm, nhân vật hoặc logo, tối đa 5 ảnh.</p></div>
 <button class="tha" id="tha">Thả video mẫu vào đây</button><input type="file" id="fv" accept=".mp4,.mov,.webm,.mkv,.m4v" hidden>
-<div class="hang"><label>Tiếng trong video mẫu <select id="tieng"><option value="vi">Tiếng Việt</option><option value="auto">Tiếng khác</option></select></label></div>
+<div class="hang"><label>Tiếng trong video mẫu <select id="tieng"><option value="vi">Tiếng Việt</option><option value="auto">Tiếng khác</option></select></label><button id="batDau" class="chinh day" hidden disabled>Bắt đầu</button></div>
+<p class="mo" id="tuNoi" hidden>Tự động đang bật: bấm Bắt đầu là máy làm luôn đến khi ra video.</p>
 <video id="mau" controls playsinline hidden></video>
 </section>
 <section id="b2" hidden></section>
@@ -95,7 +97,7 @@ dialog::backdrop{background:#0006}#hoiLai p{margin:12px 0 20px}dialog>.hang{just
 <input type="file" id="fa" accept=".png,.jpg,.jpeg,.webp" multiple hidden><input type="file" id="ft" accept=".png,.jpg,.jpeg,.webp,.mp4,.mov,.webm,.mkv,.m4v" multiple hidden><input type="file" id="fk" accept=".png,.jpg,.jpeg,.webp" hidden><input type="file" id="fc" accept=".mp4,.mov,.webm,.mkv,.m4v" hidden>
 <script>
 const $=i=>document.getElementById(i),e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
-let d=null,may=null,nhap={},hang=Promise.resolve(),nha=true,G=null,gh,buoc=1,mo=new Set,chon=new Set,ve_='',hen,loi='',soClip,luot=0,cd={},sanYc=false,henYc,kh={},mauDs=[],xemMoi=false,soThat;
+let d=null,may=null,nhap={},hang=Promise.resolve(),nha=true,G=null,gh,buoc=1,mo=new Set,chon=new Set,ve_='',hen,loi='',soClip,luot=0,cd={},sanYc=false,henYc,fMau=null,anhMoi=[],dangGui=false,kh={},mauDs=[],xemMoi=false,soThat;
 const goi=async(duong,cach='GET',than)=>{let r;try{r=await fetch('/api/'+duong,{method:cach,body:than instanceof Blob?than:than&&JSON.stringify(than)})}catch{throw Error('Studio đã tắt. Mở lại start-studio.bat.')}const j=await r.json();if(!r.ok)throw Error(j.loi||'Lỗi');return j};
 const T=(p,b='')=>`/api/du-an/${d.ma}/tep/${p}?v=${d.ban||0}${b}`;
 // mọi thao tác đi qua đây: gọi, nhận trạng thái mới, vẽ lại
@@ -124,7 +126,10 @@ function bao(){const l=loi||d?.loi,h=[];
  if($('dung'))$('dung').onclick=()=>lam(DA('/dung'),'POST');if($('tiep'))$('tiep').onclick=()=>lam(DA('/tiep'),'POST')}
 const chuaCo=()=>cd.tu_dong&&(!d||d.dang_chay&&d.viec=='phan_tich');
 function dsGiong(o,t){const ds=(G||[]).some(g=>g.ten==t)||t=='khong'||!t?G||[]:[{ten:t},...(G||[])];o.innerHTML=[{ten:'khong'},...ds].map(g=>`<option value="${e(g.ten)}">${e(tg(g.ten))}</option>`).join('');o.value=t}
-function ve1(){$('truoc').hidden=!chuaCo();
+function ve1(){const tu=chuaCo(),ds=d?d.anh_tai_len:anhMoi.map(f=>f.name),k=JSON.stringify([ds,dangGui]);$('truoc').hidden=!tu;$('batDau').hidden=$('tuNoi').hidden=!tu||!!d;
+ $('batDau').disabled=!fMau||dangGui;$('batDau').textContent=dangGui?'Đang gửi':'Bắt đầu';for(const i of['yc1','gi1','ta1','tha','tieng'])$(i).disabled=dangGui;
+ $('tha').textContent=dangGui?'Đang chép video':tu&&fMau?fMau.name+' (bấm để đổi)':'Thả video mẫu vào đây';
+ if($('anh1').dataset.k!=k){$('anh1').dataset.k=k;$('anh1').innerHTML=ds.map(a=>`<span class="the">${e(a)}<button data-xa="${e(a)}" aria-label="Bỏ ${e(a)}" ${dangGui?'disabled':''}>✕</button></span>`).join('')}
  if(chuaCo()&&!sanYc){sanYc=true;$('yc1').value=d?.yeu_cau||'';dsGiong($('gi1'),d?d.giong:cd.giong);layG().then(()=>G&&dsGiong($('gi1'),$('gi1').value))}
  $('tha').hidden=!!d;$('tieng').closest('.hang').hidden=!!d;$('mau').hidden=!d;if(d){const u=`/api/du-an/${d.ma}/tep/${d.mau}`;if($('mau').getAttribute('src')!=u)$('mau').src=u}else $('mau').removeAttribute('src')}
 const I={chep:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2"/></svg>',xoa:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>'};
@@ -134,7 +139,7 @@ async function ve0(){clearTimeout(hen);if(!nha)return;let ds;try{ds=await goi('d
  return `<article><button class="bia" data-da="${x.ma}" aria-label="Mở ${e(x.ten)}">${/\.(jpe?g|png|webp)$/i.test(x.bia)?`<img src="${u}" alt="" loading="lazy">`:x.bia?`<video src="${u}#t=0.5" muted preload="metadata"></video>`:''}</button><div class="duoi"><b title="${e(x.ten)}">${e(x.ten)}</b><div class="hang"><span class="mo">${x.dang_chay?e(x.buoc||'Đang chạy')+(n?` ${Math.min(a+1,n)}/${n}`:''):x.trang_thai=='loi'?'<span class="do">Bị lỗi</span>':`${x.so_canh} cảnh · ${x.so_ban} bản xuất`}</span><button class="icon" data-nb="${x.ma}" title="Nhân bản" aria-label="Nhân bản ${e(x.ten)}" ${x.dang_chay?'disabled':''}>${I.chep}</button><button class="icon do" data-xd="${x.ma}" data-ten="${e(x.ten)}" title="Xóa" aria-label="Xóa ${e(x.ten)}" ${x.dang_chay?'disabled':''}>${I.xoa}</button><button data-da="${x.ma}">Mở</button></div></div></article>`}).join(''):'<p class="mo">Chưa có dự án nào.</p>'}
  if(ds.some(x=>x.dang_chay))hen=setTimeout(ve0,2500)}
 // #  : các dự án,  #moi : tạo dự án,  #<mã> : mở dự án
-async function di(){const h=location.hash.slice(1);if(d&&!nha&&h==d.ma)return;luot++;clearTimeout(hen);loi='';nhap={};mo.clear();xemMoi=false;V.pause();moC=false;ve_='';sanYc=false;clearTimeout(henYc);
+async function di(){const h=location.hash.slice(1);if(d&&!nha&&h==d.ma)return;luot++;clearTimeout(hen);loi='';nhap={};mo.clear();xemMoi=false;V.pause();moC=false;ve_='';sanYc=false;fMau=null;anhMoi=[];clearTimeout(henYc);
  if(!h||h=='moi'){nha=!h;d=null;buoc=1;ve();if(nha)ve0();return}
  try{const x=await goi('du-an/'+h);if(location.hash.slice(1)!=h)return;d=x;nha=false;buoc=hop();ve();theo()}catch(x){d=null;nha=true;loi=x.message;ve();ve0()}}
 // ô chọn giọng: gõ (không cần dấu) để tìm trong các giọng VieNeu
@@ -228,7 +233,7 @@ document.addEventListener('click',ev=>{const t=ev.target.closest('button,video')
  else if(s.b){buoc=+s.b;V.pause();ve()} else if(s.mo){const so=+s.mo,dong=mo.has(so);mo.clear();V.pause();xemMoi=false;if(!dong){mo.add(so);phat(d.canh.find(c=>c.so==so),false)}ve()}
  else if(s.vm){xemMoi=s.vm=='1';phat(d.canh.find(c=>mo.has(c.so)),xemMoi);ve()}
  else if(s.that){soThat=+s.that;$('ft').click()}else if(s.kc)lam(DA(`/canh/${s.kc}/can`),'PATCH',{can:false});else if(s.bt)lam(DA(`/canh/${s.so}/that?ten=`+encodeURIComponent(s.bt)),'DELETE')
- else if(s.xa)lam(DA('/anh?ten='+encodeURIComponent(s.xa)),'DELETE');
+ else if(s.xa&&!d){anhMoi=anhMoi.filter(f=>f.name!=s.xa);ve()}else if(s.xa)lam(DA('/anh?ten='+encodeURIComponent(s.xa)),'DELETE');
  else if(s.clip){soClip=+s.clip;$('fc').click()}else if(s.vd){chon.delete(+s.vd);lam(DA(`/canh/${s.vd}/van-dung`),'POST')}else if(s.ll){chon.has(+s.ll)?chon.delete(+s.ll):chon.add(+s.ll);ve()}
  else if(t.matches('.luoi video'))t.paused?t.play():t.pause()});
 document.addEventListener('change',ev=>{const t=ev.target,s=t.dataset;
@@ -239,7 +244,17 @@ document.addEventListener('change',ev=>{const t=ev.target,s=t.dataset;
  else if(s.sp)lam(DA('/canh/'+s.sp),'PATCH',{co_san_pham:t.checked});
  else if(s.ct)lam(DA('/chot'),'PATCH',{[s.ct]:t.tagName=='TEXTAREA'?t.value.split('\n'):t.value});
  else if(s.f)lam(DA('/canh/'+s.so),'PATCH',{[s.f]:s.f=='dong'?t.value.split('\n'):t.value})});
-const gui=f=>{if(!f)return;const co=cd.tu_dong;$('tha').textContent='Đang chép video';lam(`du-an?ten=${encodeURIComponent(f.name)}&tieng=${$('tieng').value}`,'PUT',f).then(()=>{$('tha').textContent='Thả video mẫu vào đây';if(co&&d&&!loi)guiYc()})};
+// tự động: chọn video, ảnh, viết yêu cầu xong mới bấm Bắt đầu; không tự động: thả video là phân tích luôn
+const gui=f=>{if(!f||dangGui)return;loi='';if(cd.tu_dong){fMau=f;ve();return}dangGui=true;ve();lam(duongMoi(f),'PUT',f).then(()=>{dangGui=false;ve()})};
+const duongMoi=f=>`du-an?ten=${encodeURIComponent(f.name)}&tieng=${$('tieng').value}`;
+$('batDau').onclick=()=>{if(!fMau||dangGui)return;dangGui=true;loi='';ve();const f=fMau,anh=anhMoi,yc={yeu_cau:$('yc1').value,giong:$('gi1').value};
+ hang=hang.then(async()=>{let x;luot++;try{x=await goi(duongMoi(f)+'&cho=1','PUT',f);const p='du-an/'+x.ma;
+   await goi(p+'/yeu-cau','PATCH',yc);for(const a of anh)try{await goi(p+'/anh?ten='+encodeURIComponent(a.name),'PUT',a)}catch(er){throw Error(`${a.name}: ${er.message}`)}
+   d=await goi(p+'/tiep','POST');nha=false;nhap={};fMau=null;anhMoi=[];location.hash=d.ma}
+  catch(er){loi=er.message;if(x)await goi('du-an/'+x.ma,'DELETE').catch(()=>{})}
+  dangGui=false;ve();theo()})};
+const themAnh=fs=>{loi='';for(const f of fs){let ten=f.name,i=2;while(anhMoi.some(a=>a.name==ten))ten=f.name.replace(/(\.[^.]*)?$/,m=>`-${i++}${m}`).slice(0,200);if(anhMoi.length>=5){loi='Tối đa 5 ảnh.';break}anhMoi=[...anhMoi,ten==f.name?f:new File([f],ten,{type:f.type})]}ve()};
+$('ta1').onclick=()=>$('fa').click();
 const guiYc=()=>{clearTimeout(henYc);if(d&&chuaCo())lam(DA('/yeu-cau'),'PATCH',{yeu_cau:$('yc1').value,giong:$('gi1').value})};
 $('yc1').oninput=()=>{clearTimeout(henYc);henYc=setTimeout(guiYc,700)};$('yc1').onchange=guiYc;$('gi1').onchange=guiYc;
 let khFile=null;const khXem=u=>{$('khHinh').hidden=$('khBo').hidden=!u;if(u)$('khHinh').src=u;else $('khHinh').removeAttribute('src')};
@@ -250,8 +265,8 @@ $('cdHuy').onclick=()=>$('caiDat').close();
 $('cdLuu').onclick=async()=>{const b=$('cdLuu');b.disabled=true;try{cd=await goi('cai-dat','PATCH',{tu_dong:$('cdTu').checked,sua_kich_ban:+$('cdSua').value,so_anh:+$('cdAnh').value,wan:$('cdWan').value,ve:$('cdVe').value,qwen_viet:$('cdViet').value,qwen_xem:$('cdXem').value,giong:$('cdGiong').value});kh=await goi('khung','PATCH',{ten:$('khTen').value,dong_duoi:$('khDong').value,mau:$('khMau').value});if(khFile=='bo')kh=await goi('khung/anh','DELETE');else if(khFile)kh=await goi('khung/anh?ten='+encodeURIComponent(khFile.name),'PUT',khFile);$('caiDat').close();if(!d&&sanYc)dsGiong($('gi1'),cd.giong);ve()}catch(x){$('cdLoi').textContent=x.message;$('cdLoi').hidden=false}b.disabled=false};
 $('tha').onclick=()=>$('fv').click();$('fv').onchange=ev=>{gui(ev.target.files[0]);ev.target.value=''};
 addEventListener('dragover',ev=>{ev.preventDefault();$('tha').classList.add('vao')});addEventListener('dragleave',()=>$('tha').classList.remove('vao'));
-addEventListener('drop',ev=>{ev.preventDefault();$('tha').classList.remove('vao');if(!nha&&!d)gui(ev.dataTransfer.files[0])});
-$('fa').onchange=async ev=>{const fs=[...ev.target.files];ev.target.value='';for(const f of fs){await lam(DA('/anh?ten='+encodeURIComponent(f.name)),'PUT',f);if(loi)break}};
+addEventListener('drop',ev=>{ev.preventDefault();$('tha').classList.remove('vao');if(nha||d||dangGui)return;const fs=[...ev.dataTransfer.files],anh=cd.tu_dong?fs.filter(f=>/\.(png|jpe?g|webp)$/i.test(f.name)):[];if(anh.length)themAnh(anh);gui(fs.find(f=>!anh.includes(f)))});
+$('fa').onchange=async ev=>{const fs=[...ev.target.files];ev.target.value='';if(!d)return themAnh(fs);for(const f of fs){await lam(DA('/anh?ten='+encodeURIComponent(f.name)),'PUT',f);if(loi)break}};
 $('ft').onchange=async ev=>{const fs=[...ev.target.files],so=soThat;ev.target.value='';for(const f of fs){await lam(DA(`/canh/${so}/that?ten=${encodeURIComponent(f.name)}`),'PUT',f);if(loi)break}};
 $('fc').onchange=ev=>{const f=ev.target.files[0];ev.target.value='';if(f)lam(DA(`/canh/${soClip}/clip?ten=${encodeURIComponent(f.name)}`),'PUT',f)};
 addEventListener('hashchange',di);$('ten').onchange=()=>lam(DA(),'PATCH',{ten:$('ten').value});$('ten').onkeydown=ev=>{if(ev.key=='Enter')ev.target.blur()};

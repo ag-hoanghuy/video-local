@@ -1048,6 +1048,40 @@ def test_tu_dong_tu_dau_den_cuoi(moi_truong, monkeypatch):
     assert d["trang_thai"] == "xong" and d["co_video"] and d["yeu_cau"] == "quảng cáo trà sữa", d["loi"]
 
 
+def test_tu_dong_gui_anh_truoc_khi_chay(moi_truong, monkeypatch):
+    web, _, cf, tmp = moi_truong
+    tep = tmp / "pin.png"
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=red:size=64x64", "-frames:v", "1", str(tep)], check=True)
+    PNG = tep.read_bytes()
+    bat_tu_dong(web)
+    d = web.put("/api/du-an?ten=a.mp4&tieng=vi&cho=1", content=video(tmp / "mau.mp4", 9).read_bytes()).json()
+    ma = d["ma"]
+    time.sleep(.5)
+    assert not web.get(f"/api/du-an/{ma}").json()["dang_chay"] and not (server.dp.lay(ma).goc / "phan_tich").exists()
+    assert web.patch(f"/api/du-an/{ma}/yeu-cau", json={"yeu_cau": "quảng cáo trà sữa", "giong": "khong"}).status_code == 200
+    assert web.put(f"/api/du-an/{ma}/anh?ten=hong.png", content=b"khong phai anh").status_code == 409
+    assert web.put(f"/api/du-an/{ma}/anh?ten=pin.png", content=PNG).status_code == 200
+    cham, goc = threading.Event(), dieu_phoi.phan_tich
+    monkeypatch.setattr(dieu_phoi, "phan_tich", lambda d: (cham.wait(20), goc(d)))
+    assert web.post(f"/api/du-an/{ma}/tiep").json()["dang_chay"]
+    assert web.put(f"/api/du-an/{ma}/anh?ten=pin2.png", content=PNG).status_code == 200  # đang phân tích vẫn thêm, bỏ được
+    assert web.delete(f"/api/du-an/{ma}/anh?ten=pin2.png").json()["anh_tai_len"] == ["pin.png"]
+    cham.set()
+    d = cho(web, ma, 90)
+    assert d["trang_thai"] == "xong" and d["anh_tai_len"] == ["pin.png"], d["loi"]
+    assert list(server.dp.lay(ma).da["loai_anh"]) == ["pin.png"]  # Qwen đã xem ảnh trước khi viết
+    assert [p.name for p in wan.anh_chuan(server.dp.lay(ma), "san_pham")] == ["pin.png"] and cf.uploads  # hình vẽ theo ảnh này, không tự vẽ sản phẩm
+
+
+def test_anh_dang_chep_do_thi_bo_qua(tmp_path, monkeypatch):
+    monkeypatch.setenv("STUDIO_OUT", str(tmp_path))
+    d = DuAn.moi("a.mp4", "vi")
+    (d.goc / "anh").mkdir()
+    for t in ("a.png", "b.png.part"):
+        (d.goc / "anh" / t).write_bytes(b"x")
+    assert [p.name for p in d.anh_tai_len()] == ["a.png"]
+
+
 def test_tu_dong_chua_co_yeu_cau_thi_cho(moi_truong):
     web, _, _, tmp = moi_truong
     bat_tu_dong(web)

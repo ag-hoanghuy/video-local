@@ -134,7 +134,7 @@ class DuAn:
         return next((p.name for p in self.goc.glob("mau.*") if p.suffix != ".part"), "")
 
     def anh_tai_len(self) -> list[Path]:
-        return sorted((self.goc / "anh").glob("*")) if (self.goc / "anh").is_dir() else []
+        return sorted(p for p in (self.goc / "anh").glob("*") if p.suffix != ".part") if (self.goc / "anh").is_dir() else []
 
     def anh_loai(self, loai: str) -> list[Path]:
         """Ảnh người dùng gửi theo loại Qwen nhận ra (nguoi, san_pham, boi_canh); chưa nhận được thì coi như loại nào cũng hợp."""

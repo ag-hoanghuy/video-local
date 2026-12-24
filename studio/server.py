@@ -151,11 +151,16 @@ async def sua_cai_dat(req):
     return cai_dat.luu(doi)
 
 
-async def yeu_cau(req):
-    """Viết yêu cầu ngay trong lúc đang phân tích: chế độ tự động phân tích xong là lấy ra lập kế hoạch."""
-    d, x = lay(req, False), await req.json()
+def lay_truoc_lap(req: Request) -> DuAn:
+    """Yêu cầu và ảnh sửa được cả lúc đang phân tích: chế độ tự động phân tích xong mới lấy ra lập kế hoạch."""
+    d = lay(req, False)
     if d.dang_chay() and d.da["trang_thai"] != "phan_tich":
         raise LoiStudio("Đang chạy. Bấm Dừng trước.")
+    return d
+
+
+async def yeu_cau(req):
+    d, x = lay_truoc_lap(req), await req.json()
     d.luu(yeu_cau=str(x["yeu_cau"]).strip()[:3000])
     d.luu(giong=await chon_giong(d.da["giong"], x))
     return gon(d)
@@ -171,7 +176,10 @@ async def moi(req):
         shutil.rmtree(d.goc, ignore_errors=True)  # thư mục vừa tạo ở trên, chưa có gì của người dùng
         raise
     d = dp.lay(d.ma)
-    dp.giao(d, "phan_tich")
+    if req.query_params.get("cho"):  # trang web còn gửi yêu cầu và ảnh, xong mới gọi /tiep
+        d.luu(trang_thai="dung", viec="phan_tich")
+    else:
+        dp.giao(d, "phan_tich")
     return gon(d)
 
 
@@ -180,7 +188,7 @@ async def xem(req):
 
 
 async def them_anh(req):
-    d = lay(req)
+    d = lay_truoc_lap(req)
     ten, _ = duoi(req, DUOI_ANH)
     if len(d.anh_tai_len()) >= 5:
         raise LoiStudio("Tối đa 5 ảnh.")
@@ -200,7 +208,7 @@ async def them_anh(req):
 
 
 async def bo_anh(req):
-    d = lay(req)
+    d = lay_truoc_lap(req)
     for p in d.anh_tai_len():
         if p.name == req.query_params.get("ten"):
             p.unlink()
