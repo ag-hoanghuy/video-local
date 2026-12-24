@@ -7,6 +7,7 @@ Use only the local engines unless the user asks for a paid one. The user writes 
   - `local-flux2-klein` for images: text-to-image, or editing with up to 4 reference images.
   - `local-wan-2.2` for video: text or first frame, up to 5 s, 720p.
   - `local-wan-2.2-14b` for video, optional: first frame or first + last frame, up to 5 s, 480p. Only present if `setup.bat full` was run.
+  - `LocalQwenImageEditTool` (Qwen-Image-Edit-2511, 4 steps) for images that must match 1-3 reference images. Optional: `setup.bat edit`.
 - ComfyUI must be running. Check it with `python tools\check_comfyui.py`. If it is not running, ask the user to run `start-comfyui.bat`.
 
 ## Shell setup
@@ -77,9 +78,14 @@ engines; the commands above keep working without it.
   magenta background; code cuts them out, picks one of 4 layouts and animates with GSAP. All pictures are chosen, then drawn, before any clip
   (`code.chuan_bi_hinh`), then Qwen 8B checks each one (`kiem_hinh.cham_ve`: arms, stray text, missing objects) and bad ones are redrawn twice. A scene
   over 8 s is cut into beats along its narration (`tach_nhip`), each with its own picture and title. No picture after 3 tries: text-only template (`du_phong`) and a note. "nền ..., chữ ..." in the request sets the colours.
+- `studio/that.py`: real screenshots, photos and clips. `tim` asks Qwen 8B which sample scenes contain real media (`can_tai`); the user uploads to `canh/NN/that/`, shown unmodified. Scenes still
+  missing media are left for last and the job ends in state `cho_tai`, which is not an error (`dieu_phoi.tao`).
+- `studio/bo_trang.py` splits a text scene into pages: real media, a ready-made template, or drawn pictures. `studio/mau_dung/<id>.py`: 10 templates (`TEN`, `KHI`, `MUC`, `IT`/`NHIEU`, `ANH`, `KIEU`);
+  a new file listed in `THU_TU` is a new template. `studio/chon_mau.py`: Qwen picks one and fills it, code rejects invented words and numbers. "chưa có mẫu cho" in `nhat_ky.txt` shows what is missing.
+- `studio/khung_kenh.py`: the channel frame and word-by-word captions, a transparent HyperFrames layer put over each clip in `ghep`. Word times are estimated from text length, not from the audio.
 - `studio/may.py`: `viet_qwen` writes with `qwen3.6:35b-a3b` (setting `qwen_viet`, env `STUDIO_QWEN_VIET`); `hoi_qwen` looks at pictures with the 8B. If the 35B is
   missing or fails, the 8B writes and the page says so. The 35B is larger than a 16 GB card, so part of it runs from RAM.
-- `studio/cong_cu/wan.py`: clips use Wan 14B when ComfyUI lists its files (`co_14b`), else 5B; setting `wan`. On the RTX 4070 Ti Super a 5 s clip took
+- `studio/cong_cu/wan.py`: clips use Wan 14B when ComfyUI lists its files (`co_14b`), else 5B; setting `wan`. Pictures with references use Qwen Edit when its files are there (`co_qwen_edit`, setting `ve`), FLUX otherwise or after an error. On the RTX 4070 Ti Super a 5 s clip took
   about 94 s with 14B (480x832, 4 steps) and 305 s with 5B (704x1280).
 - `studio/cai_dat.py`: settings for all projects (`out/studio/cai_dat.json`), read at the start of each step. `tu_dong` runs analysis -> plan -> video
   without stopping; scenes that never pass use the best version (`tu_nhan`) and are listed at the end.
@@ -87,7 +93,7 @@ engines; the commands above keep working without it.
   Reading the sample asks Qwen one shot at a time through Ollama's native API (`REA_VLM_OLLAMA_CTX`): `/v1` gives a 16 GB card only 4096 tokens.
   Use `qwen3-vl:8b-instruct`: the plain `8b` tag is the thinking build, ignores `think: false` and can leave the answer empty.
 - `studio/mau_canh/`: the 5 HyperFrames scene templates. Cards show the product picture when there is one (`code.anh_san_pham`). Projects live in `out/studio/<id>/`.
-- Tests: `capsule-cinema\.venv\Scripts\python.exe -m pytest tests/test_studio.py tests/test_canh_chu.py` (fake Qwen and ComfyUI, no GPU).
+- Tests: `capsule-cinema\.venv\Scripts\python.exe -m pytest tests/test_studio.py tests/test_canh_chu.py tests/test_that_mau.py` (fake Qwen and ComfyUI, no GPU).
 
 ## Text-and-graphics shots in code (HyperFrames)
 

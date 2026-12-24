@@ -53,6 +53,10 @@ class QwenGia:
     def __init__(self, hong=0):
         self.hong, self.hoi, self.dem = hong, [], {}
         self.chot = self.chung = self.mach = self.y = self.canh = self.xem = self.chon = lambda kq, lan, x: kq
+        self.tim = lambda so, x: {"thay": "chữ", "loai": "khong", "ta": ""}
+        self.mau = lambda so, x: {"canh": [{"so": s, "mau": "khong", "muc": [], "thieu_mau": ""} for s in so]}
+        self.can = lambda so, x: {"canh": [{"so": s, "can": "Ảnh chụp quán"} for s in so]}
+        self.dien = lambda so, x: {"muc": []}
         gia = self
 
         class H(BaseHTTPRequestHandler):
@@ -73,6 +77,12 @@ class QwenGia:
                 x = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
                 if self.path != "/api/chat":
                     return self.tra({})
+                muc = x["format"]["properties"].get("canh", {}).get("items", {}).get("properties", {})
+                phu = "tim" if "loai" in x["format"]["properties"] and "thay" in x["format"]["properties"] else \
+                    "mau" if "thieu_mau" in muc else "can" if "can" in muc else "dien" if "muc" in x["format"]["properties"] else ""
+                if phu:  # tìm cảnh cần ảnh thật, chọn mẫu dựng: đếm riêng, không lẫn với các lượt viết kịch bản
+                    gia.dem[phu] = gia.dem.get(phu, 0) + 1
+                    return self.tra({"message": {"content": json.dumps(getattr(gia, phu)([int(s) for s in re.findall(r'"so": (\d+)', x["messages"][1]["content"])], x))}})
                 gia.hoi.append(x)
                 if gia.hong:
                     gia.hong -= 1
@@ -1011,7 +1021,7 @@ def test_cai_dat(moi_truong, monkeypatch):
     web, _, cf, tmp = moi_truong
     assert web.get("/api/cai-dat").json() == cai_dat.MAC_DINH and not cai_dat.MAC_DINH["tu_dong"]
     monkeypatch.setattr(giong, "_ds", [giong.tach("Đức Trí — Nam · Nam · x")])
-    moi = {"tu_dong": False, "sua_kich_ban": 3, "so_anh": 1, "wan": "5b", "qwen_viet": "8b", "giong": "Đức Trí"}
+    moi = {"tu_dong": False, "sua_kich_ban": 3, "so_anh": 1, "wan": "5b", "ve": "flux", "qwen_viet": "8b", "giong": "Đức Trí"}
     assert web.patch("/api/cai-dat", json=moi).json() == moi == cai_dat.doc()
     for sai_ in ({"so_anh": 99}, {"so_anh": True}, {"tu_dong": 1}, {"sua_kich_ban": "5"}, {"wan": "99b"}, {"qwen_viet": "7b"}):
         assert web.patch("/api/cai-dat", json=sai_).status_code == 400

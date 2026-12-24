@@ -15,7 +15,7 @@ import time
 import traceback
 from pathlib import Path
 
-from studio import cai_dat, cong_cu, ke_hoach, kiem_hinh, kiem_tra, may
+from studio import cai_dat, chon_mau, cong_cu, ke_hoach, khung_kenh, kiem_hinh, kiem_tra, may, that
 from studio.cong_cu import code, wan
 from studio.du_an import DuAn, kho
 from studio.may import GOC, DaDung, LoiStudio, QwenHong
@@ -28,8 +28,12 @@ LAM_LAI_CLIP = 1  # clip mất vài phút mỗi cảnh nên chỉ tự làm lạ
 TEN_BUOC = {"survey": "Tìm cảnh", "cut_check": "Tìm cảnh", "local": "Đo từng cảnh", "look": "Xem từng cảnh",
             "look_again": "Xem lại cảnh bị sót", "voices": "Tách giọng", "speech": "Chép lời", "frames": "Xuất khung hình", "finish": "Tổng hợp"}
 CHO_QWEN = 300  # giây chờ mỗi câu khi phân tích
-XONG = {"phan_tich": "cho_yeu_cau", "lap": "ke_hoach", "tao": "xong"}
+XONG = {"phan_tich": "cho_yeu_cau", "tim": "ke_hoach", "lap": "ke_hoach", "tao": "xong"}
 QWEN_THU_LAI = 2  # chế độ tự động: Qwen trả lời hỏng thì tự chạy tiếp bước đó mấy lần rồi mới dừng
+
+
+class ChoTai(LoiStudio):
+    """Máy làm xong phần của máy, còn chờ người dùng tải ảnh hoặc clip. Không phải lỗi."""
 
 
 class DieuPhoi:
@@ -98,7 +102,7 @@ class DieuPhoi:
                 if d.dung():
                     raise DaDung
                 try:
-                    {"phan_tich": phan_tich, "lap": lap, "tao": tao}[viec](d)
+                    {"phan_tich": phan_tich, "tim": tim, "lap": lap, "tao": tao}[viec](d)
                     break
                 except QwenHong as exc:
                     if lan == QWEN_THU_LAI or not cai_dat.doc()["tu_dong"]:
@@ -108,10 +112,12 @@ class DieuPhoi:
             if sau:  # không qua trạng thái nghỉ, để trang web vẫn theo dõi tiếp và nút Dừng vẫn dừng được
                 d.luu(trang_thai=sau, viec=sau, chi_lam=[], buoc="Đang chờ", tien=[0, 0], mat=round(time.time() - t0))
             else:
-                d.luu(trang_thai=XONG[viec], buoc="", tien=[0, 0], mat=round(time.time() - t0))
+                d.luu(trang_thai=XONG[viec] if d.da["chung"] or viec != "tim" else "cho_yeu_cau", buoc="", tien=[0, 0], mat=round(time.time() - t0))
             return sau
         except DaDung:
             d.luu(trang_thai="dung", buoc="", tien=[0, 0])
+        except ChoTai as exc:
+            d.luu(trang_thai="cho_tai", loi=str(exc), buoc="", tien=[0, 0])
         except LoiStudio as exc:
             d.luu(trang_thai="loi", loi=str(exc), buoc="")
         except Exception as exc:
@@ -185,7 +191,34 @@ def phan_tich(d: DuAn) -> None:
     kq = ke_hoach.doc_phan_tich(b)
     sot = [str(c["so"]) for c in kq["canh"] if c.pop("chua_xem")]
     chu_y = [f"Cảnh {', '.join(sot)}: Qwen chưa xem được, loại cảnh chỉ là đoán."] if sot and vlm.get("status") == "partial" else []
+    if [(c["so"], c["khung"]) for c in d.da["canh"]] == [(c["so"], c["khung"]) for c in kq["canh"]]:  # đọc lại phân tích cũ: giữ phần đã nhận ra
+        for c, cu in zip(kq["canh"], d.da["canh"]):
+            c.update({k: cu[k] for k in ("that", "can_tai", "can_tai_tay", "can_gi") if k in cu})
+            if c.get("can_tai"):
+                that.dat_can(c, True)
     d.luu(**kq, chu_y=chu_y)
+    that.dem(d)
+    if may.ollama_chay():
+        that.tim(d)
+
+
+def tim(d: DuAn) -> None:
+    """Chỉ tìm lại cảnh cần ảnh, clip thật; không phân tích lại video, không đụng kịch bản."""
+    if not may.ollama_chay():
+        raise LoiStudio("Chưa bật Ollama. Chạy start-studio.bat rồi thử lại.")
+    may.nha_comfy()
+    for c in d.da["canh"]:
+        c.pop("that", None)
+    cu = {c["so"]: c["cong_cu"] for c in d.da["canh"]}
+    that.tim(d)
+    if d.da["chung"]:
+        may.bat_dau_viet()
+        chon_mau.viet_can(d.da, d.dung, lambda cau: ghi(d, cau))
+        may.nha_ollama()
+    for c in d.da["canh"]:
+        if c["cong_cu"] != cu[c["so"]] or c.get("can_tai") and not c.get("so_that"):  # cảnh vừa thành cảnh cần ảnh thật thì phải dựng lại
+            d.xoa_clip(c)
+    d.luu()
 
 
 # ------------------------------------------------------------------ 2. kế hoạch
@@ -207,6 +240,9 @@ def lap(d: DuAn) -> None:
         phan_tich(d)  # dự án làm từ bản cũ: tự xem lại hình, khỏi phải tạo dự án mới
     may.nha_comfy()
     xem_anh_gui(d)
+    if not d.da.get("da_tim") and may.ollama_chay():  # dự án phân tích từ bản cũ: chỉ xem thêm phần này
+        that.tim(d)
+    that.dem(d)
 
     def tien(x, n, b="Viết kịch bản"):
         d.luu(buoc=b, tien=[x, n])
@@ -216,6 +252,8 @@ def lap(d: DuAn) -> None:
     nhap = copy.deepcopy(d.da)  # viết xong hết mới thay kế hoạch cũ, lỗi giữa chừng thì không để lại kế hoạch dở
     with may.nho_cau_tra_loi(d.goc / "ke_hoach_do.json"):  # lỗi giữa chừng thì lần sau viết tiếp từ đợt đang dở
         ke_hoach.lap(nhap, d.dung, tien, bool(d.da.get("giu_chot")), cai_dat.doc()["sua_kich_ban"])
+        chon_mau.viet_can(nhap, d.dung, lambda cau: ghi(d, cau))
+        chon_mau.chon(nhap, d.dung, lambda x, n: tien(x, n, "Chọn mẫu cảnh chữ"), lambda cau: ghi(d, cau))
     ghi(d, f"kịch bản viết bằng {may.model_viet()}" + (f" ({may.viet_hong()})" if may.viet_hong() else ""))
     may.nha_ollama()
     chu_y = [x for x in d.da["chu_y"] if not x.startswith(VIET_THAY)]
@@ -407,17 +445,49 @@ def lam_clip(d: DuAn, can: list[dict], ds: dict, kiem: bool) -> None:
         d.luu()
 
 
+def dien_mau(d: DuAn, con: list[dict]) -> None:
+    """Người dùng đổi mẫu mà chưa điền chữ: nhờ Qwen lấy chữ từ lời đọc. Không đủ dữ liệu thì cảnh dùng hình máy vẽ."""
+    can = [c for c in con if c["cong_cu"] == "code" and (c.get("dung") or {}).get("can_dien") and not c.get("so_that")]
+    if not can:
+        return
+    if not may.ollama_chay():
+        raise LoiStudio("Chưa bật Ollama. Chạy start-studio.bat rồi bấm Tiếp tục.")
+    may.nha_comfy()
+    may.bat_dau_viet()
+    for i, c in enumerate(can):
+        d.luu(buoc="Điền chữ vào mẫu", tien=[i, len(can)])
+        c["dung"]["loi"] = chon_mau.dien(c, d.da, d.dung)
+    may.nha_ollama()
+    d.luu()
+
+
 def tao(d: DuAn) -> None:
+    """Máy làm phần của máy trước. Cảnh còn thiếu ảnh, clip thì để cuối; người dùng tải lên trong lúc chạy thì làm luôn."""
+    while True:
+        cho = [c["so"] for c in d.da["canh"] if that.thieu(d, c)]
+        d.luu(dang_cho=cho)
+        try:
+            tao_luot(d, cho)
+        finally:
+            d.luu(dang_cho=[])
+        if not cho:
+            return
+        if all(that.thieu(d, d.lay_canh(so)) for so in cho):
+            may.nha_comfy()
+            raise ChoTai(f"Máy làm xong phần của mình. Cảnh {', '.join(map(str, cho))} chưa có clip hoặc ảnh: tải lên rồi bấm Tiếp tục, hoặc chọn Không cần.")
+
+
+def tao_luot(d: DuAn, cho: list[int]) -> None:
     ds = cong_cu.doc()
     con = [c for c in d.da["canh"] if not da_lam(d, c) or c.get("clip_dat") is False and not c.get("chap_nhan")]
     chon = d.da.get("chi_lam")  # người dùng chỉ chọn vài cảnh để làm lại: cảnh đỏ khác để nguyên
     if chon:
         con = [c for c in con if c["so"] in chon or not c.get("chua_dat") or c.get("chap_nhan")]
+    con = [c for c in con if c["so"] not in cho]
+    dien_mau(d, con)
     for c in con:
         if not cong_cu.co(ds[c["cong_cu"]]):
             raise LoiStudio(f"Cảnh {c['so']}: công cụ này chưa có trên máy.")
-        if c["cong_cu"] == "tai_len" and not d.clip_rieng(c):
-            raise LoiStudio(f"Cảnh {c['so']} chưa có clip. Tải clip lên hoặc đổi cách làm.")
     ai = [c for c in con if hasattr(cong_cu.nap(ds[c["cong_cu"]]), "chuan_bi")]
     kiem = bool(ai) and may.ollama_chay()
     if ai:
@@ -443,7 +513,7 @@ def tao(d: DuAn) -> None:
             if not c["xong"] and c["cong_cu"] != "tai_len":
                 c["xong"] = nhan_ban_tot(d, c, "clip.mp4")
     d.luu(chi_lam=[])  # làm hết lượt đã chọn; dừng giữa chừng thì chưa tới đây nên Tiếp tục vẫn làm đúng các cảnh đó
-    hong = [c["so"] for c in d.da["canh"] if not c["xong"]]
+    hong = [c["so"] for c in d.da["canh"] if not c["xong"] and c["so"] not in cho]
     if hong:
         for c in con:
             if c["loi_bao"]:
@@ -458,9 +528,14 @@ def tao(d: DuAn) -> None:
             goi_y = " Thêm ảnh thật của sản phẩm sẽ dễ đúng hơn." if d.da["chung"].get("ten_vat") and not d.anh_loai("san_pham") else ""
             cau.append(f"Cảnh {', '.join(map(str, chua_dat))} chưa đúng yêu cầu. Bấm Vẫn dùng nếu thấy ổn, hoặc chọn Làm lại. Bấm Tiếp tục là làm lại hết cảnh đỏ.{goi_y}")
         raise LoiStudio(" ".join(cau))
+    if cho:
+        return
     if ai or any(c["cong_cu"] == "code" for c in con):
         may.nha_comfy()
     ghep(d)
+    thieu_mau = [str(c["so"]) for c in d.da["canh"] if c["cong_cu"] == "code" and (c.get("dung") or {}).get("tay") and (c.get("dung") or {}).get("loi") and not c.get("so_that")]
+    if thieu_mau:
+        d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(thieu_mau)}: lời đọc không đủ dữ liệu cho mẫu đã chọn nên máy vẽ hình thay."])
     mau = [str(c["so"]) for c in d.da["canh"] if c.get("du_phong")]
     if mau:
         d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(mau)} chưa vẽ được hình nên chỉ có chữ. Chọn Làm lại để vẽ lần nữa."])
@@ -567,12 +642,20 @@ def ghep(d: DuAn) -> None:
     cau = giong(d, tong)
     if d.dung():
         raise DaDung
-    d.luu(buoc="Ghép video")
+    clip, t = {}, 0.0
+    theo = {c["so"]: c for c in cau}
+    for i, c in enumerate(d.da["canh"]):
+        clip[c["so"]] = d.clip(c)
+        if d.da.get("khung") and khung_kenh.co():
+            d.luu(buoc="Dựng khung kênh, phụ đề", tien=[i, len(d.da["canh"])])
+            clip[c["so"]] = khung_kenh.de(d, c, theo.get(c["so"]), t)
+        t += d.giay_canh(c)
+    d.luu(buoc="Ghép video", tien=[0, 0])
     tm = d.goc / "xuat"
     shutil.rmtree(tm / "capcut", ignore_errors=True)
     (tm / "capcut").mkdir(parents=True, exist_ok=True)
     ds = tm / "ds.txt"
-    ds.write_text("".join(f"file '{d.clip(c).as_posix()}'\n" for c in d.da["canh"]), encoding="utf-8")
+    ds.write_text("".join(f"file '{clip[c['so']].as_posix()}'\n" for c in d.da["canh"]), encoding="utf-8")
     cam, tam = tm / "cam.mp4", tm / "video.tam.mp4"
     may.ffmpeg("-f", "concat", "-safe", "0", "-i", ds, "-c", "copy", "-movflags", "+faststart", cam)
     dai = may.thong_tin(cam)["dai"]
@@ -593,7 +676,7 @@ def ghep(d: DuAn) -> None:
     # thư mục kéo vào CapCut: clip đánh số theo thứ tự, giọng từng cảnh, phụ đề
     cc = tm / "capcut"
     for c in d.da["canh"]:
-        shutil.copyfile(d.clip(c), cc / f"{c['so']:02d}.mp4")
+        shutil.copyfile(clip[c["so"]], cc / f"{c['so']:02d}.mp4")
     for c in cau:
         shutil.copyfile(c["file"], cc / f"giong_{c['so']:02d}.wav")
     if srt:

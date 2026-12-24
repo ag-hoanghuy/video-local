@@ -18,7 +18,7 @@ import dung_code
 import make_voice
 
 KHOA = threading.RLock()
-DANG_CHAY = ("phan_tich", "lap", "tao")
+DANG_CHAY = ("phan_tich", "tim", "lap", "tao")
 DUOI_VIDEO = {".mp4", ".mov", ".webm", ".mkv", ".m4v"}
 DUOI_ANH = {".png", ".jpg", ".jpeg", ".webp"}
 
@@ -41,12 +41,12 @@ class DuAn:
         self.ban_giu: dict[tuple[int, str], str] = {}  # (số cảnh, tên file) -> lỗi của bản đang cất trong canh/<số>/giu
 
     @classmethod
-    def moi(cls, ten: str, tieng: str, giong: str = make_voice.VIENEU_VOICES["nu"]) -> "DuAn":
+    def moi(cls, ten: str, tieng: str, giong: str = make_voice.VIENEU_VOICES["nu"], khung: bool = False) -> "DuAn":
         ma = time.strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(2)
         goc = kho() / ma
         goc.mkdir(parents=True)
         da = {"ma": ma, "ten": Path(ten).stem[:60], "luc": time.time(), "tieng": tieng, "trang_thai": "moi", "viec": "",
-              "buoc": "", "tien": [0, 0], "loi": "", "yeu_cau": "", "giu_phong_cach": True, "giu_chuyen_dong": True,
+              "buoc": "", "tien": [0, 0], "loi": "", "yeu_cau": "", "giu_phong_cach": True, "giu_chuyen_dong": True, "khung": khung,
               "giong": giong, "canh": [], "chung": {}, "chu_y": []}
         (goc / "du_an.json").write_text(json.dumps(da, ensure_ascii=False), encoding="utf-8")
         return cls(ma)
@@ -177,6 +177,15 @@ class DuAn:
             if p.is_file() and not p.name.startswith("rieng.") and (ca_anh or p.name != "anh.png"):
                 p.unlink()
         self.bo_ket_qua(canh, ca_anh)
+
+    def bo_dung(self, canh: dict) -> None:
+        """Dựng lại cảnh chữ nhưng giữ các hình đã vẽ."""
+        for p in self.thu_muc(canh).iterdir():
+            if p.is_file() and (p.name == "clip.mp4" or p.name.startswith("render")):
+                p.unlink()
+        for k in ("du_phong", "chua_kiem"):
+            canh.pop(k, None)
+        canh.update(xong=False, loi_bao="")
 
     def xoa_clip_tru(self, canh: dict, giu: Path) -> None:
         """Thay clip người dùng tải lên: bỏ clip cũ và kết quả cũ, giữ file vừa nhận."""

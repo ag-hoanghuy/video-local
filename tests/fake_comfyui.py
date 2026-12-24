@@ -19,7 +19,8 @@ KNOWN_NODES = {
     "ImageScaleToTotalPixels", "VAEEncode", "ReferenceLatent", "EmptyFlux2LatentImage", "Flux2Scheduler",
     "KSamplerSelect", "RandomNoise", "CFGGuider", "SamplerCustomAdvanced", "VAEDecode", "SaveImage",
     "ModelSamplingSD3", "Wan22ImageToVideoLatent", "KSampler", "CreateVideo", "SaveVideo", "WanImageToVideo",
-    "WanFirstLastFrameToVideo", "KSamplerAdvanced", "LoraLoaderModelOnly",
+    "WanFirstLastFrameToVideo", "KSamplerAdvanced", "LoraLoaderModelOnly", "TextEncodeQwenImageEditPlus", "FluxKontextMultiReferenceLatentMethod",
+    "CFGNorm", "ModelSamplingAuraFlow", "EmptySD3LatentImage",
 }
 
 

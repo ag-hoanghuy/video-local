@@ -1,5 +1,6 @@
-"""FLUX.2 vẽ khung đầu, Wan 2.2 làm cho nó chuyển động (cả hai chạy trong ComfyUI).
+"""FLUX.2 hoặc Qwen-Image-Edit vẽ khung đầu, Wan 2.2 làm cho nó chuyển động (đều chạy trong ComfyUI).
 
+Hình có ảnh chuẩn của nhân vật, sản phẩm thì Qwen Edit vẽ vì giữ giống hơn; hình khác, hoặc Qwen Edit lỗi, thì FLUX vẽ.
 Mặc định dùng Wan 14B; máy chưa tải (setup.bat full) hoặc chọn 5B trong Cài đặt thì dùng 5B."""
 
 from __future__ import annotations
@@ -48,12 +49,35 @@ def _goi(tool, nc, **kw) -> None:
         raise RuntimeError(loi)
 
 
+HONG_NHIEU = 2  # Qwen Edit lỗi bấy nhiêu lần thì cả lượt còn lại dùng FLUX
+
+
+def dung_qwen(nc) -> bool:
+    return cai_dat.doc()["ve"] == "qwen" and len(getattr(nc, "ve_hong", [])) < HONG_NHIEU and co_qwen_edit()
+
+
 def _anh(nc, dest: Path, prompt: str, refs: list[Path]) -> None:
     from custom_tools.comfyui_local.image_tool import LocalFlux2ImageGeneratorTool
 
+    if refs and dung_qwen(nc):
+        try:
+            return _anh_qwen(nc, dest, prompt, refs)
+        except RuntimeError as exc:
+            if isinstance(exc, (LoiStudio, DaDung)):
+                raise
+            nc.__dict__.setdefault("ve_hong", []).append(str(exc))
+            with nc.nhat_ky.open("a", encoding="utf-8") as f:
+                f.write(f"Qwen Edit vẽ lỗi, chuyển sang FLUX: {str(exc)[:300]}\n")
     _goi(LocalFlux2ImageGeneratorTool(), nc, prompt=prompt, output_path=str(dest),
          aspect_ratio=ti_le(nc.da["rong"], nc.da["cao"]), reference_image_paths=[str(r) for r in refs],
          seed=random.randint(1, 2**48))
+
+
+def _anh_qwen(nc, dest: Path, prompt: str, refs: list[Path]) -> None:
+    from custom_tools.comfyui_local.image_tool import LocalQwenImageEditTool
+
+    _goi(LocalQwenImageEditTool(), nc, prompt=prompt, output_path=str(dest), aspect_ratio=ti_le(nc.da["rong"], nc.da["cao"]),
+         reference_image_paths=[str(r) for r in refs], seed=random.randint(1, 2**48))
 
 
 def can_anh_goc(nc) -> list[str]:
@@ -123,13 +147,20 @@ def _ve(canh: dict, nc, dest: Path) -> None:
 
 
 def co_14b() -> bool:
-    """ComfyUI đã thấy đủ file của Wan 14B chưa."""
+    return _co_file((("UNETLoader", ("wan14b_high", "wan14b_low")), ("LoraLoaderModelOnly", ("wan14b_lora_high", "wan14b_lora_low")), ("VAELoader", ("wan21_vae",))))
+
+
+def co_qwen_edit() -> bool:
+    return _co_file((("UNETLoader", ("qwen_edit_unet",)), ("CLIPLoader", ("qwen_edit_text",)), ("VAELoader", ("qwen_edit_vae",))))
+
+
+def _co_file(cac_nut: tuple) -> bool:
+    """ComfyUI đã thấy đủ các file model này chưa."""
     from custom_tools.comfyui_local.workflows import model_files
 
     m = model_files()
     try:
-        for nut, can in (("UNETLoader", ("wan14b_high", "wan14b_low")), ("LoraLoaderModelOnly", ("wan14b_lora_high", "wan14b_lora_low")),
-                         ("VAELoader", ("wan21_vae",))):
+        for nut, can in cac_nut:
             r = requests.get(f"{may.comfy_url()}/object_info/{nut}", timeout=30)
             if not r.ok or any(f'"{m[k]}"' not in r.text for k in can):
                 return False

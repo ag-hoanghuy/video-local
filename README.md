@@ -10,7 +10,8 @@ Cần: Windows, card NVIDIA 12GB trở lên, RAM 32GB, ổ trống khoảng 50GB
 
 Bấm đúp `setup.bat` rồi chờ. Lỗi mạng giữa chừng thì chạy lại, file tải dở sẽ được tải tiếp.
 
-- `setup.bat full`: tải thêm Wan 14B (31GB, chuyển động đẹp hơn) và Qwen 35B (23GB, để viết kịch bản). Có rồi thì Studio tự dùng, đổi được trong Cài đặt.
+- `setup.bat full`: tải thêm Wan 14B (31GB, chuyển động đẹp hơn), Qwen 35B (23GB, để viết kịch bản) và Qwen Image Edit (30GB, giữ đúng nhân vật, sản phẩm theo ảnh mẫu). Có rồi thì Studio tự dùng, đổi được trong Cài đặt.
+- `setup.bat edit`: chỉ tải thêm Qwen Image Edit.
 
 ## Studio (dễ nhất)
 
@@ -20,6 +21,9 @@ Bấm đúp `start-studio.bat`, trình duyệt tự mở. Bấm **Tạo dự án
 2. **Sáng tạo:** viết muốn đổi thành gì, bấm **Lập kế hoạch**. Xem ô **Máy hiểu là**, sai thì bấm **Sửa** rồi **Viết lại theo đây**. Bấm tên cảnh để sửa lời, đổi cách làm, hoặc dùng clip của mình. Rồi bấm **Tạo video**.
 3. **Xuất bản:** xem, làm lại cảnh xấu, tải MP4 hoặc mở thư mục cho CapCut.
 
+- **Cần bạn tải lên:** cảnh mẫu có ảnh chụp màn hình, ảnh hoặc clip thật thì Studio liệt kê ra. Bấm **Tải lên**, hoặc **Không cần** để máy vẽ thay. Máy làm các cảnh khác trước, tải xong thì bấm **Tiếp tục**.
+- Bấm vào cảnh để xem đúng đoạn đó trong video mẫu, so với bản mới, tải ảnh thật, hoặc đổi **Kiểu dựng** (các bước, dòng thời gian, số lớn, hỏi đáp, danh sách, sơ đồ, lệnh, so sánh...).
+- **Khung kênh:** điền tên kênh, dòng chữ dưới đáy, ảnh người dẫn trong Cài đặt, mọi cảnh sẽ có khung và phụ đề chạy theo giọng.
 - **Cài đặt** (góc phải trên): bật **Tự động làm đến khi ra video** thì viết yêu cầu, thả video vào rồi chờ, không phải bấm từng bước. Cảnh nào làm mãi chưa đúng thì máy dùng tạm bản tốt nhất và báo ở cuối.
 - Kịch bản sai (dài, ngắn, số lạ, chữ chung chung) thì máy tự sửa từng cảnh, tối đa 5 lần mới báo đỏ.
 - Thêm ảnh nhân vật, sản phẩm để giữ đúng mặt và đồ. File tên có chữ `logo` thì được đặt vào cảnh logo.
@@ -30,6 +34,7 @@ Bấm đúp `start-studio.bat`, trình duyệt tự mở. Bấm **Tạo dự án
 - Video mẫu dài vẫn gửi nguyên, Studio tự chia đợt rồi ghép lại. Video 5 phút phải chờ lâu, nên để máy chạy qua đêm.
 - Bấm Ctrl+C ở cửa sổ đen để tắt. Tắt giữa chừng thì mở lại, chọn dự án, bấm **Tiếp tục**.
 - Mỗi dự án nằm ở `out\studio\<mã>`. Lỗi thì xem `nhat_ky.txt` trong đó.
+- So FLUX với Qwen Image Edit trên cùng một cảnh: `capsule-cinema\.venv\Scripts\python.exe tools\so_sanh_ve.py <mã> <số cảnh>`.
 - Chưa có: nhạc nền, khớp miệng, bắt chước động tác, quay web, 3D.
 
 Muốn tự gõ từng lệnh thì xem tiếp bên dưới.

@@ -2,6 +2,7 @@
 
 Built from ComfyUI's own templates (comfyui-workflow-templates):
   * image_flux2_klein_text_to_image / image_flux2_klein_image_edit_4b_distilled
+  * image_qwen_image_edit_2511 (4-step Lightning checkpoint)
   * video_wan2_2_5B_ti2v
   * video_wan2_2_14B_i2v (4-step LightX2V LoRAs)
 Model file names can be changed with environment variables (see config/models.json).
@@ -29,6 +30,9 @@ def model_files() -> dict[str, str]:
         "flux2_unet": _env("LOCAL_FLUX2_UNET", "flux-2-klein-4b.safetensors"),
         "flux2_text": _env("LOCAL_FLUX2_TEXT_ENCODER", "qwen_3_4b.safetensors"),
         "flux2_vae": _env("LOCAL_FLUX2_VAE", "flux2-vae.safetensors"),
+        "qwen_edit_unet": _env("LOCAL_QWEN_EDIT_UNET", "qwen_image_edit_2511_fp8_e4m3fn_scaled_lightning_comfyui_4steps_v1.0.safetensors"),
+        "qwen_edit_text": _env("LOCAL_QWEN_EDIT_TEXT_ENCODER", "qwen_2.5_vl_7b_fp8_scaled.safetensors"),
+        "qwen_edit_vae": _env("LOCAL_QWEN_EDIT_VAE", "qwen_image_vae.safetensors"),
         "wan5b_unet": _env("LOCAL_WAN5B_UNET", "wan2.2_ti2v_5B_fp16.safetensors"),
         "wan_text": _env("LOCAL_WAN_TEXT_ENCODER", "umt5_xxl_fp8_e4m3fn_scaled.safetensors"),
         "wan22_vae": _env("LOCAL_WAN22_VAE", "wan2.2_vae.safetensors"),
@@ -99,6 +103,43 @@ def flux2_klein_image(prompt: str, *, width: int, height: int, reference_images:
         "sample": {"class_type": "SamplerCustomAdvanced",
                    "inputs": {"noise": ["noise", 0], "guider": ["guider", 0], "sampler": ["sampler", 0],
                               "sigmas": ["sched", 0], "latent_image": ["latent", 0]}},
+        "decode": {"class_type": "VAEDecode", "inputs": {"samples": ["sample", 0], "vae": ["vae", 0]}},
+        "save": {"class_type": "SaveImage", "inputs": {"images": ["decode", 0], "filename_prefix": prefix}},
+    })
+    return wf, "save"
+
+
+# ---------------------------------------------------------------------------- image: Qwen-Image-Edit-2511
+def qwen_edit_image(prompt: str, *, width: int, height: int, reference_images: list[str], seed: int | None = None,
+                    steps: int = 4, prefix: str = "video-local/edit") -> tuple[Workflow, str]:
+    """A new picture that keeps the people and objects of 1-3 reference images (names already uploaded).
+
+    The references are called "Picture 1", "Picture 2"... in the prompt. The canvas starts empty at the wanted size,
+    so the references guide identity, not framing.
+    """
+    m = model_files()
+    wf: Workflow = {
+        "unet": {"class_type": "UNETLoader", "inputs": {"unet_name": m["qwen_edit_unet"], "weight_dtype": "default"}},
+        "clip": {"class_type": "CLIPLoader", "inputs": {"clip_name": m["qwen_edit_text"], "type": "qwen_image", "device": "default"}},
+        "vae": {"class_type": "VAELoader", "inputs": {"vae_name": m["qwen_edit_vae"]}},
+        "shift": {"class_type": "ModelSamplingAuraFlow", "inputs": {"model": ["unet", 0], "shift": 3.1}},
+        "norm": {"class_type": "CFGNorm", "inputs": {"model": ["shift", 0], "strength": 1.0}},
+    }
+    refs = {}
+    for i, name in enumerate(reference_images, 1):
+        wf[f"ref{i}"] = {"class_type": "LoadImage", "inputs": {"image": name}}
+        refs[f"image{i}"] = [f"ref{i}", 0]
+    for key, text in (("pos", prompt), ("neg", "")):
+        wf[f"{key}_enc"] = {"class_type": "TextEncodeQwenImageEditPlus",
+                            "inputs": {"clip": ["clip", 0], "prompt": text, "vae": ["vae", 0], **refs}}
+        wf[key] = {"class_type": "FluxKontextMultiReferenceLatentMethod",
+                   "inputs": {"conditioning": [f"{key}_enc", 0], "reference_latents_method": "index_timestep_zero"}}
+    wf.update({
+        "latent": {"class_type": "EmptySD3LatentImage", "inputs": {"width": width, "height": height, "batch_size": 1}},
+        "sample": {"class_type": "KSampler",
+                   "inputs": {"model": ["norm", 0], "seed": seed or new_seed(), "steps": steps, "cfg": 1.0,
+                              "sampler_name": "euler", "scheduler": "simple", "positive": ["pos", 0], "negative": ["neg", 0],
+                              "latent_image": ["latent", 0], "denoise": 1.0}},
         "decode": {"class_type": "VAEDecode", "inputs": {"samples": ["sample", 0], "vae": ["vae", 0]}},
         "save": {"class_type": "SaveImage", "inputs": {"images": ["decode", 0], "filename_prefix": prefix}},
     })

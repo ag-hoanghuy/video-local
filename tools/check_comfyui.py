@@ -40,7 +40,7 @@ def _cancel(client: ComfyUIClient, prompt_id: str) -> None:
         pass
 
 
-def validate(client: ComfyUIClient, include_14b: bool) -> int:
+def validate(client: ComfyUIClient, include_14b: bool, include_edit: bool = False) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         img = client.upload_image(_test_image(Path(tmp) / "check.png"))
     cases = {
@@ -55,6 +55,8 @@ def validate(client: ComfyUIClient, include_14b: bool) -> int:
                                                                     start_image=img)
         cases["video: Wan 14B first+last frame"] = W.wan22_14b_video("a cat walks", width=480, height=832, length=81,
                                                                       start_image=img, end_image=img)
+    if include_edit:
+        cases["image: Qwen Image Edit"] = W.qwen_edit_image("the cup of Picture 1 on a table", width=720, height=1280, reference_images=[img])
     bad = 0
     for label, (wf, _) in cases.items():
         try:
@@ -91,6 +93,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--run", action="store_true", help="also generate one image and one 2 s clip")
     ap.add_argument("--with-14b", action="store_true", help="also check the optional Wan 14B workflows")
+    ap.add_argument("--with-edit", action="store_true", help="also check the optional Qwen Image Edit workflow")
     args = ap.parse_args()
     try:
         from env_loader import load_video_agent_env
@@ -106,7 +109,7 @@ def main() -> int:
         return 2
     dev = (stats.get("devices") or [{}])[0]
     print(f"ComfyUI {stats.get('system', {}).get('comfyui_version', '?')} at {client.base_url}, device: {dev.get('name', '?')}")
-    bad = validate(client, args.with_14b)
+    bad = validate(client, args.with_14b, args.with_edit)
     if bad:
         print(f"{bad} workflow(s) rejected: usually a model file is missing (run setup.bat again)")
         return 1

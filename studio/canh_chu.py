@@ -197,7 +197,7 @@ def ve_mot(nc, v: dict, tm: Path, i: int | str, ghi) -> Path:
         theo, giong = wan.anh_chuan(nc, "nhan_vat")[:1], "same face, hair and outfit as in reference image 1, but in the new pose and with every object described here"
     if v.get("nhac"):
         ta += f". {v['nhac']}"
-    vuong = SimpleNamespace(da={"rong": 1024, "cao": 1024}, dung=nc.dung)
+    vuong = SimpleNamespace(da={"rong": 1024, "cao": 1024}, dung=nc.dung, nhat_ky=nc.nhat_ky, ve_hong=nc.__dict__.setdefault("ve_hong", []))
     for lan in range(1, VE_LAI + 1):
         ref = theo if lan < VE_LAI else []  # ảnh chuẩn có nền riêng, đôi khi kéo theo cả nền: lần cuối bỏ ảnh chuẩn
         goc = tm / f"flux_{i}_{lan}.png"
@@ -219,6 +219,9 @@ def ve(c: dict, nc, hinh: list[dict], ghi) -> None:
     tm, dat, loi = nc.thu_muc(c), [], None
     for i, v in enumerate(hinh, 1):
         try:
+            if v.get("file") and (tm / v["file"]).is_file():  # đã vẽ trong lượt gom hình có ảnh chuẩn
+                dat.append(v)
+                continue
             dat.append({**v, "file": ve_mot(nc, v, tm, i, ghi).name})
         except (may.DaDung, may.LoiStudio):
             raise
@@ -230,8 +233,15 @@ def ve(c: dict, nc, hinh: list[dict], ghi) -> None:
     ghi_chon(c, nc, dat, False)
 
 
+def can_ve(c: dict, nc) -> list[int]:
+    """Các nhịp cần hình máy vẽ (nhịp có ảnh thật hoặc dùng mẫu dựng sẵn thì không cần)."""
+    from studio import bo_trang
+
+    return bo_trang.can_ve(c, nc)
+
+
 def ghi_chon(c: dict, nc, hinh: list[dict], da_kiem: bool) -> None:
-    (nc.thu_muc(c) / "chon.json").write_text(json.dumps({"de": de_bai(c, nc.da), "da_kiem": da_kiem, "hinh": hinh}, ensure_ascii=False, indent=1), encoding="utf-8")
+    (nc.thu_muc(c) / "chon.json").write_text(json.dumps({"de": de_bai(c, nc.da), "da_kiem": da_kiem, "nhip": can_ve(c, nc), "hinh": hinh}, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
 def da_kiem(c: dict, nc) -> bool:
@@ -246,7 +256,8 @@ def da_ve(c: dict, nc) -> list[dict]:
     tm = nc.thu_muc(c)
     try:
         d = json.loads((tm / "chon.json").read_text(encoding="utf-8"))
-        return d["hinh"] if d["de"] == de_bai(c, nc.da) and all((tm / v["file"]).is_file() for v in d["hinh"]) else []
+        du = "nhip" not in d or set(can_ve(c, nc)) <= set(d["nhip"])  # bỏ ảnh thật ra thì có nhịp lại cần hình
+        return d["hinh"] if du and d["de"] == de_bai(c, nc.da) and all((tm / v["file"]).is_file() for v in d["hinh"]) else []
     except (OSError, ValueError, KeyError, TypeError):
         return []
 
@@ -316,10 +327,10 @@ def bo_cuc(kieu: int, W: int, H: int, dong: int, nho: int) -> dict:
     return {"chu": (L, H * .64, W - 2 * L, H * .29), "hinh": (W * .06, H * .06, W * .88, H * .54), "dong": None, "nen": "the"}
 
 
-def trang(c: dict, da: dict, hinh: list[dict], tm: Path, mau: dict, kieu: int, giay: float, logo: str = "") -> str:
+def trang(c: dict, da: dict, hinh: list[dict], tm: Path, mau: dict, kieu: int, giay: float, logo: str = "", vung: tuple[int, int] = (0, 0)) -> str:
     """HTML của cảnh. `tm`: thư mục chứa các file hình."""
     e = lambda s: html.escape(str(s), quote=True)
-    W, H = da["rong"], da["cao"]
+    W, H = da["rong"], da["cao"] - sum(vung)  # phần còn lại sau khi chừa chỗ cho khung kênh
     nho = round(min(W, H) * 0.054)
     tieu, dong = c.get("tieu_de") or c.get("ten") or "", [x for x in c.get("dong") or [] if x.strip()][:2]
     b = bo_cuc(kieu % KIEU, W, H, len(dong), nho)
@@ -340,20 +351,22 @@ def trang(c: dict, da: dict, hinh: list[dict], tm: Path, mau: dict, kieu: int, g
     r = min(R, C) * 0.5
     k = [int(mau["nen"][i:i + 2], 16) for i in (1, 3, 5)]
     nhat = mau["chu"] if max(k) - min(k) > 40 else mau["nhan"]  # nền có màu thì mảng nền cùng tông; màu nhấn trộn vào sẽ ra màu bùn
+    mang = b.get("mang", (0, 0, 0, 0))
+    mang = (mang[0], -vung[0], mang[2], mang[3] + vung[0] + (vung[1] if W > H else 0))  # mảng màu kéo hết phần dành cho khung kênh
     nen = {"tron": f'<div id="nen" style="left:{tam[0] - r:.0f}px;top:{tam[1] - r:.0f}px;width:{2 * r:.0f}px;height:{2 * r:.0f}px;border-radius:50%;background:{nhat};opacity:.2"></div>',
            "tia": f'<div id="nen" style="left:{tam[0] - H:.0f}px;top:{tam[1] - H:.0f}px;width:{2 * H}px;height:{2 * H}px;border-radius:50%;opacity:.16;background:repeating-conic-gradient({nhat} 0 12deg,transparent 12deg 24deg);-webkit-mask-image:radial-gradient(closest-side,#000 25%,transparent 75%)"></div>',
            "the": f'<div id="nen" style="left:{tam[0] - r * 1.05:.0f}px;top:{tam[1] - r * .85:.0f}px;width:{r * 2.1:.0f}px;height:{r * 1.7:.0f}px;border-radius:{r * .3:.0f}px;background:{nhat};opacity:.18;rotate:-6deg"></div>',
-           "mang": '<div id="nen" style="left:{:.0f}px;top:{:.0f}px;width:{:.0f}px;height:{:.0f}px;background:{}"></div>'.format(*b.get("mang", (0, 0, 0, 0)), mau["nhan"])}[b["nen"]]
+           "mang": '<div id="nen" style="left:{:.0f}px;top:{:.0f}px;width:{:.0f}px;height:{:.0f}px;background:{}"></div>'.format(*mang, mau["nhan"])}[b["nen"]]
     ds = "".join(f"<li>{e(t)}</li>" for t in dong)
     ds_ngoai = '<ul class="{}" style="left:{:.0f}px;top:{:.0f}px;width:{:.0f}px;height:{:.0f}px">{}</ul>'.format("vien" if giua else "vach", *b["dong"], ds) if b["dong"] and dong else ""
-    chip = f'<span id="muc">{e(c["muc"])}</span>' if c.get("muc") else ""
+    chip = f'<span id="muc">{e(c["muc"])}</span>' if c.get("muc") and not any(vung) else ""  # khung kênh đã ghi tên mục rồi
     o_logo = f'<img id="logo" src="{e(logo)}" alt="">' if logo else ""
     tieu_mau, chu_mau = (mau["tren_nhan"], mau["tren_nhan"]) if the else (mau.get("tieu", mau["chu"]), mau["chu"])
     chip_nen, chip_chu = (mau["tren_nhan"], mau["nhan"]) if the else (mau["nhan"], mau["tren_nhan"])
     return f"""<!doctype html><html lang="vi"><head><meta charset="utf-8"><script src="gsap.min.js"></script><style>
-*{{margin:0;padding:0;box-sizing:border-box}}body{{width:{W}px;height:{H}px;overflow:hidden;background:{mau['nen']}}}
-#root{{position:relative;width:{W}px;height:{H}px;overflow:hidden;color:{chu_mau};font-family:"Be Vietnam Pro",sans-serif;
-background:radial-gradient(circle at {tam[0]:.0f}px {tam[1]:.0f}px,color-mix(in srgb,{nhat} 14%,{mau['nen']}),{mau['nen']} 75%)}}
+*{{margin:0;padding:0;box-sizing:border-box}}body{{width:{W}px;height:{da["cao"]}px;overflow:hidden;background:{mau['nen']}}}
+#vung{{position:absolute;left:0;top:{vung[0]}px;width:{W}px;height:{H}px}}#root{{position:relative;width:{W}px;height:{da["cao"]}px;overflow:hidden;color:{chu_mau};font-family:"Be Vietnam Pro",sans-serif;
+background:radial-gradient(circle at {tam[0]:.0f}px {tam[1] + vung[0]:.0f}px,color-mix(in srgb,{nhat} 14%,{mau['nen']}),{mau['nen']} 75%)}}
 #cham{{position:absolute;inset:-80px;background:radial-gradient(circle,{mau['chu']} 3px,transparent 4px) 0 0/54px 54px;opacity:.09}}
 #nen,.vat,ul.vach,ul.vien{{position:absolute}}
 #chu{{position:absolute;left:{x:.0f}px;top:{y:.0f}px;width:{w:.0f}px;height:{h:.0f}px;display:flex;flex-direction:column;justify-content:center;gap:{nho * .6:.0f}px;
@@ -366,8 +379,8 @@ ul:not(.vien) li{{padding-left:{nho * .7:.0f}px;border-left:{max(6, nho // 7)}px
 .vien{{align-items:center;justify-content:center;{'flex-direction:row;' if W > H else ''}}}.vien li{{padding:.3em .9em .36em;border-radius:99px;background:{mau['nhan']};color:{mau['tren_nhan']}}}
 .vat img{{display:block;width:100%;height:100%}}#logo{{position:absolute;right:{W * .05:.0f}px;top:{H * .03:.0f}px;max-width:{W * .2:.0f}px;max-height:{H * .08:.0f}px}}
 </style></head><body>
-<div id="root" data-composition-id="main" data-start="0" data-duration="{giay}" data-fps="{da['fps']}" data-width="{W}" data-height="{H}">
-<div id="cham"></div>{nen}{the_hinh}<div id="chu">{chip}<h1>{' '.join(f'<span class="tu"><i>{e(t)}</i></span>' for t in tieu.split())}</h1>{f'<ul>{ds}</ul>' if ds and not ds_ngoai else ''}</div>{ds_ngoai}{o_logo}
+<div id="root" data-composition-id="main" data-start="0" data-duration="{giay}" data-fps="{da['fps']}" data-width="{W}" data-height="{da["cao"]}">
+<div id="cham"></div><div id="vung">{nen}{the_hinh}<div id="chu">{chip}<h1>{' '.join(f'<span class="tu"><i>{e(t)}</i></span>' for t in tieu.split())}</h1>{f'<ul>{ds}</ul>' if ds and not ds_ngoai else ''}</div>{ds_ngoai}{o_logo}</div>
 </div><script>
 const tl=gsap.timeline({{paused:true}}),dai={giay},k=Math.min(1,dai/3.5),kieu="{b['nen']}";
 tl.fromTo("#cham",{{x:-27,y:-27}},{{x:27,y:27,duration:dai,ease:"none"}},0);

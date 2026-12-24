@@ -91,6 +91,18 @@ def test_runtime_error_is_reported(monkeypatch, tmp_path):
 
 
 # ----------------------------------------------------------------------------- video
+def test_qwen_edit_uses_references_as_pictures(comfy, tmp_path, img):
+    from custom_tools.comfyui_local.image_tool import LocalQwenImageEditTool
+
+    r = LocalQwenImageEditTool()._run(prompt="the cup of reference image 2 held by the man of image 1", output_path=str(tmp_path / "o.png"),
+                                      reference_image_paths=[str(img)])
+    assert r["success"], r
+    wf = comfy.last
+    assert wf["pos_enc"]["inputs"]["prompt"] == "the cup of Picture 2 held by the man of Picture 1"
+    assert wf["pos_enc"]["inputs"]["image1"] == ["ref1", 0] and wf["sample"]["inputs"]["steps"] == 4
+    assert not LocalQwenImageEditTool()._run(prompt="x", output_path=str(tmp_path / "p.png"))["success"]
+
+
 def test_wan5b_image_to_video(comfy, tmp_path, img):
     from custom_tools.comfyui_local.video_tool import LocalWan22VideoGeneratorTool
 

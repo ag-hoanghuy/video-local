@@ -1,5 +1,5 @@
 {
-  "_note": "Model files for ComfyUI. setup.ps1 downloads 'default'; 'setup.bat full' also downloads 'quality'. Sizes and sha256 come from the Hugging Face API at the pinned revision; every file is Apache-2.0.",
+  "_note": "Model files for ComfyUI. setup.ps1 downloads 'default'; 'setup.bat full' also downloads 'quality' and 'edit'; 'setup.bat edit' adds only 'edit'. Sizes and sha256 come from the Hugging Face API at the pinned revision; every file is Apache-2.0.",
   "ollama": ["qwen3-vl:8b-instruct"],
   "ollama_quality": ["qwen3.6:35b-a3b"],
   "groups": {
@@ -17,6 +17,11 @@
       {"repo": "Comfy-Org/Wan-2.2", "revision": "5df3a4a3ed0628002308022198249dbbbd045d09", "path": "split_files/diffusion_models/wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors", "dest": "diffusion_models", "size": 14294742832, "sha256": "5471a457b6ac404202a5fbe6c11595a3d5641fc766b00f38763f72303fffc21e"},
       {"repo": "Comfy-Org/Wan-2.2", "revision": "5df3a4a3ed0628002308022198249dbbbd045d09", "path": "split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors", "dest": "loras", "size": 1226977424, "sha256": "d176c808d6fc461999b68e321efcb7501b20b8c3797523ed0df14f7d1deff11e"},
       {"repo": "Comfy-Org/Wan-2.2", "revision": "5df3a4a3ed0628002308022198249dbbbd045d09", "path": "split_files/loras/wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors", "dest": "loras", "size": 1226977424, "sha256": "024f21de095bc8fad9809ded3e9e49a2e170dcf27075da8145ba7d60d8aab7f9"}
+    ],
+    "edit": [
+      {"repo": "lightx2v/Qwen-Image-Edit-2511-Lightning", "revision": "107d238d68b8387e32843d0b4a2e24ceb0d3ad86", "path": "qwen_image_edit_2511_fp8_e4m3fn_scaled_lightning_comfyui_4steps_v1.0.safetensors", "dest": "diffusion_models", "size": 20447469486, "sha256": "16d03fd9bab36b0a588e77db23825629df62ab99fc3e62f3a36887b201dcc36f"},
+      {"repo": "Comfy-Org/Qwen-Image", "revision": "1f12b17be14c89b026c51a91d67c32f84bb047bc", "path": "split_files/text_encoders/qwen_2.5_vl_7b_fp8_scaled.safetensors", "dest": "text_encoders", "size": 9384670680, "sha256": "cb5636d852a0ea6a9075ab1bef496c0db7aef13c02350571e388aea959c5c0b4"},
+      {"repo": "Comfy-Org/Qwen-Image", "revision": "1f12b17be14c89b026c51a91d67c32f84bb047bc", "path": "split_files/vae/qwen_image_vae.safetensors", "dest": "vae", "size": 253806246, "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f"}
     ]
   }
 }

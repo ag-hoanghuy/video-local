@@ -1,6 +1,7 @@
 ﻿# video-local: cài một lần trên máy Windows có card NVIDIA. Chạy qua setup.bat.
 #   setup.bat            cài phần mềm + model mặc định (~35 GB)
-#   setup.bat full       thêm Wan 2.2 14B cho video đẹp hơn (~31 GB nữa)
+#   setup.bat full       thêm Wan 2.2 14B cho video đẹp hơn Qwen 35B và Qwen Image Edit (~85 GB nữa)
+#   setup.bat edit       chỉ thêm Qwen Image Edit để giữ đúng sản phẩm, nhân vật (~30 GB)
 #   setup.bat nomodels   chỉ cài phần mềm, không tải model
 # Chạy lại bao nhiêu lần cũng được: cái gì có rồi thì bỏ qua, file tải dở thì tải tiếp.
 
@@ -44,7 +45,7 @@ function Winget-Install($id, $name) {
 Write-Host ""
 Write-Host "video-local setup: rea-video + capsule-cinema + ComfyUI + Ollama (chạy hết trên máy, không cần API key)" -ForegroundColor White
 Write-Host "Sẽ cài nếu máy chưa có: Git, Python 3.12, FFmpeg, Ollama (qua winget, đồng ý điều khoản của các gói này)."
-if ($Mode -ne "nomodels") { Write-Host "Sẽ tải model: Qwen3-VL 8B (~6 GB), FLUX.2 klein 4B + Wan 2.2 5B (~35 GB)$(if ($Mode -eq 'full') { ' + Wan 2.2 14B (~31 GB) + Qwen3.6 35B (~23 GB)' })." }
+if ($Mode -ne "nomodels") { Write-Host "Sẽ tải model: Qwen3-VL 8B (~6 GB), FLUX.2 klein 4B + Wan 2.2 5B (~35 GB)$(if ($Mode -eq 'full') { ' + Wan 2.2 14B (~31 GB) + Qwen3.6 35B (~23 GB) + Qwen Image Edit (~30 GB)' } elseif ($Mode -eq 'edit') { ' + Qwen Image Edit (~30 GB)' })." }
 Write-Host "Nhấn Enter để bắt đầu, hoặc đóng cửa sổ để huỷ."
 [void][Console]::ReadLine()
 
@@ -90,7 +91,7 @@ if (-not (Has "ollama")) {
 if (Has "ollama") { Ok "Ollama" } else { Fail "Chưa cài được Ollama" }
 
 $free = (Get-PSDrive -Name (Split-Path -Qualifier $Root).TrimEnd(":")).Free / 1GB
-$need = 45; if ($Mode -eq "full") { $need = 105 }; if ($Mode -eq "nomodels") { $need = 15 }
+$need = 45; if ($Mode -eq "full") { $need = 135 }; if ($Mode -eq "edit") { $need = 35 }; if ($Mode -eq "nomodels") { $need = 15 }
 if ($free -lt $need) { Warn ("Ổ đĩa còn {0:N0} GB, nên có ít nhất {1} GB." -f $free, $need) } else { Ok ("Ổ đĩa còn {0:N0} GB" -f $free) }
 
 # ------------------------------------------------------------------ 3. ComfyUI
@@ -233,6 +234,7 @@ if ($Mode -eq "nomodels") { Warn "bỏ qua (nomodels)" } else {
     $models = (Get-Content (Join-Path $Root "config\models.json") -Raw -Encoding UTF8 | ConvertFrom-Json)
     foreach ($f in $models.groups.default) { Get-Model $f }
     if ($Mode -eq "full") { foreach ($f in $models.groups.quality) { Get-Model $f } }
+    if ($Mode -in "full", "edit") { foreach ($f in $models.groups.edit) { Get-Model $f } }
 }
 
 # ------------------------------------------------------------------ 8. kiểm tra
@@ -250,7 +252,7 @@ if ($Mode -ne "nomodels") {
         try { Invoke-RestMethod "http://127.0.0.1:8188/system_stats" -TimeoutSec 3 | Out-Null; $up = $true; break } catch {}
     }
     if ($up) {
-        $extra = @(); if ($Mode -eq "full") { $extra = @("--with-14b") }
+        $extra = @(); if ($Mode -eq "full") { $extra = @("--with-14b", "--with-edit") } elseif ($Mode -eq "edit") { $extra = @("--with-edit") }
         & $CapPy (Join-Path $Root "tools\check_comfyui.py") @extra
         if ($LASTEXITCODE -eq 0) { Ok "ComfyUI nhận đủ workflow ảnh và video" } else { Warn "ComfyUI từ chối workflow, xem dòng FAIL ở trên" }
     } else { Warn "ComfyUI không bật lên được trong 3 phút, xem cửa sổ ComfyUI" }
