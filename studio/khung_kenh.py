@@ -129,7 +129,8 @@ def ta_canh(d: DuAn, c: dict, cau: dict | None, dau: float) -> dict:
     giay = dung_code.at(c["khung"], dung_code.fps_value(d.da["fps"]))
     return {"phien": PHIEN, **doc(), "rong": d.da["rong"], "cao": d.da["cao"], "fps": d.da["fps"], "giay": giay, "muc": c.get("muc", ""), "dau_video": c["so"] == 1,
             "tien": [c["so"], len(d.da["canh"])],
-            "phu_de": [[(x, round(a + lech, 3), round(b + lech, 3)) for x, a, b in cum] for cum in cum_phu_de(gio) if cum[0][1] + lech < giay]}
+            "phu_de": [[(x, round(a + lech, 3), round(b + lech, 3)) for x, a, b in cum] for cum in cum_phu_de(gio)
+                       if cum[0][1] + lech < giay and cum[-1][2] + lech > 0]}  # câu chạy qua nhiều cảnh: mỗi cảnh chỉ hiện phần đang đọc
 
 
 def trang(t: dict, tach: bool) -> str:

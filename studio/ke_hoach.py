@@ -1,8 +1,9 @@
 """Từ kết quả phân tích của rea-video và yêu cầu của người dùng ra kế hoạch từng cảnh.
 
-Bốn lượt hỏi, mỗi lượt một việc: chốt yêu cầu -> tả hình chung -> dàn ý -> viết từng cảnh. Video dài thì chia mạch nội dung
-cho từng đợt trước, rồi lập dàn ý từng đợt; yêu cầu có các mục theo thứ tự (7 level) thì code tự chia, xem doan.py. Lượt viết không được thấy
-lời và chữ của video mẫu, nên không chép sang được. Code kiểm từng cảnh, cảnh nào lỗi thì chỉ hỏi lại cảnh đó.
+Các lượt hỏi, mỗi lượt một việc: chốt yêu cầu -> tả hình chung -> dàn ý -> lời đọc -> soát cả bài lời -> hình từng cảnh. Lời viết theo câu của
+video mẫu (cau_doc.py): một câu chạy qua một hoặc vài cảnh, số cảnh và độ dài cảnh giữ nguyên. Video dài thì chia mạch nội dung cho từng đợt trước,
+rồi lập dàn ý từng đợt; yêu cầu có các mục theo thứ tự (7 level) thì code tự chia, xem doan.py. Lượt viết không được thấy lời và chữ của video mẫu,
+nên không chép sang được. Code kiểm từng câu, từng cảnh, chỗ nào lỗi thì chỉ hỏi lại chỗ đó.
 """
 
 from __future__ import annotations
@@ -14,17 +15,19 @@ from pathlib import Path
 
 import yaml
 
-from studio import cong_cu, doan, may
+from studio import cau_doc, cong_cu, doan, may
 
 import dung_code  # noqa: E402  (studio.may đã thêm tools/ vào sys.path)
 import make_voice  # noqa: E402
 
 MAU = ["tieu_de", "danh_sach", "gia", "so_lieu", "logo"]
-MOI_LAN = 6  # số cảnh mỗi lần hỏi Qwen: nhiều hơn thì model 8B hay bỏ sót
+MOI_LAN = 6  # số cảnh (hoặc số câu) mỗi lần hỏi Qwen: nhiều hơn thì model 8B hay bỏ sót
 CHU_TOI_DA, CHU_TOI_THIEU = 4.0, 3.4  # số tiếng mỗi giây; VieNeu đọc khoảng 4,4 tiếng một giây, ít hơn thì cảnh bị im lâu
 MOT_DOT = 10  # số cảnh mỗi lần lập dàn ý: video dài mà hỏi hết một lần thì Qwen hết chỗ nhớ, trả lời bị đứt
-THEM_LOI = 4  # số lần viết nối thêm cho cảnh dài mà lời còn ngắn
-SUA_LAI = 5  # số lần sửa một cảnh chưa đạt trước khi báo người dùng (đổi được trong Cài đặt)
+THEM_LOI = 4  # số lần viết nối thêm cho câu dài mà lời còn ngắn
+SOAT = 2  # số lượt đọc lại cả bài lời để tìm câu lặp ý, câu cụt
+DOC_THU = 2  # số lượt đọc thử bằng VieNeu rồi rút ngắn câu không vừa
+SUA_LAI = 5  # số lần sửa một câu hoặc một cảnh chưa đạt trước khi báo người dùng (đổi được trong Cài đặt)
 CANH_NGAN = 0.5  # giây; ngắn hơn thì là vụn của đoạn chuyển cảnh, nhập vào cảnh bên cạnh
 NHAN_CHU = {"code_render", "screen_capture"}
 NHAN_TINH = {"static_hold", "still_motion", "cg_3d", "anim_2d"}
@@ -125,7 +128,10 @@ KHUON_DAN_Y = khuon(canh={"type": "array", "items": khuon(
     so=SO_NGUYEN, vai=CHUOI, y=CHUOI, neu_van_de=DUNG_SAI, co_san_pham=DUNG_SAI, dang_dung=DUNG_SAI)},
     phai_co_o_canh={"type": "array", "items": SO_NGUYEN})
 KHUON_MACH = khuon(dot={"type": "array", "items": khuon(dot_so=SO_NGUYEN, noi_dung=CHUOI)}, phai_co_o_dot={"type": "array", "items": SO_NGUYEN})
-TRUONG = ("ten", "loi", "anh", "chuyen_dong", "tieu_de")
+TRUONG = ("ten", "anh", "chuyen_dong", "tieu_de")
+KHUON_LOI = khuon(cau={"type": "array", "items": khuon(so=SO_NGUYEN, loi=CHUOI)})
+LOAI_LOI = {"lap_y": "lặp ý câu khác", "cut": "câu chưa trọn, thiếu chủ ngữ hoặc bị ngắt giữa chừng", "kho_hieu": "nghe không hiểu", "bia": "nói điều người dùng không cho"}
+KHUON_SOAT = khuon(cau_sai={"type": "array", "items": khuon(so=SO_NGUYEN, loai={"type": "string", "enum": list(LOAI_LOI)}, sua=CHUOI)})
 KHUON_CANH = khuon(canh={"type": "array", "items": khuon(
     so=SO_NGUYEN, **{k: CHUOI for k in TRUONG}, co_nguoi=DUNG_SAI, mau={"type": "string", "enum": MAU}, dong=DS)})
 
@@ -244,6 +250,17 @@ def lap_lai(chu: str, cu: list[tuple[int, str]], biet: str = "") -> tuple[int, s
     return 0, ""
 
 
+CUT = re.compile(r"(?:\b(?:và|nhưng|vì|của|để|với|thì|nếu|khi|hoặc|các|những|rằng|bằng|bởi|như|là)|[,;:])\s*[.!?…]*$", re.I)
+
+
+def cau_trung(loi: str, cu: list[tuple[int, str]], biet: str = "") -> tuple[int, str]:
+    """(số của câu trước, vế bị trùng) khi có vế ngắn nói lại y nguyên ("Lệnh đây nhé" hai lần); lap_lai chỉ bắt được từ 6 tiếng."""
+    ve = lambda t: {" ".join(tu(v)) for v in re.split(r"[.,!?;:…]+", t) if len(tu(v)) >= 3}
+    cho = f" {' '.join(tu(biet))} "
+    moi = {v for v in ve(loi) if f" {v} " not in cho}  # tên, khẩu hiệu người dùng viết thì được nhắc lại
+    return next(((so, sorted(moi & ve(x))[0]) for so, x in cu if moi & ve(x)), (0, ""))
+
+
 def chi_ten_muc(chu: str, c: dict) -> bool:
     """Chữ lớn chỉ ghi lại tên mục ("Level 6"), mà tên đó đã có nhãn riêng trên màn hình."""
     return bool(c.get("muc")) and tu(chu) == tu(c["muc"])
@@ -254,37 +271,59 @@ def la_ket(da: dict, c: dict) -> bool:
     return d["loai"] == "ket" if d else c["so"] > n - max(1, math.ceil(n / 5))
 
 
-def loi_canh(c: dict, x: dict, da: dict, biet: str) -> list[str]:
-    """Những chỗ chưa đạt của cảnh Qwen vừa viết, mỗi chỗ một câu ngắn (người dùng cũng đọc)."""
-    ra, chot, chung = [], da["chot"], da["chung"]
-    it, nhieu = gioi_han(c, da["giong"] != "khong")
-    n = so_tieng(x["loi"])
-    if n > nhieu * 1.15:
-        ra.append(f"lời dài quá ({n} tiếng, tối đa {nhieu}), bớt {n - nhieu} tiếng")
-    elif n < it * 0.9:
-        ra.append(f"lời ngắn quá ({n} tiếng, cần ít nhất {it}), thêm {it - n} tiếng")
-    noi = " . ".join([x["loi"], x["tieu_de"], *x["dong"]])
+def loi_chu(noi: str, so: int, da: dict, biet: str) -> list[str]:
+    """Lỗi chung của mọi chữ đọc lên hoặc hiện lên: số bịa, chép mẫu, nhắc thứ bị cấm, lấn sang mục khác."""
+    ra = []
     if so_la(noi, biet):
         ra.append("có số người dùng không cho")
     mau = set().union(*(cum(m["loi_mau"]) | cum(" . ".join(map(str, m["chu_mau"]))) for m in da["canh"])) - cum(biet)
     if mau & cum(noi):
         ra.append("chép câu của video mẫu")
     phang = f" {' '.join(tu(noi))} "
-    cam = [k for k in chot.get("khong_co", []) if tu(k) and f" {' '.join(tu(k))} " in phang]
+    cam = [k for k in da["chot"].get("khong_co", []) if tu(k) and f" {' '.join(tu(k))} " in phang]
     if cam:
         ra.append("nhắc đến thứ không được có: " + ", ".join(cam))
-    trung, chep = lap_lai(x["loi"], [(k["so"], k.get("loi", "")) for k in da["canh"] if k["so"] < c["so"]], biet)
-    if trung:
-        ra.append(f"lời lặp lại cảnh {trung}{f' (cụm: {chep})' if chep else ''}, nói ý khác")
-    d = doan.cua(da, c["so"])
+    d = doan.cua(da, so)
     if d and d["loai"] == "muc":
         khac = sorted(k for t, k in doan.nhac(noi) if t == d["nhom"] and k != d["so"])
         if khac:
             ra.append(f"đang ở {d['ten']}, đừng nhắc mục {', '.join(map(str, khac))}")
-    if not la_ket(da, c) and (m := doan.KET_SOM.search(noi)) and not (d and d["loai"] == "mo" and "mấy" in m[0]):
+    return ra
+
+
+def loi_loi(k: dict, loi: str, da: dict, biet: str) -> list[str]:
+    """Những chỗ chưa đạt của một câu đọc, mỗi chỗ một câu ngắn (người dùng cũng đọc)."""
+    ra, n = [], so_tieng(loi)
+    it, nhieu = gioi_han(k, da["giong"] != "khong")
+    if n > nhieu * 1.15:
+        ra.append(f"lời dài quá ({n} tiếng, tối đa {nhieu}), bớt {n - nhieu} tiếng")
+    elif n < it * 0.9:
+        ra.append(f"lời ngắn quá ({n} tiếng, cần ít nhất {it}), thêm {it - n} tiếng")
+    ra += loi_chu(loi, k["so"], da, biet)
+    truoc = [(x["so"], x["loi"]) for x in cau_doc.cua(da) if x["so"] < k["so"] and x["loi"]]
+    trung, chep = lap_lai(loi, truoc, biet)
+    if not trung:
+        trung, chep = cau_trung(loi, truoc, biet)
+    if trung:
+        ra.append(f"lời lặp lại cảnh {trung}{f' (cụm: {chep})' if chep else ''}, nói ý khác")
+    if m := CUT.search(loi.strip()):
+        ra.append(f"câu chưa trọn, đang dừng ở \"{m[0].strip()}\"")
+    d = doan.cua(da, k["so"])
+    if not ket_bai(da, k) and (m := doan.KET_SOM.search(loi)) and not (d and d["loai"] == "mo" and "mấy" in m[0]):
         ra.append(f"chưa phải cuối video, bỏ \"{m[0]}\"")
+    return ra
+
+
+def ket_bai(da: dict, k: dict) -> bool:
+    return la_ket(da, {"so": k["canh"][-1]})
+
+
+def loi_canh(c: dict, x: dict, da: dict, biet: str) -> list[str]:
+    """Những chỗ chưa đạt của phần hình và chữ trên hình mà Qwen vừa viết cho một cảnh."""
+    chung, ca = da["chung"], cau_doc.tai(da, c["so"])["loi"]
+    ra = loi_chu(" . ".join([x["tieu_de"], *x["dong"]]), c["so"], da, biet)
     if c["cong_cu"] == "code":
-        la = tu_la(x["tieu_de"], f"{x['loi']} {c.get('y', '')} {biet}")
+        la = tu_la(x["tieu_de"], f"{ca} {c.get('y', '')} {biet}")
         if len(la) > len(tu(x["tieu_de"])) / 5:
             ra.append(f"chữ lớn phải lấy cụm từ trong lời đọc, bỏ chữ: {', '.join(la)}")
         if not x["tieu_de"].strip():
@@ -385,10 +424,14 @@ Trả JSON để máy vẽ dùng:
     return kq
 
 
-def chia_dot(canh: list[dict]) -> list[list[dict]]:
-    """Các đợt gần bằng nhau, mỗi đợt nhiều nhất MOT_DOT cảnh."""
+def chia_dot(canh: list[dict], cau: list[dict] = ()) -> list[list[dict]]:
+    """Các đợt gần bằng nhau, mỗi đợt khoảng MOT_DOT cảnh, không cắt ngang một câu đọc."""
     k = math.ceil(len(canh) / MOT_DOT)
     moc = [round(i * len(canh) / k) for i in range(k + 1)]
+    dau = {x["so"] for x in cau}
+    if dau:
+        duoc = [0, *(i for i, c in enumerate(canh) if i and c["so"] in dau), len(canh)]
+        moc = sorted({min(duoc, key=lambda i: abs(i - m)) for m in moc})
     return [canh[a:b] for a, b in zip(moc, moc[1:])]
 
 
@@ -425,7 +468,7 @@ def dan_y(da: dict, dung=lambda: False, tien=lambda x, n, b="": None) -> dict[in
     """Vai trò, ý chính, bố cục và cách làm của từng cảnh. Đây là lượt cuối cùng được thấy nội dung video mẫu."""
     if da.get("doan"):
         return dan_y_doan(da, dung, tien)
-    dot = chia_dot(da["canh"])
+    dot = chia_dot(da["canh"], da.get("cau", []))
     if len(dot) == 1:
         return dan_y_dot(da, da["canh"], da["chot"]["phai_co"], "", dung)
     mach, phai_co = mach_chung(da, dot, dung)
@@ -450,7 +493,7 @@ def dan_y_doan(da: dict, dung, tien) -> dict[int, dict]:
         for d, x in zip(ds, nd):
             d["ta"] = d["ta"] or x
     for d in ds:
-        hep, dot = doan.thu_hep(da, d), chia_dot([theo[s] for s in d["canh"]])
+        hep, dot = doan.thu_hep(da, d), chia_dot([theo[s] for s in d["canh"]], da.get("cau", []))
         for i, nhom in enumerate(dot):
             tien(nhom[0]["so"] - 1, len(da["canh"]), "Lập dàn ý")
             truoc = "\n".join(f"{s}. {x['y'][:90]}" for s, x in list(ra.items())[-3 * MOT_DOT:])
@@ -472,7 +515,8 @@ def dan_y_dot(da: dict, canh: list[dict], phai_co: list[str], noi: str, dung, da
     if not cuoi:
         chot["ket"] = ""
     can = {c["so"] for c in canh}
-    mau = [{"so": c["so"], "giay": c["giay"], "loai_canh": "chu" if c["cong_cu"] == "code" else "quay", **({} if da.get("doan") else {  # đã có đoạn thì nội dung theo người dùng, khỏi cho xem nội dung mẫu
+    chung_loi = {s: k["canh"] for k in da.get("cau", []) if len(k["canh"]) > 1 for s in k["canh"]}
+    mau = [{"so": c["so"], "giay": c["giay"], "loai_canh": "chu" if c["cong_cu"] == "code" else "quay", **({"chung_cau": chung_loi[c["so"]]} if c["so"] in chung_loi else {}), **({} if da.get("doan") else {  # đã có đoạn thì nội dung theo người dùng, khỏi cho xem nội dung mẫu
                 "hinh_mau": c["ta"][:200], "chu_mau": [str(t)[:80] for t in c["chu_mau"][:4]], "loi_mau": c["loi_mau"][:120]})} for c in canh]
     biet, lan = " . ".join([da["yeu_cau"], chot["chu_the"], *da["chot"]["phai_co"], *chot.get("thong_tin", [])]), []
 
@@ -491,7 +535,7 @@ def dan_y_dot(da: dict, canh: list[dict], phai_co: list[str], noi: str, dung, da
             y = {s: co[s]["y"] for s in sorted(can)}
             cu = {**{s: v["y"] for s, v in (da_co or {}).items()}}
             for s, v in y.items():
-                trung = next((k for k, w in cu.items() if len(tu(v)) > 4 and len(set(tu(v)) & set(tu(w))) >= 0.7 * len(set(tu(v) + tu(w)))), 0)
+                trung = next((k for k, w in cu.items() if len(tu(v)) > 4 and k not in chung_loi.get(s, []) and len(set(tu(v)) & set(tu(w))) >= 0.7 * len(set(tu(v) + tu(w)))), 0)
                 _can(not trung, f"cảnh {s} trùng ý cảnh {trung}, đổi ý khác")
                 _can(not so_la(v, biet), f"cảnh {s} có số người dùng không cho")
                 cu[s] = v
@@ -507,6 +551,8 @@ Lập dàn ý video mới: đủ {len(canh)} cảnh, giữ nguyên số "so", c�
 loai_canh đã cố định theo video mẫu: "quay" là cảnh hình ảnh, "chu" là bảng chữ và đồ họa. Xếp ý cho hợp loại: hành động, cảm xúc vào cảnh "quay"; công dụng, số liệu, danh sách vào cảnh "chu". Mỗi cảnh:
 - vai: vai trò của cảnh trong video mới, tối đa 5 chữ và phải nói rõ nội dung. Ví dụ "hỏi về răng ố vàng", "khoe lông mềm", "mời mua thử"; không ghi trơ "mở đầu", "chi tiết", "bước 1", "kêu gọi".
 - y: cảnh này nói gì về "{chot['chu_the']}", tiếng Việt, một câu. Mỗi cảnh một ý khác nhau. Không nhắc nội dung cũ.
+{"- Các cảnh có cùng chung_cau chạy dưới MỘT câu đọc: y của chúng nói cùng một ý, mỗi cảnh một thứ khác nhau nhìn thấy được của ý đó." if any(c["so"] in chung_loi for c in canh) else ""}
+{"" if da.get("doan") else "- Giữ đúng nhiệm vụ của từng đoạn trong video mẫu: chỗ mẫu hỏi thì mình hỏi, chỗ mẫu nêu vấn đề, giới thiệu, hướng dẫn, kêu gọi thì mình cũng vậy, chỉ thay nội dung."}
 - neu_van_de: cảnh nói về nỗi khổ, rắc rối khi CHƯA có vật chính không. Cảnh như vậy thì co_san_pham và dang_dung đều là false.
 - co_san_pham: vật chính có hiện trong hình không.
 - dang_dung: trong cảnh có người đang dùng vật chính không (chỉ cầm, khoe hoặc để trên bàn là false).
@@ -515,20 +561,187 @@ loai_canh đã cố định theo video mẫu: "quay" là cảnh hình ảnh, "ch
     return {int(x["so"]): x for x in sorted(d["canh"], key=lambda x: int(x["so"])) if int(x["so"]) in can}
 
 
-def viet(da: dict, nhom: list[dict], truoc: str, dung, sua: dict[int, tuple] | None = None) -> dict[int, dict]:
-    """Viết các cảnh trong nhóm. `sua`: {số cảnh: (bản cũ, các lỗi)} khi hỏi lại."""
-    d, chung, can = doan.cua(da, nhom[0]["so"]), da["chung"], {c["so"] for c in nhom}
-    if d:
-        da = doan.thu_hep(da, d)
-    if not any(la_ket(da, c) for c in nhom):
-        da = {**da, "chot": {**da["chot"], "ket": ""}}
-    bai = []
+def _thu_hep(da: dict, so: int, ket: bool) -> dict:
+    """Bản dự án đưa cho lượt viết: chỉ thấy đoạn đang viết, chưa đến cuối thì không thấy lời kêu gọi."""
+    d = doan.cua(da, so)
+    da = doan.thu_hep(da, d) if d else da
+    return da if ket else {**da, "chot": {**da["chot"], "ket": ""}}
+
+
+def viet_loi(da: dict, nhom: list[dict], truoc: str, dung, sua: dict[int, tuple] | None = None) -> dict[int, str]:
+    """Viết các câu đọc trong nhóm. `sua`: {số câu: (câu cũ, các lỗi)} khi hỏi lại."""
+    theo, can = {c["so"]: c for c in da["canh"]}, {k["so"] for k in nhom}
+    ket = any(ket_bai(da, k) for k in nhom)
+    hep, bai = _thu_hep(da, nhom[0]["so"], ket), []
+    for k in nhom:
+        it, nhieu = gioi_han(k, da["giong"] != "khong")
+        b = {"so": k["so"], "giay": k["giay"], "vai": theo[k["so"]]["vai"], "y": list(dict.fromkeys(theo[s]["y"] for s in k["canh"])),
+             "so_cau": k.get("so_cau", 1), "loi_tu": it, "loi_den": nhieu}
+        if k.get("hoi"):
+            b["kieu"] = "câu hỏi"
+        if k.get("muc_dau"):
+            b.update(mo_dau_bang=k["muc"], loi_tu=max(0, it - 2), loi_den=nhieu - 2)  # chừa chỗ: thiếu tên mục thì code thêm vào
+        if sua:
+            b.update(ban_cu=sua[k["so"]][0], phai_sua=sua[k["so"]][1])
+        bai.append(b)
+
+    def kiem(d):
+        co = {int(x["so"]) for x in d["cau"] if x["loi"].strip()}
+        _can(can <= co, f"thiếu đoạn {sorted(can - co)}")
+
+    kq = may.viet_qwen(HE_THONG, f"""Yêu cầu mới: {hep['yeu_cau']}
+Đã chốt: {json.dumps(hep['chot'], ensure_ascii=False)}
+Lời đọc của cả video là MỘT bài nói liền mạch, chia thành các đoạn. Lời đã có ở trước: {truoc or '(chưa có, đây là câu mở đầu)'}
+
+{'Các đoạn sau chưa đạt. Sửa hết những chỗ ghi trong phai_sua, phần đúng thì giữ' if sua else 'Viết tiếp lời cho các đoạn sau'}, đủ từng đoạn, giữ nguyên số "so":
+{json.dumps(bai, ensure_ascii=False)}
+
+loi của mỗi đoạn:
+- Tiếng Việt đủ dấu, từ loi_tu đến loi_den tiếng, khoảng so_cau câu.
+- Câu trọn vẹn, nghe một lần là hiểu: nói rõ ai hoặc cái gì, làm gì. Không viết cụt kiểu khẩu hiệu ("Rõ nét. Đúng dấu."), không bỏ lửng sang đoạn sau.
+- Nói ý trong y. Nhiều ý thì gộp thành câu tự nhiên, không đủ chỗ thì giữ ý chính.
+- Nối tiếp lời ở trước, không nói lại ý hay câu nào đã có. Yêu cầu không cho thông tin gì thì không bịa.
+- kieu là câu hỏi thì viết thành câu hỏi. Có mo_dau_bang thì bắt đầu bằng đúng tên đó.{'' if ket else ' Chưa phải cuối video: không cảm ơn, không chào, không kêu gọi.'}""", KHUON_LOI, kiem, dung)
+    ra = {int(x["so"]): " ".join(x["loi"].split()) for x in kq["cau"] if int(x["so"]) in can}
+    for k in nhom:
+        if k.get("muc_dau"):
+            ra[k["so"]] = doan.them_ten(k["muc"], ra[k["so"]])
+    return ra
+
+
+def sua_loi(da: dict, k: dict, loi: str, truoc: str, biet: str, dung, sua_lai: int, nhip) -> tuple[str, list[str]]:
+    """Sửa từng câu một, đạt thì dừng ngay. Sau `sua_lai` lần vẫn lỗi thì trả câu ít lỗi nhất kèm các lỗi còn lại."""
+    it, nhieu = gioi_han(k, da["giong"] != "khong")
+
+    def te(x, sai):  # ít lỗi hơn là tốt hơn; bằng nhau thì xem độ dài lệch bao nhiêu
+        n = so_tieng(x)
+        return len(sai), max(n - nhieu, it - n, 0)
+
+    sai = loi_loi(k, loi, da, biet)
+    for lan in range(1, sua_lai + 1):
+        if not sai:
+            break
+        nhip(lan)
+        try:
+            moi = viet_loi(da, [k], truoc, dung, {k["so"]: (loi, sai)})[k["so"]]
+        except may.QwenHong:  # lần này trả lời hỏng thì vẫn còn bản cũ
+            continue
+        l = loi_loi(k, moi, da, biet)
+        if te(moi, l) <= te(loi, sai):
+            loi, sai = moi, l
+    for _ in range(THEM_LOI):  # model hay viết quá ngắn cho đoạn dài: bắt viết lại cả đoạn thì vẫn ngắn, nên cho viết nối thêm
+        thieu = it - so_tieng(loi)
+        if thieu < max(6, it * 0.1):
+            break
+        try:
+            them = viet_them(da, k, loi, truoc, min(thieu, 60), dung)
+        except may.QwenHong:
+            break
+        moi = f"{loi.strip().rstrip(',;')} {them}"
+        l = loi_loi(k, moi, da, biet)
+        if len(l) > len(sai) or so_tieng(moi) > nhieu * 1.15:
+            continue
+        loi, sai = moi, l
+    return loi, sai
+
+
+def loi_truoc(da: dict, k: dict) -> str:
+    return " ".join(x["loi"] for x in da["cau"] if x["so"] < k["so"] and x["loi"])[-900:]
+
+
+def soat(da: dict, dung) -> dict[int, str]:
+    """Qwen đọc lại cả bài lời: {số câu: chỗ sai và cách sửa}. Code chỉ thấy chữ trùng, không thấy hai câu khác chữ mà cùng ý."""
+    bai = [{"so": k["so"], "loi": k["loi"]} for k in da["cau"] if k["loi"]]
+    if len(bai) < 2:
+        return {}
+    co = {k["so"] for k in bai}
+    d = may.viet_qwen(HE_THONG, f"""Yêu cầu của người dùng: {da['yeu_cau']}
+
+Lời đọc của cả video, theo thứ tự:
+{json.dumps(bai, ensure_ascii=False)}
+
+Đọc từ đầu đến cuối như người xem nghe video. cau_sai: chỉ ghi những đoạn thật sự có lỗi, không có thì để []. Mỗi đoạn lỗi:
+- so: số của đoạn. Hai đoạn lặp ý nhau thì ghi đoạn đứng SAU.
+- loai: lap_y (nói lại ý đã nói, dù khác chữ), cut (câu chưa trọn, không rõ nói về cái gì), kho_hieu (nghe không hiểu hoặc không ăn nhập đoạn trước), bia (nêu tính năng, số liệu, lời hứa mà người dùng không cho).
+- sua: một câu ngắn nói cần sửa thế nào.
+Nhắc lại tên sản phẩm, chủ đề là bình thường, không phải lỗi. Câu ngắn mà trọn ý cũng không phải lỗi.""", KHUON_SOAT, lambda d: None, dung, nong=0.2)
+    return {int(x["so"]): f"{LOAI_LOI[x['loai']]}: {x['sua'].strip()[:160]}" for x in d["cau_sai"] if int(x["so"]) in co}
+
+
+def viet_bai(da: dict, biet: str, dung, tien, sua_lai: int, doc=None) -> None:
+    """Viết lời cho mọi câu, soát cả bài, đọc thử rồi rút câu không vừa. `doc(da)`: {số câu: (giây đọc, giây có)}, None là không đọc thử."""
+    ds = da["cau"]
+    khuc = [[k for k in ds if k["so"] in d["canh"]] for d in da["doan"]] or [ds]
+    sai: dict[int, list[str]] = {}
+
+    def nhan(k, loi):
+        cau_doc.dat(da, k["so"], loi)
+
+    for nhom in [x[i:i + MOI_LAN] for x in khuc for i in range(0, len(x), MOI_LAN)]:
+        tien(ds.index(nhom[0]), len(ds), "Viết lời đọc")
+        bai = viet_loi(da, nhom, loi_truoc(da, nhom[0]), dung)
+        for k in nhom:
+            loi, sai[k["so"]] = sua_loi(da, k, bai[k["so"]], loi_truoc(da, k), biet, dung, sua_lai,
+                                        lambda lan, k=k: tien(ds.index(k), len(ds), f"Sửa lời đọc (lần {lan}), câu"))
+            nhan(k, loi)
+
+    def viet_lai(k, ly_do) -> bool:
+        """Viết lại một câu theo lý do; chỉ nhận khi không sinh thêm lỗi."""
+        try:
+            moi = viet_loi(da, [k], loi_truoc(da, k), dung, {k["so"]: (k["loi"], [ly_do, *sai[k["so"]]])})[k["so"]]
+        except may.QwenHong:
+            return False
+        l = loi_loi(k, moi, da, biet)
+        if len(l) > len(sai[k["so"]]) or moi == k["loi"]:
+            return False
+        sai[k["so"]] = l
+        nhan(k, moi)
+        return True
+
+    con: dict[int, str] = {}
+    for lan in range(SOAT):
+        tien(0, 0, "Soát lại cả bài lời")
+        try:
+            con = soat(da, dung)
+        except may.QwenHong:  # soát không được thì vẫn còn phần code đã kiểm
+            break
+        if lan == SOAT - 1 or not con:
+            break
+        for i, k in enumerate(x for x in ds if x["so"] in con):
+            tien(i, len(con), "Sửa câu lặp ý, câu cụt")
+            viet_lai(k, con[k["so"]])
+
+    for lan in range(DOC_THU if doc else 0):
+        do = doc(da)
+        for so, (noi, _) in do.items():
+            cau_doc.ghi_noi(da, so, noi)
+        dai = [k for k in ds if k["so"] in do and do[k["so"]][0] > do[k["so"]][1] * 1.05]
+        if not dai or lan == DOC_THU - 1:
+            break
+        for i, k in enumerate(dai):
+            tien(i, len(dai), "Rút ngắn câu đọc không vừa")
+            noi, cho = do[k["so"]]
+            n = max(2, int(so_tieng(k["loi"]) * cho / noi))
+            viet_lai(k, f"đọc mất {noi:.1f} giây mà chỉ có {cho:.1f} giây, viết ngắn lại còn {n} tiếng")
+
+    da["thieu_y"] = [cau_doc.ten(k) for k in ds if con.get(k["so"], "").startswith((LOAI_LOI["lap_y"], LOAI_LOI["bia"])) or any("lặp lại" in x for x in sai[k["so"]])]
+    theo = {c["so"]: c for c in da["canh"]}
+    for k in ds:
+        ly_do = [*sai[k["so"]], *([con[k["so"]]] if k["so"] in con else [])]
+        theo[k["so"]].pop("canh_bao", None)
+        if ly_do:
+            theo[k["so"]]["canh_bao"] = "Xem lại lời: " + "; ".join(ly_do)
+
+
+def viet(da: dict, nhom: list[dict], dung, sua: dict[int, tuple] | None = None) -> dict[int, dict]:
+    """Viết hình và chữ trên hình cho các cảnh trong nhóm, khi lời đọc đã xong. `sua`: {số cảnh: (bản cũ, các lỗi)} khi hỏi lại."""
+    chung, can = da["chung"], {c["so"] for c in nhom}
+    hep, bai = _thu_hep(da, nhom[0]["so"], any(la_ket(da, c) for c in nhom)), []
     for c in nhom:
-        it, nhieu = gioi_han(c, da["giong"] != "khong")
+        k = cau_doc.tai(da, c["so"])
         b = {"so": c["so"], "giay": c["giay"], "vai": c["vai"], "y": c["y"], "bo_cuc": c["bo_cuc"],
-             "loai_canh": "chữ và đồ họa" if c["cong_cu"] == "code" else "hình ảnh", "loi_tu": it, "loi_den": nhieu}
-        if c.get("muc_dau"):
-            b.update(mo_dau_bang=c["muc"], loi_tu=max(0, it - 2), loi_den=nhieu - 2)  # chừa chỗ: thiếu tên mục thì code thêm vào
+             "loai_canh": "chữ và đồ họa" if c["cong_cu"] == "code" else "hình ảnh", "loi_doc": c.get("loi", ""),
+             **({"ca_cau": k["loi"]} if len(k["canh"]) > 1 else {})}
         if c["cong_cu"] != "code" and chung["ten_vat"]:
             b["vat_trong_hinh"] = chung["ten_vat"] if c["co_san_pham"] else "không được có, cảnh này chưa có sản phẩm" if c.get("neu_van_de") else "không cần"
             if c.get("dang_dung"):
@@ -542,35 +755,31 @@ def viet(da: dict, nhom: list[dict], truoc: str, dung, sua: dict[int, tuple] | N
         co = {int(x["so"]) for x in d["canh"]}
         _can(can <= co, f"thiếu cảnh {sorted(can - co)}")
 
-    kq = may.viet_qwen(HE_THONG, f"""Yêu cầu mới: {da['yeu_cau']}
-Đã chốt: {json.dumps(da['chot'], ensure_ascii=False)}
+    kq = may.viet_qwen(HE_THONG, f"""Yêu cầu mới: {hep['yeu_cau']}
+Đã chốt: {json.dumps(hep['chot'], ensure_ascii=False)}
 Hình chung: {json.dumps({k: chung[k] for k in CHUNG[1:]}, ensure_ascii=False)}
-Video có {len(da['canh'])} cảnh. Lời của các cảnh trước: {truoc or '(chưa có)'}
+Video có {len(da['canh'])} cảnh. Lời đọc đã xong, giờ chọn hình và chữ trên hình. loi_doc là phần lời đang đọc lúc cảnh hiện ra; ca_cau là cả câu, khi câu đó chạy qua nhiều cảnh.
 
-{'Các cảnh sau chưa đạt. Sửa hết những chỗ ghi trong phai_sua, phần đúng thì giữ' if sua else 'Viết cho các cảnh sau, bám vai và y'}, đủ từng cảnh, giữ nguyên số "so":
+{'Các cảnh sau chưa đạt. Sửa hết những chỗ ghi trong phai_sua, phần đúng thì giữ' if sua else 'Viết cho các cảnh sau, hình phải đúng với loi_doc và y'}, đủ từng cảnh, giữ nguyên số "so":
 {json.dumps(bai, ensure_ascii=False)}
 
 Mỗi cảnh:
 - ten: tên ngắn tiếng Việt, tối đa 6 chữ, nói cảnh có gì. Không đặt "Mở đầu", "Chi tiết", "Bước 1", "Cảnh 1".
-- loi: lời đọc tiếng Việt đủ dấu, nối tiếp cảnh trước, nói đúng ý y, không dùng lại câu nào ở các cảnh trước, từ loi_tu đến loi_den tiếng. Có mo_dau_bang thì bắt đầu lời bằng đúng tên đó.{'' if any(la_ket(da, c) for c in nhom) else ' Chưa phải cuối video: không cảm ơn, không chào, không kêu gọi.'}
-- anh: tả khung hình đầu bằng tiếng Anh: ai, đang làm gì với vật nào, ở đâu, cỡ cảnh. Có vat_trong_hinh thì gọi đúng tên vật đó và cách dùng đúng của nó. Có dang_dung thì tả rõ tay nào cầm gì theo cach_dung, gọi tên đủ các món trong phai_thay. Chỉ tả thứ mắt nhìn thấy: mùi, hơi thở, vi khuẩn, cảm giác thì đổi thành nét mặt, cử chỉ. Không tả chữ viết trong hình.{'' if doi_guong(da) else ' Người thì quay thẳng, không quay qua gương hay bóng phản chiếu.'}
+- anh: tả khung hình đầu bằng tiếng Anh: ai, đang làm gì với vật nào, ở đâu, cỡ cảnh. Các cảnh chung một câu thì mỗi cảnh một hình khác nhau. Có vat_trong_hinh thì gọi đúng tên vật đó và cách dùng đúng của nó. Có dang_dung thì tả rõ tay nào cầm gì theo cach_dung, gọi tên đủ các món trong phai_thay. Chỉ tả thứ mắt nhìn thấy: mùi, hơi thở, vi khuẩn, cảm giác thì đổi thành nét mặt, cử chỉ. Không tả chữ viết trong hình.{'' if doi_guong(da) else ' Người thì quay thẳng, không quay qua gương hay bóng phản chiếu.'}
 - co_nguoi: trong hình có nhân vật chính không.
 - chuyen_dong: chuyển động trong cảnh bằng tiếng Anh, một hành động đơn giản, đúng cách dùng của vật.
 - mau: kiểu dự phòng khi dựng đồ họa: tieu_de, danh_sach, gia, so_lieu hoặc logo (cảnh kết).
-- tieu_de: chữ lớn trên màn hình, tiếng Việt, 2 đến 7 chữ, chép một cụm từ đáng nhớ nhất trong loi. Không dùng tên vai trò như Mở đầu, Chi tiết, Bước 1. Chỉ viết hoa chữ đầu và tên riêng.
-- dong: 0 đến 4 dòng chữ phụ, mỗi dòng tối đa 6 chữ, dùng từ có trong loi hoặc yêu cầu, không lặp chữ lớn. Mẫu so_lieu thì mỗi dòng viết "tên: số".""", KHUON_CANH, kiem, dung)
-    ra = {int(x["so"]): x for x in kq["canh"] if int(x["so"]) in can}
-    for c in nhom:
-        if c.get("muc_dau"):
-            ra[c["so"]]["loi"] = doan.them_ten(c["muc"], ra[c["so"]]["loi"].strip())
-    return ra
+- tieu_de: chữ lớn trên màn hình, tiếng Việt, 2 đến 7 chữ, trọn nghĩa, chép một cụm từ đáng nhớ nhất trong loi_doc hoặc ca_cau. Các cảnh chung một câu thì chữ lớn khác nhau. Không dùng tên vai trò như Mở đầu, Chi tiết, Bước 1. Chỉ viết hoa chữ đầu và tên riêng.
+- dong: 0 đến 4 dòng chữ phụ, mỗi dòng tối đa 6 chữ, dùng từ có trong lời đọc hoặc yêu cầu, không lặp chữ lớn. Mẫu so_lieu thì mỗi dòng viết "tên: số".""", KHUON_CANH, kiem, dung)
+    return {int(x["so"]): x for x in kq["canh"] if int(x["so"]) in can}
 
 
-def lap(da: dict, dung=lambda: False, tien=lambda x, n, b="Viết kịch bản": None, giu_chot: bool = False,
-        sua_lai: int = SUA_LAI) -> None:
-    """Điền kịch bản vào da["canh"] (sửa tại chỗ), da["chot"] và da["chung"]."""
+def lap(da: dict, dung=lambda: False, tien=lambda x, n, b="Viết cảnh": None, giu_chot: bool = False,
+        sua_lai: int = SUA_LAI, loi_goc: list[dict] = (), doc=None) -> None:
+    """Điền kịch bản vào da["canh"], da["cau"] (sửa tại chỗ), da["chot"] và da["chung"]. `loi_goc`: lời của video mẫu kèm giờ, để biết mẫu ngắt câu ở đâu."""
     canh = da["canh"]
     da.pop("doan", None)
+    da.pop("cau", None)
     if not (giu_chot and da.get("chot")):
         da["chot"] = chot_yeu_cau(da, dung)
     if not (giu_chot and da["chung"].get("theo") == da["chot"] and "cach_dung" in da["chung"]):  # người dùng không sửa bản chốt thì giữ cả phần tả hình
@@ -585,8 +794,14 @@ def lap(da: dict, dung=lambda: False, tien=lambda x, n, b="Viết kịch bản":
         c.setdefault("cc_goc", c["cong_cu"])
         if not c.get("cc_tay") and c["cong_cu"] != "tai_len":
             c["cong_cu"] = "code" if toan_chu else c["cc_goc"] if c["cc_goc"] != "tai_len" and (c["cc_goc"] != "code" or co_code) else "wan"
+        for k in ("loi", "muon", "muon_xong", "cho_lam", "sua"):  # lời và các chỗ sửa của kịch bản cũ
+            c.pop(k, None)
     da["doan"] = doan.chia(da)
     doan.gan(da, lambda c: gioi_han(c, da["giong"] != "khong")[1] >= 8)
+    da["cau"] = cau_doc.chia(canh, loi_goc, {d["canh"][0] for d in da["doan"]})
+    for c in canh:
+        if c.get("muc_dau"):
+            cau_doc.tai(da, c["so"]).update(muc=c["muc"], muc_dau=True)
     y, co_vat_chinh = dan_y(da, dung, tien), bool(da["chung"]["ten_vat"])
     for c in canh:
         x = y[c["so"]]
@@ -596,63 +811,77 @@ def lap(da: dict, dung=lambda: False, tien=lambda x, n, b="Viết kịch bản":
                  co_san_pham=bool(x["co_san_pham"] and co_vat_chinh and not x["neu_van_de"]),
                  dang_dung=bool(x["dang_dung"] and co_vat_chinh and not x["neu_van_de"]))
 
-    truoc = ""
+    viet_bai(da, biet, dung, tien, sua_lai, doc)
+
     khuc = [[c for c in canh if c["so"] in d["canh"]] for d in da["doan"]] or [canh]
     for nhom in [k[i:i + MOI_LAN] for k in khuc for i in range(0, len(k), MOI_LAN)]:
         tien(nhom[0]["so"] - 1, len(canh))
-        bai = viet(da, nhom, truoc, dung)
-        for k, c in enumerate(nhom):
-            noi = " ".join([truoc, *(bai[x["so"]]["loi"] for x in nhom[:k])])[-900:]
-            x, loi = sua_canh(da, c, bai[c["so"]], noi, biet, dung, sua_lai,
-                              lambda lan, c=c: tien(c["so"] - 1, len(canh), f"Sửa kịch bản (lần {lan}), cảnh"))
-            bai[c["so"]] = x
-            dien(c, x, biet)
+        bai = viet(da, nhom, dung)
+        for c in nhom:
+            x, loi = sua_canh(da, c, bai[c["so"]], biet, dung, sua_lai,
+                              lambda lan, c=c: tien(c["so"] - 1, len(canh), f"Sửa hình và chữ (lần {lan}), cảnh"))
+            dien(c, x, biet, cau_doc.tai(da, c["so"])["loi"])
             if loi:
-                c["canh_bao"] = "Xem lại: " + "; ".join(loi)
-        truoc = " ".join(c["loi"] for c in canh if c["so"] <= nhom[-1]["so"] and c.get("loi"))[-900:]
+                c["canh_bao"] = "; ".join([*([c["canh_bao"]] if c.get("canh_bao") else []), "Xem lại: " + "; ".join(loi)])
     da.pop("doan", None)  # chỉ dùng trong lúc viết
     tien(len(canh), len(canh))
 
 
-def sua_canh(da: dict, c: dict, x: dict, truoc: str, biet: str, dung, sua_lai: int, nhip) -> tuple[dict, list[str]]:
-    """Sửa từng cảnh một, đạt thì dừng ngay. Sau `sua_lai` lần vẫn lỗi thì trả bản ít lỗi nhất kèm các lỗi còn lại."""
-    it, nhieu = gioi_han(c, da["giong"] != "khong")
-
-    def te(x, loi):  # ít lỗi hơn là tốt hơn; bằng nhau thì xem độ dài lời lệch bao nhiêu
-        n = so_tieng(x["loi"])
-        return len(loi), max(n - nhieu, it - n, 0)
-
+def sua_canh(da: dict, c: dict, x: dict, biet: str, dung, sua_lai: int, nhip) -> tuple[dict, list[str]]:
+    """Sửa hình và chữ của từng cảnh một, đạt thì dừng ngay; hết lượt thì trả bản ít lỗi nhất kèm các lỗi còn lại."""
     loi = loi_canh(c, x, da, biet)
     for lan in range(1, sua_lai + 1):
         if not loi:
             break
         nhip(lan)
         try:
-            moi = viet(da, [c], truoc, dung, {c["so"]: (x, loi)})[c["so"]]
+            moi = viet(da, [c], dung, {c["so"]: (x, loi)})[c["so"]]
         except may.QwenHong:  # lần này trả lời hỏng thì vẫn còn bản cũ
             continue
         l = loi_canh(c, moi, da, biet)
-        if te(moi, l) <= te(x, loi):
+        if len(l) <= len(loi):
             x, loi = moi, l
-    for _ in range(THEM_LOI):  # model hay viết quá ngắn cho cảnh dài: bắt viết lại cả đoạn thì vẫn ngắn, nên cho viết nối thêm
-        thieu = it - so_tieng(x["loi"])
-        if thieu < max(6, it * 0.1):
-            break
-        try:
-            them = viet_them(da, c, x["loi"], truoc, min(thieu, 60), dung)
-        except may.QwenHong:
-            break
-        moi = {**x, "loi": f"{x['loi'].strip().rstrip(',;')} {them}"}
-        l = loi_canh(c, moi, da, biet)
-        if len(l) > len(loi) or so_tieng(moi["loi"]) > nhieu * 1.15:
-            continue
-        x, loi = moi, l
     return x, loi
 
 
-def viet_them(da: dict, c: dict, loi: str, truoc: str, tieng: int, dung) -> str:
-    """Viết nối vào lời của một cảnh còn thiếu."""
-    d = doan.cua(da, c["so"])
+def rut_gon(da: dict, k: dict, toi_da: int, dung=lambda: False) -> str:
+    """Viết ngắn lại một câu người dùng đang sửa, giữ ý, không thêm gì mới."""
+    biet = f"{da['yeu_cau']} . {k['loi']}"
+
+    def kiem(d):
+        n = so_tieng(d["loi"])
+        _can(2 <= n <= toi_da, f"loi có {n} tiếng, phải từ 2 đến {toi_da}")
+        _can(not so_la(d["loi"], biet), "không thêm số mới")
+        _can(not CUT.search(d["loi"].strip()), "câu phải trọn vẹn")
+
+    return " ".join(may.viet_qwen(HE_THONG, f"""Câu đọc trong video: {k['loi']}
+
+loi: viết lại câu trên cho ngắn, tối đa {toi_da} tiếng, tiếng Việt, câu trọn vẹn, giữ ý chính và tên riêng. Không thêm ý mới.""",
+                                  khuon(loi=CHUOI), kiem, dung, nong=0.3)["loi"].split())
+
+
+def doi_hinh(da: dict, c: dict, dung=lambda: False) -> None:
+    """Người dùng ghi muốn đổi hình thế nào: sửa phần tả hình của cảnh quay theo ý đó."""
+    def kiem(d):
+        for k in ("anh", "chuyen_dong"):
+            _can(d[k].strip() and not CO_DAU.search(d[k]), f"{k} phải bằng tiếng Anh")
+        _can(not CO_CHU.search(d["anh"]), "mô tả hình không được có chữ viết trong hình")
+
+    d = may.viet_qwen(HE_THONG, f"""Hình chung: {json.dumps({k: da['chung'].get(k, '') for k in CHUNG[1:]}, ensure_ascii=False)}
+Lời đang đọc lúc cảnh hiện ra: {c.get('loi', '')}
+Hình hiện tại: {json.dumps({'anh': c.get('anh', ''), 'chuyen_dong': c.get('chuyen_dong', '')}, ensure_ascii=False)}
+Người dùng đã xem và muốn đổi: {c['muon']}
+
+Sửa hình đúng ý người dùng, chỗ họ không nhắc thì giữ:
+- anh: tả khung hình đầu bằng tiếng Anh, chỉ thứ mắt nhìn thấy, không có chữ viết trong hình.
+- chuyen_dong: chuyển động trong cảnh bằng tiếng Anh, một hành động đơn giản.""", khuon(anh=CHUOI, chuyen_dong=CHUOI), kiem, dung, nong=0.3)
+    c.update(anh=d["anh"].strip(), chuyen_dong=d["chuyen_dong"].strip())
+
+
+def viet_them(da: dict, k: dict, loi: str, truoc: str, tieng: int, dung) -> str:
+    """Viết nối vào một câu đọc còn thiếu."""
+    d = doan.cua(da, k["so"])
+    y = "; ".join(dict.fromkeys(c["y"] for c in da["canh"] if c["so"] in k["canh"]))
     hep = doan.thu_hep(da, d) if d else da
 
     def kiem(d):
@@ -661,15 +890,18 @@ def viet_them(da: dict, c: dict, loi: str, truoc: str, tieng: int, dung) -> str:
         _can(not lap_lai(d["them"], [(1, loi), (1, truoc)])[0], "them lặp lại lời đã có, nói ý mới")
 
     return may.viet_qwen(HE_THONG, f"""Yêu cầu mới: {hep['yeu_cau']}
-Cảnh {c['so']}, ý của cảnh: {c['y']}
-Lời các cảnh trước: {truoc or '(chưa có)'}
-Lời đã có của cảnh này: {loi}
+Ý của đoạn: {y}
+Lời các đoạn trước: {truoc or '(chưa có)'}
+Lời đã có của đoạn này: {loi}
 
-them: viết tiếp ngay sau lời đã có, khoảng {tieng} tiếng, tiếng Việt, câu trọn vẹn. Thêm chi tiết, ví dụ hoặc diễn biến mới cho đúng ý cảnh, không nhắc lại điều đã nói, không bịa số liệu.{'' if la_ket(da, c) else ' Chưa phải cuối video: không cảm ơn, không kêu gọi.'}""",
+them: viết tiếp ngay sau lời đã có, khoảng {tieng} tiếng, tiếng Việt, câu trọn vẹn. Thêm chi tiết, ví dụ hoặc diễn biến mới cho đúng ý đoạn, không nhắc lại điều đã nói, không bịa số liệu.{'' if ket_bai(da, k) else ' Chưa phải cuối video: không cảm ơn, không kêu gọi.'}""",
                          khuon(them=CHUOI), kiem, dung)["them"].strip()
 
 
-def dien(c: dict, x: dict, biet: str) -> None:
+def dien(c: dict, x: dict, biet: str, ca: str = "") -> None:
+    """Ghi phần hình và chữ vào cảnh. `ca`: cả câu đọc, khi câu chạy qua nhiều cảnh."""
+    loi = c.get("loi", "")
+    ca = ca or loi
     for k in TRUONG:
         c[k] = x[k].strip()
     c["anh"] = re.sub(r"[\"“«][^\"”»]*[\"”»]", "", c["anh"]).strip()  # câu trong ngoặc kép thì máy vẽ sẽ vẽ thành chữ méo
@@ -679,13 +911,11 @@ def dien(c: dict, x: dict, biet: str) -> None:
     c["dong"] = [d for d in c["dong"] if not so_la(d, biet)]  # không đưa số tự bịa lên màn hình
     if so_la(c["tieu_de"], biet):
         c["tieu_de"] = c["ten"] if not so_la(c["ten"], biet) and not chung_chung(c["ten"]) else SO.sub("", c["tieu_de"]).strip()
-    c.pop("canh_bao", None)
-    if so_la(c["loi"], biet):  # câu nói thì không tự cắt được, để người dùng sửa
-        c["canh_bao"] = "Lời đọc có số lạ, xem lại"
     if c.get("cong_cu") == "code":  # chữ trên màn hình chỉ lấy từ lời đọc và yêu cầu, không để máy bịa từ
-        nguon = f"{c['loi']} {c.get('y', '')} {biet}"
+        nguon = f"{ca} {c.get('y', '')} {biet}"
         if chung_chung(c["tieu_de"]) or chi_ten_muc(c["tieu_de"], c) or len(tu_la(c["tieu_de"], nguon)) > len(tu(c["tieu_de"])) / 5:
-            c["tieu_de"] = lay_tu_loi(re.sub(rf"^{re.escape(c.get('muc') or '-')}\s*[:,.]\s*", "", c["loi"], flags=re.I))
+            bo_ten = lambda t: re.sub(rf"^{re.escape(c.get('muc') or '-')}\s*[:,.]\s*", "", t, flags=re.I)
+            c["tieu_de"] = lay_tu_loi(bo_ten(loi if len(tu(loi)) >= 3 else ca))
         c["tieu_de"] = viet_hoa(c["tieu_de"], nguon)
         c["dong"] = [viet_hoa(d, nguon) for d in c["dong"] if (SO.search(d) or not tu_la(d, nguon)) and tu(d) != tu(c["tieu_de"])]
     if chung_chung(c["ten"]):

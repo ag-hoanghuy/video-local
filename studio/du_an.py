@@ -63,7 +63,7 @@ class DuAn:
             raise LoiStudio("Không chép được dự án. Kiểm tra chỗ trống trên ổ đĩa.") from None
         d = DuAn(ma)
         tt, viec = (("ke_hoach", "lap") if d.da["chung"] else ("cho_yeu_cau", "phan_tich") if d.da["canh"] else ("dung", "phan_tich"))
-        d.luu(ma=ma, ten=f"{d.da['ten']} (bản sao)"[:80], luc=time.time(), trang_thai=tt, viec=viec, loi="", buoc="", chu_y=[])
+        d.luu(ma=ma, ten=f"{d.da['ten']} (bản sao)"[:80], luc=time.time(), trang_thai=tt, viec=viec, loi="", buoc="", chu_y=[], chua_xuat="")
         return d
 
     def xoa(self) -> None:
@@ -163,11 +163,18 @@ class DuAn:
     def giay_canh(self, canh: dict) -> float:
         return canh["khung"] / dung_code.fps_value(self.da["fps"])
 
+    def danh_dau(self, canh: dict | None = None, viec: str = "") -> None:
+        """Có chỗ đã đổi mà video xuất ra chưa có. `viec`: loi, chu, hinh."""
+        self.da["chua_xuat"] = self.da.get("chua_xuat") or "sua"
+        if canh is not None and viec not in canh.setdefault("sua", []):
+            canh["sua"].append(viec)
+
     def bo_ket_qua(self, canh: dict, ca_anh: bool) -> None:
         """Bỏ dấu đạt / chưa đạt của lần kiểm trước."""
+        self.danh_dau()
         for ten in ("clip.mp4", *(["anh.png"] if ca_anh else [])):
             self.ban_giu.pop((canh["so"], ten), None)
-        for k in ("chua_dat", "nhac", "chap_nhan", "clip_dat", "chua_kiem", "du_phong", "hinh_xau", "tu_nhan", *(["anh_dat"] if ca_anh else [])):
+        for k in ("chua_dat", "nhac", "chap_nhan", "clip_dat", "chua_kiem", "du_phong", "hinh_xau", "tu_nhan", "hong", *(["anh_dat"] if ca_anh else [])):
             canh.pop(k, None)
         canh.update(xong=False, loi_bao="")
 
@@ -180,10 +187,11 @@ class DuAn:
 
     def bo_dung(self, canh: dict) -> None:
         """Dựng lại cảnh chữ nhưng giữ các hình đã vẽ."""
+        self.danh_dau()
         for p in self.thu_muc(canh).iterdir():
             if p.is_file() and (p.name == "clip.mp4" or p.name.startswith("render")):
                 p.unlink()
-        for k in ("du_phong", "chua_kiem"):
+        for k in ("du_phong", "chua_kiem", "hong"):
             canh.pop(k, None)
         canh.update(xong=False, loi_bao="")
 

@@ -1,0 +1,217 @@
+"""Câu đọc chạy qua nhiều cảnh, soát cả bài lời, và màn sửa từng cảnh (AI giả, không cần card hay mạng)."""
+
+import json
+import subprocess
+import time
+
+import pytest
+
+from studio import canh_chu, cau_doc, dieu_phoi, ke_hoach, khung_kenh, may, server
+from studio.du_an import DuAn
+from test_studio import cho, den_ke_hoach, moi_truong  # noqa: F401
+
+
+def canh(*moc):
+    return [{"so": i + 1, "giay": round(b - a, 2)} for i, (a, b) in enumerate(zip(moc, moc[1:]))]
+
+
+NHANH = canh(0, 1.0, 2.27, 3.43, 5.0, 6.8, 8.27, 9.2, 12.97, 14.07, 15.0, 15.73, 17.8, 19.3, 20.9, 23.5, 25.3, 27.9, 29.1, 29.77, 31.2, 34.9, 35.47, 37.9, 40.26, 41.13)
+loi = lambda *x: [{"start": a, "end": b, "text": t} for a, b, t in x]
+
+
+def du_canh(cs, ds):
+    assert [s for k in ds for s in k["canh"]] == [c["so"] for c in cs]  # đủ cảnh, đúng thứ tự
+    assert abs(sum(k["giay"] for k in ds) - sum(c["giay"] for c in cs)) < 0.1
+
+
+# ------------------------------------------------------------------ gom cảnh
+def test_video_cat_nhanh():
+    ds = cau_doc.chia(NHANH, loi((0.1, 3.3, "Bạn làm video bằng tay à?"), (3.5, 8.2, "Có cách khác nhanh hơn."), (8.4, 15.6, "Công cụ này viết hình bằng code."),
+                                 (15.9, 23.4, "Chữ lúc nào cũng rõ."), (23.6, 31.1, "Sửa một dòng là xong."), (31.3, 41, "Thử ngay hôm nay nhé.")))
+    du_canh(NHANH, ds)
+    assert [k["canh"][0] for k in ds] == [1, 4, 7, 12, 16, 21]
+    assert ds[0]["hoi"] and not ds[1]["hoi"]
+    assert all(ke_hoach.gioi_han(k, True)[1] >= 10 for k in ds)  # đủ chỗ cho một câu trọn; mỗi cảnh một câu thì chỉ được 4 đến 6 tiếng
+
+
+def test_video_cat_cham():
+    cs = canh(0, 6, 13, 19, 27)
+    ds = cau_doc.chia(cs, loi((0.3, 5.5, "Một."), (6.4, 12, "Hai."), (13.5, 18, "Ba."), (19.5, 26, "Bốn.")))
+    du_canh(cs, ds)
+    assert [k["canh"] for k in ds] == [[1], [2], [3], [4]]
+
+
+def test_video_khong_ai_noi():
+    ds = cau_doc.chia(NHANH, [])
+    du_canh(NHANH, ds)
+    assert all(2 <= k["giay"] <= cau_doc.DAI for k in ds) and len(ds) < len(NHANH) / 2
+
+
+def test_dau_muc_luon_mo_cau_moi():
+    ds = cau_doc.chia(NHANH, [], {1, 7, 20})
+    assert {1, 7, 20} <= {k["so"] for k in ds}
+
+
+def test_du_an_cu_moi_canh_mot_cau():
+    da = {"canh": [{"so": 1, "giay": 2, "loi": "a", "noi": 1.5}, {"so": 2, "giay": 3, "loi": "b"}]}
+    assert [(k["canh"], k["loi"]) for k in cau_doc.cua(da)] == [([1], "a"), ([2], "b")]
+    cau_doc.dat(da, 2, "câu mới")
+    assert da["canh"][1]["loi"] == "câu mới" and da["canh"][0]["loi"] == "a"
+
+
+def test_chia_loi_khong_mat_chu():
+    x = "Máy pha hỏng rồi, khách đứng chờ dài cả con hẻm mà chủ quán vẫn chưa tới."
+    for giay in ([1, 1, 1], [0.5, 4], [3]):
+        ra = cau_doc.chia_loi(x, giay)
+        assert len(ra) == len(giay) and " ".join(filter(None, ra)) == x
+    assert cau_doc.chia_loi(x, [1, 3])[0] == "Máy pha hỏng rồi,"
+    assert cau_doc.chia_loi("", [1, 1]) == ["", ""]
+
+
+@pytest.mark.parametrize("cau, cut", [("Công cụ này giúp bạn và", 1), ("Vẽ hình bằng code,", 1), ("Bạn chỉ cần gõ một lệnh.", 0), ("Đây là gì?", 0)])
+def test_cau_cut(cau, cut):
+    assert bool(ke_hoach.CUT.search(cau)) == bool(cut)
+
+
+def test_ve_ngan_nhac_lai():
+    assert ke_hoach.cau_trung("Lệnh đây nhé, gõ vào đi.", [(1, "Mở máy lên. Lệnh đây nhé.")])[0] == 1
+    assert ke_hoach.cau_trung("Quán Trà Sữa Mây.", [(1, "Quán Trà Sữa Mây.")], "quảng cáo Quán Trà Sữa Mây") == (0, "")
+
+
+def test_phu_de_chi_hien_phan_dang_doc():
+    gio = khung_kenh.gio_chu("Máy pha hỏng rồi, khách đứng chờ dài cả con hẻm mà chủ quán vẫn chưa tới.", 6)
+    cum = khung_kenh.cum_phu_de(gio)
+    cau = {"canh": [1, 2], "start": 0.15, "dai": 6, "text": " ".join(x for x, _, _ in gio)}
+    srt = dieu_phoi.dong_srt([cau], 10)
+    assert len(srt) == len(cum) > 1 and " ".join(x for _, _, x in srt) == cau["text"]
+    assert all(a < b for a, b, _ in srt)
+
+
+# ------------------------------------------------------------------ viết lời
+def test_soat_ca_bai(moi_truong):  # noqa: F811
+    """Hai câu khác chữ mà cùng ý: code không thấy, lượt soát thấy thì viết lại đúng câu đó."""
+    web, q, _, tmp = moi_truong
+    q.soat = lambda kq, lan, x: {"cau_sai": [{"so": 2, "loai": "lap_y", "sua": "nói về giá"}]} if lan == 1 else kq
+    d = den_ke_hoach(web, tmp)
+    assert q.dem["soat"] == 2 and q.dem["loi"] == 2 and not any(c.get("canh_bao") for c in d["canh"]) and not d["chu_y"]
+
+
+def test_khong_du_y_thi_bao(moi_truong):  # noqa: F811
+    web, q, _, tmp = moi_truong
+    q.soat = lambda kq, lan, x: {"cau_sai": [{"so": 2, "loai": "lap_y", "sua": "nói ý khác"}]}
+    d = den_ke_hoach(web, tmp)
+    assert any(c.startswith(dieu_phoi.THIEU_Y) and "2 đến 3" in c for c in d["chu_y"]) and "lặp ý" in d["canh"][1]["canh_bao"]
+
+
+def test_doc_thu_roi_rut_ngan(moi_truong, monkeypatch):  # noqa: F811
+    web, q, _, tmp = moi_truong
+    lan = []
+
+    def doc(d, da):
+        lan.append(1)
+        return {1: (1.0, 1.9), 2: (9.9 if len(lan) == 1 else 5.0, 6.8)}
+
+    monkeypatch.setattr(dieu_phoi, "doc_thu", doc)
+    d = den_ke_hoach(web, tmp)
+    hoi = [x["messages"][1]["content"] for x in q.hoi if "cau" in x["format"]["properties"]]
+    assert len(lan) == 2 and q.dem["loi"] == 2 and "đọc mất 9.9 giây" in hoi[1] and d["canh"][1]["cau"]["noi"] == 5.0
+
+
+# ------------------------------------------------------------------ sửa từng cảnh
+@pytest.fixture()
+def xong(moi_truong):  # noqa: F811
+    web, q, cf, tmp = moi_truong
+    ma = den_ke_hoach(web, tmp)["ma"]
+    web.post(f"/api/du-an/{ma}/tao")
+    d = cho(web, ma)
+    assert d["trang_thai"] == "xong" and not d["chua_xuat"] and not any(c.get("sua") for c in d["canh"])
+    return web, q, cf, ma
+
+
+def sua(web, ma, so, **x):
+    r = web.patch(f"/api/du-an/{ma}/canh/{so}/sua", json=x)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_sua_nhieu_canh_xuat_mot_lan(xong):
+    web, q, cf, ma = xong
+    da_gui, clip1 = len(cf.prompts), DuAn(ma).clip({"so": 1}).stat().st_mtime_ns
+    d = sua(web, ma, 3, loi="Mời bạn ghé quán thử ly trà sữa mới nhé.")
+    assert d["canh"][1]["cau"]["loi"] == "Mời bạn ghé quán thử ly trà sữa mới nhé." and d["chua_xuat"] == "sua"
+    assert [c.get("sua") for c in d["canh"]] == [None, ["loi"], ["loi"]] and all(c["co_clip"] for c in d["canh"])  # đổi lời thì không mất hình
+    d = sua(web, ma, 3, muon="bỏ cái ghế")
+    assert d["canh"][2]["cho_lam"] == "ve" and d["canh"][2]["co_clip"] and not d["dang_chay"]  # chưa bấm xuất thì bản cũ vẫn xem được
+    web.post(f"/api/du-an/{ma}/tao")
+    d = cho(web, ma)
+    assert d["trang_thai"] == "xong", d["loi"]
+    assert len(d["ban_xuat"]) == 2 and not d["chua_xuat"] and not any(c.get("sua") or c.get("cho_lam") for c in d["canh"])
+    assert DuAn(ma).clip({"so": 1}).stat().st_mtime_ns == clip1  # cảnh không sửa thì giữ nguyên
+    assert 0 < len(cf.prompts) - da_gui <= 4  # chỉ cảnh 3 vẽ lại
+    assert any("bỏ cái ghế" in x["messages"][1]["content"] for x in q.hoi)
+
+
+def test_bam_ve_lai_lan_nua_thi_thoi(xong):
+    web, _, _, ma = xong
+    assert sua(web, ma, 2, ve=True)["canh"][1]["cho_lam"] == "ve"
+    d = sua(web, ma, 2, ve=False)
+    assert not d["canh"][1]["cho_lam"] and not d["canh"][1]["sua"]
+
+
+def test_sua_chu_tren_hinh(xong):
+    web, _, _, ma = xong
+    d = sua(web, ma, 1, tieu_de="Trà mới")
+    assert d["canh"][0]["tieu_de"] == "Trà mới" and d["canh"][0]["cho_lam"] == "chu"
+    assert web.patch(f"/api/du-an/{ma}/canh/1/sua", json={"tieu_de": " "}).status_code == 409
+
+
+def test_canh_loi_thi_noi_ly_do(xong, monkeypatch):
+    web, _, _, ma = xong
+    sua(web, ma, 1, ve=True)
+    from studio.cong_cu import code
+    monkeypatch.setattr(code, "lam", lambda c, nc: (_ for _ in ()).throw(RuntimeError("thiếu file")))
+    web.post(f"/api/du-an/{ma}/tao")
+    d = cho(web, ma)
+    assert d["trang_thai"] == "loi" and "thiếu file" in d["canh"][0]["hong"] and d["chua_xuat"] and len(d["ban_xuat"]) == 1
+
+
+def test_doi_loi_khong_ve_lai_canh_chu(moi_truong):  # noqa: F811
+    web, _, _, tmp = moi_truong
+    ma = den_ke_hoach(web, tmp)["ma"]
+    d = server.dp.lay(ma)
+    c = d.da["canh"][0]
+    p = d.thu_muc(c) / "chon.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"hinh": [], "de": canh_chu.de_bai(c, d.da)}, ensure_ascii=False), encoding="utf-8")
+    sua(web, ma, 1, loi="Trà sữa mới pha đây.")
+    assert json.loads(p.read_text(encoding="utf-8"))["de"] == canh_chu.de_bai(c, d.da)
+    c["muon"] = "vẽ ly trà"  # muốn đổi hình thì phải chọn lại hình
+    assert json.loads(p.read_text(encoding="utf-8"))["de"] != canh_chu.de_bai(c, d.da)
+
+
+def test_nghe_thu_va_rut_gon(moi_truong, monkeypatch):  # noqa: F811
+    web, q, _, tmp = moi_truong
+    ma = den_ke_hoach(web, tmp)["ma"]
+    u = f"/api/du-an/{ma}/canh/3"
+    assert web.get(u + "/nghe").status_code == 409  # đang tắt lời
+    d = server.dp.lay(ma)
+    d.luu(giong="Trúc Ly")
+    d.luu(canh=d.da["canh"])
+    dai = "một hai ba bốn năm sáu bảy tám chín mười " * 5
+    sua(web, ma, 3, loi=dai)
+
+    def doc(d_, muc, dung=None):
+        for m in muc:
+            m["file"] = tmp / "a.wav"
+            subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "sine=duration=14", str(m["file"])], check=True)
+
+    monkeypatch.setattr(dieu_phoi, "doc_cau", doc)
+    r = web.get(u + "/nghe")
+    assert r.status_code == 200 and 13 < float(r.headers["X-Noi"]) < 15 and 6 < float(r.headers["X-Cho"]) < 7
+    k = web.get(f"/api/du-an/{ma}").json()["canh"][1]["cau"]
+    assert k["noi"] > 13 and k["loi"] == dai.strip()
+    monkeypatch.setattr(ke_hoach, "rut_gon", lambda da, k, n, dung=None: f"ngắn {n}")
+    r = web.post(u + "/rut-gon")
+    assert r.status_code == 200, r.text
+    assert r.json()["canh"][2]["cau"]["loi"].startswith("ngắn 2")
+    assert web.post(u + "/rut-gon").status_code == 409  # đã vừa thì không rút nữa

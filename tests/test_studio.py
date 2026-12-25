@@ -18,7 +18,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
 from fake_comfyui import FakeComfyUI  # noqa: E402
 from starlette.testclient import TestClient  # noqa: E402
 
-from studio import cai_dat, cong_cu, dieu_phoi, doan, giong, ke_hoach, kiem_tra, may, server  # noqa: E402
+from studio import cai_dat, cau_doc, cong_cu, dieu_phoi, doan, giong, ke_hoach, kiem_tra, may, server  # noqa: E402
 from studio.cong_cu import code, wan  # noqa: E402
 from studio.du_an import DuAn  # noqa: E402
 from custom_tools.comfyui_local.workflows import model_files, wan_length  # noqa: E402 (studio đã thêm đường dẫn)
@@ -46,13 +46,13 @@ BREAKDOWN = {"source": {"width": 640, "height": 360, "fps": 24.0, "duration": 9.
 
 class QwenGia:
     """Trả lời /api/chat theo khuôn được hỏi; `hong` lần đầu trả chữ không phải JSON.
-    chot, chung, mach, y, canh, xem, chon: hàm (câu trả lời mặc định, lần thứ mấy, tin gửi đi) -> câu trả lời, để dựng tình huống."""
+    chot, chung, mach, y, loi, soat, canh, xem, chon: hàm (câu trả lời mặc định, lần thứ mấy, tin gửi đi) -> câu trả lời, để dựng tình huống."""
 
     LOI = "Mời bạn ghé quán thử ly trà sữa thơm béo mới pha mỗi ngày nhé, vị trà đậm mà vẫn dịu, uống hoài không ngán"
 
     def __init__(self, hong=0):
         self.hong, self.hoi, self.dem = hong, [], {}
-        self.chot = self.chung = self.mach = self.y = self.canh = self.xem = self.chon = lambda kq, lan, x: kq
+        self.chot = self.chung = self.mach = self.y = self.loi = self.soat = self.canh = self.xem = self.chon = lambda kq, lan, x: kq
         self.tim = lambda so, x: {"thay": "chữ", "loai": "khong", "ta": ""}
         self.mau = lambda so, x: {"canh": [{"so": s, "mau": "khong", "muc": [], "thieu_mau": ""} for s in so]}
         self.can = lambda so, x: {"canh": [{"so": s, "can": "Ảnh chụp quán"} for s in so]}
@@ -116,13 +116,18 @@ class QwenGia:
         if "dung_vat" in truong:
             return "xem", {"thay": "a cup", "tay_cam": "", "dung_cach": True, "vat_chinh": "milk tea", "dung_vat": True, "giong_mau": True, "chu_doc_duoc": "", "tay_chan_sai": False,
                            "dung_canh": True, "ly_do": ""}
+        if set(truong) == {"anh", "chuyen_dong"}:
+            return "anh", {"anh": "a cup on a table", "chuyen_dong": "steam rises"}
         if "loai" in truong:
             return "anh", {"loai": "san_pham", "ta": "a red toothbrush"}
-        # lời vừa đủ theo giới hạn của từng cảnh
-        den = [int(x) for x in re.findall(r'"loi_den": (\d+)', cau)]
-        return "canh", {"canh": [{"so": s, "ten": f"Ly trà {s}", "loi": " ".join(random.Random(s).sample(self.LOI.split(), min(n, len(self.LOI.split())))), "anh": f"scene {s}, she holds a milk tea",
+        if "cau_sai" in truong:
+            return "soat", {"cau_sai": []}
+        if "cau" in truong:  # lời vừa đủ theo giới hạn của từng câu
+            den, w = [int(x) for x in re.findall(r'"loi_den": (\d+)', cau)], self.LOI.replace(",", "").split()
+            return "loi", {"cau": [{"so": s, "loi": " ".join(random.Random(s).sample(w, min(n, len(w))))} for s, n in zip(so, den)]}
+        return "canh", {"canh": [{"so": s, "ten": f"Ly trà {s}", "anh": f"scene {s}, she holds a milk tea",
                                   "chuyen_dong": "she smiles", "co_nguoi": True, "mau": "tieu_de", "tieu_de": "Trà sữa", "dong": ["Giảm giá"]}
-                                 for s, n in zip(so, den)]}
+                                 for s in so]}
 
     def __enter__(self):
         threading.Thread(target=self.sv.serve_forever, daemon=True).start()
@@ -203,7 +208,7 @@ def test_so_tu_bia_khong_len_man_hinh():
     ke_hoach.dien(c, x, "trà sữa giá 29.000đ")
     assert "50" not in c["tieu_de"] and c["dong"] == ["29.000đ", "Rẻ nhất"] and "canh_bao" not in c
     ke_hoach.dien(c, x, "trà sữa")
-    assert c["dong"] == ["Rẻ nhất"] and c["mau"] == "danh_sach" and c["canh_bao"]
+    assert c["dong"] == ["Rẻ nhất"] and c["mau"] == "danh_sach"
     ke_hoach.dien(c, {**x, "tieu_de": "3 bước pha trà"}, "trà sữa giá 29.000đ")
     assert c["tieu_de"] == "3 bước pha trà" and "canh_bao" not in c
 
@@ -223,8 +228,18 @@ def test_bang_chu_dung_yen_thi_lam_bang_code(monkeypatch):
 
 
 def _da(**them):
-    c = {"so": 1, "giay": 5.0, "cong_cu": "wan", "co_san_pham": True, "loi_mau": "bảo hành 12 tháng lỗi 1 đổi 1 luôn", "chu_mau": ["ĐẾ XOAY 360°"]}
+    c = {"so": 1, "giay": 5.0, "loi": "", "cong_cu": "wan", "co_san_pham": True, "loi_mau": "bảo hành 12 tháng lỗi 1 đổi 1 luôn", "chu_mau": ["ĐẾ XOAY 360°"]}
     return {"canh": [c], "giong": "Trúc Ly", "chot": {"khong_co": ["đế xoay"]}, "chung": {"ten_vat": "toothbrush"}, **them}
+
+
+def _kiem(c, x, da, biet):
+    """Lỗi của lời cộng lỗi của hình, khi mỗi cảnh một câu."""
+    c = next(k for k in da["canh"] if k["so"] == c["so"])
+    cu, c["loi"] = c.get("loi", ""), x["loi"]
+    try:
+        return ke_hoach.loi_loi(cau_doc.tai(da, c["so"]), x["loi"], da, biet) + ke_hoach.loi_canh(c, x, da, biet)
+    finally:
+        c["loi"] = cu
 
 
 @pytest.mark.parametrize("doi, loi", [
@@ -243,7 +258,7 @@ def test_kiem_kich_ban(doi, loi):
     """Các lỗi của video bàn chải đánh răng làm từ mẫu ấm siêu tốc."""
     x = {"ten": "Mở đầu", "loi": "Bàn chải lông mềm chải sạch từng kẽ răng mà vẫn êm nướu cho cả nhà mình", "anh": "a woman holds a toothbrush",
          "chuyen_dong": "", "tieu_de": "Lông siêu mềm", "dong": [], **doi}
-    ra = ke_hoach.loi_canh(_da()["canh"][0], x, _da(), "quảng cáo bàn chải đánh răng")
+    ra = _kiem(_da()["canh"][0], x, _da(), "quảng cáo bàn chải đánh răng")
     assert (not ra) if not loi else any(loi in r for r in ra), ra
 
 
@@ -252,7 +267,7 @@ def _kem(**doi):
     da["canh"][0].update(dang_dung=True)
     x = {"ten": "Dùng", "loi": "Lấy một chút kem lên bàn chải rồi chải thật nhẹ nhàng khắp hai hàm răng", "anh": "a woman brushes her teeth with a toothbrush, "
          "a toothpaste tube in her other hand", "chuyen_dong": "she brushes gently", "tieu_de": "", "dong": [], **doi}
-    return ke_hoach.loi_canh(da["canh"][0], x, da, "quảng cáo kem đánh răng")
+    return _kiem(da["canh"][0], x, da, "quảng cáo kem đánh răng")
 
 
 def test_canh_dung_san_pham_phai_du_do_kem():
@@ -428,7 +443,7 @@ def test_qwen_tra_sai_thi_hoi_lai(moi_truong):
     web, q, _, tmp = moi_truong
     q.hong = 2
     den_ke_hoach(web, tmp)
-    assert len(q.hoi) == 6  # hai lần hỏng, rồi bốn lượt hỏi
+    assert len(q.hoi) == 8  # hai lần hỏng, rồi sáu lượt hỏi
 
 
 def test_clip_hong_thi_bao_va_giu_canh_khac(moi_truong):
@@ -473,8 +488,7 @@ def test_giong_va_phu_de(moi_truong):
     d = server.dp.lay(ma)
     d.luu(giong="Trúc Ly")
     loi = d.da["canh"][0]["loi"]
-    for c in d.da["canh"][1:]:
-        c["loi"] = ""
+    cau_doc.dat(d.da, 2, "")
     d.luu()
     tm = d.goc / "giong"
     tm.mkdir()
@@ -493,49 +507,50 @@ def test_giong_va_phu_de(moi_truong):
 def test_viet_lai_dung_canh_loi(moi_truong):
     web, q, _, tmp = moi_truong
 
-    def canh(kq, lan, x):
+    def loi(kq, lan, x):
         if lan == 1:
-            kq["canh"][1]["loi"] = "Giảm 50% ngay"
+            kq["cau"][1]["loi"] = "Giảm 50% ngay"
         return kq
 
-    q.canh = canh
+    q.loi = loi
     d = den_ke_hoach(web, tmp)
-    assert q.dem["canh"] == 2 and not any(c.get("canh_bao") for c in d["canh"])
-    hoi = [x["messages"][1]["content"] for x in q.hoi]
+    assert q.dem["loi"] == 2 and q.dem["canh"] == 1 and not any(c.get("canh_bao") for c in d["canh"])
+    hoi = [x["messages"][1]["content"] for x in q.hoi if "cau" in x["format"]["properties"]]
     assert re.findall(r'"so": (\d+)', hoi[-1]) == ["2"] and "có số người dùng không cho" in hoi[-1]
-    assert "xin chào" in hoi[0] and not any("xin chào" in h for h in hoi[3:])  # người viết không thấy lời của video mẫu
+    assert "xin chào" in q.hoi[0]["messages"][1]["content"] and not any("xin chào" in x["messages"][1]["content"] for x in q.hoi[3:])  # người viết không thấy lời của video mẫu
 
 
 def test_viet_mai_khong_dat_thi_bao(moi_truong):
     web, q, _, tmp = moi_truong
-    q.canh = lambda kq, lan, x: {"canh": [{**c, "loi": "Giảm 50% ngay"} for c in kq["canh"]]}
+    q.loi = lambda kq, lan, x: {"cau": [{**c, "loi": "Giảm 50% ngay"} for c in kq["cau"]]}
     d = den_ke_hoach(web, tmp)
-    assert q.dem["canh"] == 1 + 3 * ke_hoach.SUA_LAI and all("số" in c["canh_bao"] for c in d["canh"])  # mỗi cảnh 5 lần
+    assert [c["cau"]["canh"] for c in d["canh"]] == [[1], [2, 3], [2, 3]]
+    assert q.dem["loi"] == 1 + 2 * ke_hoach.SUA_LAI and all("số" in d["canh"][i]["canh_bao"] for i in (0, 1))  # mỗi câu 5 lần
 
 
 def test_sua_tung_canh_dat_thi_dung(moi_truong):
     web, q, _, tmp = moi_truong
-    q.canh = lambda kq, lan, x: kq if lan == 5 else {"canh": [{**c, "loi": "Giảm 50% ngay"} if c["so"] == 2 else c for c in kq["canh"]]}
+    q.loi = lambda kq, lan, x: kq if lan == 5 else {"cau": [{**c, "loi": "Giảm 50% ngay"} if c["so"] == 2 else c for c in kq["cau"]]}
     d = den_ke_hoach(web, tmp)
-    assert q.dem["canh"] == 5 and not any(c.get("canh_bao") for c in d["canh"])
-    assert all(re.findall(r'"so": (\d+)', x["messages"][1]["content"]) == ["2"] for x in q.hoi[-4:])
+    assert q.dem["loi"] == 5 and not any(c.get("canh_bao") for c in d["canh"])
+    assert all(re.findall(r'"so": (\d+)', x["messages"][1]["content"]) == ["2"] for x in [h for h in q.hoi if "cau" in h["format"]["properties"]][-4:])
 
 
 def test_giu_ban_tot_nhat(monkeypatch):
-    da, c = _da(chung={"ten_vat": ""}, chot={}), {**_da()["canh"][0], "co_san_pham": False}
-    x = lambda n: {"ten": "a", "loi": "răng " * n, "anh": "a cat", "chuyen_dong": "", "tieu_de": "", "dong": []}
+    da = _da(chung={"ten_vat": ""}, chot={}, yeu_cau="")
+    k, x = cau_doc.cua(da)[0], lambda n: "răng " * n
     tra = iter([x(10), x(3), may.QwenHong("hỏng"), x(1)])
 
     def viet(*a):
-        k = next(tra)
-        if isinstance(k, Exception):
-            raise k
-        return {1: k}
+        n = next(tra)
+        if isinstance(n, Exception):
+            raise n
+        return {1: n}
 
-    monkeypatch.setattr(ke_hoach, "viet", viet)
+    monkeypatch.setattr(ke_hoach, "viet_loi", viet)
     monkeypatch.setattr(ke_hoach, "viet_them", lambda *a: "sai " * 99)  # viết thêm mà quá dài thì không lấy
-    ra, loi = ke_hoach.sua_canh(da, c, x(5), "", "", None, 4, lambda lan: None)
-    assert ke_hoach.so_tieng(ra["loi"]) == 10 and "thêm 7 tiếng" in loi[0]
+    ra, loi = ke_hoach.sua_loi(da, k, x(5), "", "", None, 4, lambda lan: None)
+    assert ke_hoach.so_tieng(ra) == 10 and "thêm 7 tiếng" in loi[0]
 
 
 @pytest.mark.parametrize("chu, la", [("Level 1", False), ("Cấp độ 7", False), ("Level 8", True), ("giá 50k", True), ("Level 3 giảm 5%", True)])
@@ -594,7 +609,7 @@ def test_canh_neu_van_de_chua_co_san_pham(moi_truong):
 def test_khong_quay_nguoi_qua_guong():
     x = {"ten": "a", "loi": "Bàn chải lông mềm chải sạch từng kẽ răng mà vẫn êm nướu cho cả nhà mình", "anh": "a woman with a toothbrush in front of a mirror",
          "chuyen_dong": "", "tieu_de": "", "dong": [], "co_nguoi": True}
-    loi = lambda yc, **k: ke_hoach.loi_canh(_da()["canh"][0], {**x, **k}, _da(yeu_cau=yc), yc)
+    loi = lambda yc, **k: _kiem(_da()["canh"][0], {**x, **k}, _da(yeu_cau=yc), yc)
     assert any("gương" in l for l in loi("bàn chải"))
     assert any("gương" in l for l in loi("cô gái gương mặt tươi"))  # gương mặt không phải cái gương
     assert not loi("cô gái soi gương") and not loi("bàn chải", co_nguoi=False)
@@ -631,7 +646,7 @@ def test_video_dai_chia_dot(moi_truong):
     q.y = lambda kq, lan, x: {**kq, "phai_co_o_canh": [kq["canh"][0]["so"]] * 2}
     da = {"yeu_cau": "kể chuyện pha trà sữa", "giong": "Trúc Ly", "chung": {}, "ten": "", **ke_hoach.doc_phan_tich(dai())}
     tien = []
-    ke_hoach.lap(da, tien=lambda x, n, b="Viết kịch bản": tien.append((b, x, n)))
+    ke_hoach.lap(da, tien=lambda x, n, b="Viết cảnh": tien.append((b, x, n)))
     assert len(da["canh"]) == 52 and all(c["y"] and c["loi"] for c in da["canh"])
     assert q.dem["mach"] == 1 and q.dem["y"] == 6 and [x for b, x, n in tien if b == "Lập dàn ý"] == [0, 0, 9, 17, 26, 35, 43]
     cau = [x["messages"][1]["content"] for x in q.hoi]
@@ -1007,6 +1022,14 @@ def test_file_khong_phai_video(moi_truong):
 
 
 # ------------------------------------------------------------------ cài đặt, chế độ tự động
+def duyet_loi(web, ma):
+    """Viết xong kịch bản thì tự động cũng dừng; người dùng xem lời rồi bấm Tạo video."""
+    d = cho(web, ma, 90)
+    assert d["trang_thai"] == "ke_hoach" and not d["co_video"], d["loi"]
+    web.post(f"/api/du-an/{ma}/tao")
+    return cho(web, ma, 90)
+
+
 def bat_tu_dong(web, **them):
     assert web.patch("/api/cai-dat", json={"tu_dong": True, **them}).status_code == 200
 
@@ -1044,7 +1067,7 @@ def test_tu_dong_tu_dau_den_cuoi(moi_truong, monkeypatch):
     r = web.patch(f"/api/du-an/{ma}/yeu-cau", json={"yeu_cau": "quảng cáo trà sữa", "giong": "khong"})  # viết trong lúc đang phân tích
     assert r.status_code == 200, r.text
     cham.set()
-    d = cho(web, ma, 90)  # không lúc nào về trạng thái nghỉ giữa các bước
+    d = duyet_loi(web, ma)  # chỉ nghỉ một lần, lúc chờ duyệt lời
     assert d["trang_thai"] == "xong" and d["co_video"] and d["yeu_cau"] == "quảng cáo trà sữa", d["loi"]
 
 
@@ -1067,7 +1090,7 @@ def test_tu_dong_gui_anh_truoc_khi_chay(moi_truong, monkeypatch):
     assert web.put(f"/api/du-an/{ma}/anh?ten=pin2.png", content=PNG).status_code == 200  # đang phân tích vẫn thêm, bỏ được
     assert web.delete(f"/api/du-an/{ma}/anh?ten=pin2.png").json()["anh_tai_len"] == ["pin.png"]
     cham.set()
-    d = cho(web, ma, 90)
+    d = duyet_loi(web, ma)
     assert d["trang_thai"] == "xong" and d["anh_tai_len"] == ["pin.png"], d["loi"]
     assert list(server.dp.lay(ma).da["loai_anh"]) == ["pin.png"]  # Qwen đã xem ảnh trước khi viết
     assert [p.name for p in wan.anh_chuan(server.dp.lay(ma), "san_pham")] == ["pin.png"] and cf.uploads  # hình vẽ theo ảnh này, không tự vẽ sản phẩm
@@ -1088,7 +1111,7 @@ def test_tu_dong_chua_co_yeu_cau_thi_cho(moi_truong):
     ma = gui_mau(web, tmp)["ma"]
     assert cho(web, ma)["trang_thai"] == "cho_yeu_cau"
     web.post(f"/api/du-an/{ma}/ke-hoach", json={"yeu_cau": "trà sữa", "giong": "khong", "giu_phong_cach": True, "giu_chuyen_dong": True})
-    assert cho(web, ma, 90)["trang_thai"] == "xong"
+    assert duyet_loi(web, ma)["trang_thai"] == "xong"
 
 
 def test_tu_dong_van_dung_duoc(moi_truong, monkeypatch):
@@ -1104,7 +1127,7 @@ def test_tu_dong_van_dung_duoc(moi_truong, monkeypatch):
     assert d["trang_thai"] == "dung" and not d["co_video"]
     monkeypatch.setattr(dieu_phoi, "lap", goc)
     web.post(f"/api/du-an/{ma}/tiep")
-    assert cho(web, ma, 90)["trang_thai"] == "xong"
+    assert duyet_loi(web, ma)["trang_thai"] == "xong"
 
 
 def test_tu_dong_canh_chua_dat_thi_dung_ban_tot(moi_truong):
@@ -1153,7 +1176,7 @@ def test_tu_dong_qwen_hong_thi_tu_chay_tiep(moi_truong):
     q.canh = lambda kq, lan, x: {} if lan <= 3 else kq
     bat_tu_dong(web)
     web.post(f"/api/du-an/{d['ma']}/ke-hoach", json={"yeu_cau": "trà sữa mới", "giong": "khong", "giu_phong_cach": True, "giu_chuyen_dong": True})
-    d = cho(web, d["ma"], 90)
+    d = duyet_loi(web, d["ma"])
     assert d["trang_thai"] == "xong" and q.dem["y"] == 1, d["loi"]
 
 
@@ -1258,7 +1281,7 @@ def test_loi_cua_doan(moi_truong):
     da["doan"] = doan.chia(da)
     canh[5]["loi"] = "Chủ quán đẩy xe ra vỉa hè từ sớm, nắng lên tới đâu thì xe chạy theo tới đó cho mát"
     x = {"loi": canh[5]["loi"], "tieu_de": "Đẩy xe ra vỉa hè", "dong": [], "anh": "", "chuyen_dong": ""}
-    loi = lambda so, **k: " ".join(ke_hoach.loi_canh(canh[so - 1], {**x, **k}, da, YC7))
+    loi = lambda so, **k: " ".join(_kiem(canh[so - 1], {**x, **k}, da, YC7))
     assert not loi(6)
     assert "lặp lại cảnh 6" in loi(7)
     them = " rồi mới bán được ly đầu tiên cho bác xe ôm ngồi gần đó"
@@ -1269,8 +1292,8 @@ def test_loi_cua_doan(moi_truong):
 
 
 def test_chu_tren_man_hinh_lay_tu_loi_doc():
-    c = {"cong_cu": "code", "y": "máy pha hỏng", "muc": "Level 1"}
-    x = dict(ten="Máy hỏng", loi="Level 1: Máy pha hỏng rồi, khách đứng chờ dài cả con hẻm", anh="a", chuyen_dong="b", co_nguoi=False, mau="danh_sach",
+    c = {"cong_cu": "code", "y": "máy pha hỏng", "muc": "Level 1", "loi": "Level 1: Máy pha hỏng rồi, khách đứng chờ dài cả con hẻm"}
+    x = dict(ten="Máy hỏng", anh="a", chuyen_dong="b", co_nguoi=False, mau="danh_sach",
              tieu_de="Cà Phê Sập Đêm", dong=["Khách Đứng Chờ", "Máy pha hỏng hụt"])
     ke_hoach.dien(c, x, "7 level cà phê")
     assert c["tieu_de"] == "Máy pha hỏng rồi" and c["dong"] == ["Khách đứng chờ"]
@@ -1438,8 +1461,8 @@ def test_cau_da_noi_thi_khong_noi_lai():
 
 
 def test_chu_lon_khong_chi_ghi_ten_muc():
-    c = {"cong_cu": "code", "y": "mở quán thứ hai", "muc": "Level 6"}
-    x = dict(ten="Mở quán", loi="Level 6: Mở thêm quán thứ hai, chủ quán chạy qua chạy lại", anh="", chuyen_dong="", co_nguoi=False, mau="tieu_de", tieu_de="Level 6", dong=[])
+    c = {"cong_cu": "code", "y": "mở quán thứ hai", "muc": "Level 6", "loi": "Level 6: Mở thêm quán thứ hai, chủ quán chạy qua chạy lại"}
+    x = dict(ten="Mở quán", anh="", chuyen_dong="", co_nguoi=False, mau="tieu_de", tieu_de="Level 6", dong=[])
     ke_hoach.dien(c, x, "7 level cà phê")
     assert c["tieu_de"] == "Mở thêm quán thứ hai"
 
@@ -1447,8 +1470,9 @@ def test_chu_lon_khong_chi_ghi_ten_muc():
 def test_canh_dai_loi_ngan_thi_viet_noi_them(monkeypatch):
     da, c = _da(yeu_cau="kể chuyện mèo", chung={"ten_vat": ""}, chot={}, giong="Trúc Ly"), {**_da()["canh"][0], "so": 1, "giay": 20, "co_san_pham": False, "y": "mèo đi chơi"}
     da["canh"] = [c]
-    x = {"ten": "a", "loi": "Con mèo mở cửa đi chơi.", "anh": "a cat", "chuyen_dong": "", "tieu_de": "", "dong": []}
-    monkeypatch.setattr(ke_hoach, "viet", lambda *a: {1: x})
+    x = "Con mèo mở cửa đi chơi."
+    k = cau_doc.cua(da)[0]
+    monkeypatch.setattr(ke_hoach, "viet_loi", lambda *a: {1: x})
     kho, xin = iter("t" + chr(97 + i % 26) + chr(97 + i // 26) for i in range(500)), []
 
     def viet_qwen(he, cau, khuon, kiem, dung):
@@ -1461,9 +1485,9 @@ def test_canh_dai_loi_ngan_thi_viet_noi_them(monkeypatch):
         return d
 
     monkeypatch.setattr(may, "viet_qwen", viet_qwen)
-    ra, loi = ke_hoach.sua_canh(da, c, x, "", "", None, 1, lambda lan: None)
+    ra, loi = ke_hoach.sua_loi(da, k, x, "", "", None, 1, lambda lan: None)
     it, nhieu = ke_hoach.gioi_han(c, True)
-    assert it * 0.9 <= ke_hoach.so_tieng(ra["loi"]) <= nhieu and ra["loi"].startswith(x["loi"]) and not loi
+    assert it * 0.9 <= ke_hoach.so_tieng(ra) <= nhieu and ra.startswith(x) and not loi
 
 
 def test_mau_chu_khong_lot_vao_hinh(moi_truong):

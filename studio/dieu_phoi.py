@@ -15,7 +15,7 @@ import time
 import traceback
 from pathlib import Path
 
-from studio import cai_dat, chon_mau, cong_cu, ke_hoach, khung_kenh, kiem_hinh, kiem_tra, may, that
+from studio import cai_dat, cau_doc, chon_mau, cong_cu, ke_hoach, khung_kenh, kiem_hinh, kiem_tra, may, that
 from studio.cong_cu import code, wan
 from studio.du_an import DuAn, kho
 from studio.may import GOC, DaDung, LoiStudio, QwenHong
@@ -132,7 +132,8 @@ class DieuPhoi:
 
 
 def buoc_sau(d: DuAn, viec: str) -> str:
-    return {"phan_tich": "lap" if d.da["yeu_cau"].strip() else "", "lap": "tao"}.get(viec, "")
+    """Viết xong kịch bản thì luôn dừng cho người dùng duyệt lời, kể cả chế độ tự động: sửa lời lúc này nhanh hơn sửa khi đã có video."""
+    return "lap" if viec == "phan_tich" and d.da["yeu_cau"].strip() else ""
 
 
 def ghi(d: DuAn, cau: str) -> None:
@@ -265,6 +266,32 @@ def xem_anh_gui(d: DuAn) -> None:
 
 
 VIET_THAY = "Kịch bản viết bằng"
+THIEU_Y = "Yêu cầu chưa đủ thông tin"
+
+
+def loi_goc(d: DuAn) -> list[dict]:
+    """Lời của video mẫu kèm giờ, đọc lại từ bản phân tích (dự án cũ cũng có)."""
+    try:
+        return make_voice.original_lines(json.loads((d.goc / "phan_tich" / "breakdown.json").read_text(encoding="utf-8")))[0]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
+def doc_thu(d: DuAn, da: dict) -> dict[int, tuple[float, float]]:
+    """Đọc thử mọi câu của bản nháp bằng VieNeu: {số câu: (giây đọc, giây có)}. File giọng giữ lại để lúc ghép khỏi đọc lần nữa."""
+    muc = muc_doc(d, da)
+    if da["giong"] == "khong" or not muc or not make_voice.vieneu_python().is_file():
+        return {}
+    d.luu(buoc="Đọc thử lời", tien=[0, 0])
+    may.nha_ollama()  # model viết đang chiếm gần hết RAM
+    try:
+        doc_cau(d, muc, d.dung)
+        return {m["so"]: (do_cau(m), m["end"] - m["start"]) for m in muc}
+    except DaDung:
+        raise
+    except Exception as exc:  # không đọc thử được thì kịch bản vẫn dùng được, lúc ghép sẽ báo câu dài
+        ghi(d, f"không đọc thử được: {exc}")
+        return {}
 
 
 def lap(d: DuAn) -> None:
@@ -277,22 +304,25 @@ def lap(d: DuAn) -> None:
         that.tim(d)
     that.dem(d)
 
-    def tien(x, n, b="Viết kịch bản"):
+    def tien(x, n, b="Viết cảnh"):
         d.luu(buoc=b, tien=[x, n])
 
     d.luu(buoc="Hiểu yêu cầu")
     may.bat_dau_viet()
     nhap = copy.deepcopy(d.da)  # viết xong hết mới thay kế hoạch cũ, lỗi giữa chừng thì không để lại kế hoạch dở
     with may.nho_cau_tra_loi(d.goc / "ke_hoach_do.json"):  # lỗi giữa chừng thì lần sau viết tiếp từ đợt đang dở
-        ke_hoach.lap(nhap, d.dung, tien, bool(d.da.get("giu_chot")), cai_dat.doc()["sua_kich_ban"])
+        ke_hoach.lap(nhap, d.dung, tien, bool(d.da.get("giu_chot")), cai_dat.doc()["sua_kich_ban"], loi_goc(d), lambda da: doc_thu(d, da))
         chon_mau.viet_can(nhap, d.dung, lambda cau: ghi(d, cau))
         chon_mau.chon(nhap, d.dung, lambda x, n: tien(x, n, "Chọn mẫu cảnh chữ"), lambda cau: ghi(d, cau))
     ghi(d, f"kịch bản viết bằng {may.model_viet()}" + (f" ({may.viet_hong()})" if may.viet_hong() else ""))
     may.nha_ollama()
-    chu_y = [x for x in d.da["chu_y"] if not x.startswith(VIET_THAY)]
+    chu_y = [x for x in d.da["chu_y"] if not x.startswith((VIET_THAY, THIEU_Y))]
+    thieu = nhap.pop("thieu_y", [])
+    if thieu:
+        chu_y.append(f"{THIEU_Y} cho cảnh {', '.join(thieu)} nên lời bị lặp ý hoặc nói quá. Viết thêm thông tin vào ô yêu cầu rồi lập lại, hoặc sửa thẳng câu đó.")
     if may.viet_hong():
         chu_y.append(f"{VIET_THAY} {may.model_qwen()} vì {may.viet_hong()}.")
-    d.luu(canh=nhap["canh"], chung=nhap["chung"], chot=nhap["chot"], giu_chot=False, chu_y=chu_y,
+    d.luu(canh=nhap["canh"], cau=nhap["cau"], chua_xuat="kich_ban", chung=nhap["chung"], chot=nhap["chot"], giu_chot=False, chu_y=chu_y,
           **({} if d.da.get("ten_rieng") else {"ten": nhap["ten"]}))
     for c in d.da["canh"]:
         d.xoa_clip(c)
@@ -494,8 +524,41 @@ def dien_mau(d: DuAn, con: list[dict]) -> None:
     d.luu()
 
 
+def ap_sua(d: DuAn) -> None:
+    """Chỗ người dùng sửa ở bước Xuất bản: đến lúc làm bản mới mới bỏ clip cũ, trước đó vẫn xem được."""
+    for c in d.da["canh"]:
+        viec = c.pop("cho_lam", "")
+        if viec == "ve":
+            nhac, x = c.get("nhac", ""), c.get("dung") or {}
+            if c.get("muon") and c["cong_cu"] == "code" and not x.get("tay") and x.get("mau", "khong") != "khong":
+                c["dung"] = {"mau": "khong", "muc": [], "tay": True, "can_dien": False, "may": {k: x[k] for k in ("mau", "muc") if k in x}}  # muốn đổi hình thì phải có hình
+            d.xoa_clip(c)
+            c["nhac"] = nhac
+        elif viec:
+            d.bo_dung(c)
+    d.luu()
+
+
+def doi_hinh(d: DuAn, con: list[dict]) -> None:
+    """Ý "Muốn đổi hình thế nào" của cảnh quay: Qwen sửa phần tả hình trước khi vẽ. Cảnh chữ thì canh_chu.chon tự đọc ý này."""
+    can = [c for c in con if c["cong_cu"] == "wan" and c.get("muon") and c.get("muon_xong") != c["muon"]]
+    if not can:
+        return
+    if not may.ollama_chay():
+        raise LoiStudio("Chưa bật Ollama. Chạy start-studio.bat rồi bấm Tiếp tục.")
+    may.nha_comfy()
+    may.bat_dau_viet()
+    for i, c in enumerate(can):
+        d.luu(buoc="Sửa hình theo ý bạn", tien=[i, len(can)])
+        ke_hoach.doi_hinh(d.da, c, d.dung)
+        c["muon_xong"] = c["muon"]
+    may.nha_ollama()
+    d.luu()
+
+
 def tao(d: DuAn) -> None:
     """Máy làm phần của máy trước. Cảnh còn thiếu ảnh, clip thì để cuối; người dùng tải lên trong lúc chạy thì làm luôn."""
+    ap_sua(d)
     while True:
         cho = [c["so"] for c in d.da["canh"] if that.thieu(d, c)]
         d.luu(dang_cho=cho)
@@ -517,6 +580,9 @@ def tao_luot(d: DuAn, cho: list[int]) -> None:
     if chon:
         con = [c for c in con if c["so"] in chon or not c.get("chua_dat") or c.get("chap_nhan")]
     con = [c for c in con if c["so"] not in cho]
+    for c in con:
+        c.pop("hong", None)
+    doi_hinh(d, con)
     dien_mau(d, con)
     for c in con:
         if not cong_cu.co(ds[c["cong_cu"]]):
@@ -551,6 +617,7 @@ def tao_luot(d: DuAn, cho: list[int]) -> None:
         for c in con:
             if c["loi_bao"]:
                 print(f"cảnh {c['so']}: {c['loi_bao']}", flush=True)
+                c["hong"] = c["loi_bao"]  # màn sửa cảnh ghi lý do
             c["loi_bao"] = ""  # bấm Tiếp tục thì được thử lại
         chua_dat = [c["so"] for c in d.da["canh"] if c.get("chua_dat") and not c["xong"]]
         may_loi = [so for so in hong if so not in chua_dat]
@@ -620,47 +687,83 @@ def lam_canh(d: DuAn, c: dict, cc) -> None:
 
 
 # ------------------------------------------------------------------ ghép, giọng, CapCut
-def giong(d: DuAn, tong: float) -> list[dict]:
-    """[{file, start, speed, text, dai}] cho từng câu; lời dài quá thì báo vào chu_y."""
-    muc, t = [], 0.0
-    for c in d.da["canh"]:
-        giay = d.giay_canh(c)
-        if c.get("loi", "").strip():
-            muc.append({"so": c["so"], "start": t + min(0.15, giay / 10), "end": t + giay, "text": c["loi"].strip()})
-        t += giay
-    if d.da["giong"] == "khong" or not muc:
-        return []
-    ten = d.da["giong"]
-    tm = d.goc / "giong"
+def muc_doc(d: DuAn, da: dict | None = None) -> list[dict]:
+    """[{so, canh, start, end, text}] cho từng câu đọc: câu bắt đầu ở cảnh đầu và được đọc đến hết cảnh cuối của nó."""
+    da, dau, ra, t = da or d.da, {}, [], 0.0
+    for c in da["canh"]:
+        dau[c["so"]] = t
+        t += d.giay_canh(c)
+        dau[c["so"], "het"] = t
+    for k in cau_doc.cua(da):
+        a, b = dau[k["canh"][0]], dau[k["canh"][-1], "het"]
+        if k.get("loi", "").strip():
+            ra.append({"so": k["so"], "canh": k["canh"], "start": a + min(0.15, (b - a) / 10), "end": b, "text": k["loi"].strip()})
+    return ra
+
+
+KHOA_DOC = threading.Lock()  # nghe thử trên web và lúc ghép dùng chung file việc
+
+
+def doc_cau(d: DuAn, muc: list[dict], dung=lambda: False) -> None:
+    """Đọc các câu chưa có file giọng, ghi đường dẫn vào từng mục."""
+    ten, tm = d.da["giong"], d.goc / "giong"
     tm.mkdir(exist_ok=True)
     for m in muc:
         m["file"] = tm / make_voice.clip_name(m["so"], m["text"], "vieneu:" + ten, "", ".wav")
-    thieu = [(m["text"], m["file"]) for m in muc if not (m["file"].is_file() and m["file"].stat().st_size)]
-    if thieu:
+    with KHOA_DOC:
+        thieu = [(m["text"], m["file"]) for m in muc if not (m["file"].is_file() and m["file"].stat().st_size)]
+        if not thieu:
+            return
         py = make_voice.vieneu_python()
         if not py.is_file():
             raise LoiStudio("Chưa cài giọng VieNeu. Chạy lại setup.bat, hoặc chọn Tắt lời.")
         jobs = tm / "viec.json"
         jobs.write_text(json.dumps({"voice": ten, "items": [{"text": t, "dest": str(f)} for t, f in thieu]},
                                    ensure_ascii=False), encoding="utf-8")
-        if may.chay([py, "-X", "utf8", GOC / "tools" / "vieneu_say.py", jobs], d.nhat_ky, d.dung) != 0:
+        if may.chay([py, "-X", "utf8", GOC / "tools" / "vieneu_say.py", jobs], d.nhat_ky, dung) != 0:
             raise LoiStudio("Đọc giọng bị lỗi. Bấm Tiếp tục để thử lại.")
+
+
+def do_cau(m: dict) -> float:
+    """Số giây đọc câu này, đã bỏ phần im ở hai đầu."""
+    m["file"] = make_voice.trim_silence(m["file"])
+    return make_voice.duration(m["file"])
+
+
+def giong(d: DuAn, tong: float) -> list[dict]:
+    """[{file, start, speed, text, dai, so, canh}] cho từng câu; lời dài quá thì báo vào chu_y."""
+    muc = muc_doc(d)
+    if d.da["giong"] == "khong" or not muc:
+        return []
+    doc_cau(d, muc, d.dung)
     ra, het, chu_y = [], 0.0, []
     for m in muc:
-        f = make_voice.trim_silence(m["file"])
-        noi = make_voice.duration(f)
+        noi, ten = do_cau(m), cau_doc.ten(m)
+        cau_doc.ghi_noi(d.da, m["so"], noi)
         nhanh, qua = make_voice.fit(noi, m["end"] - m["start"])
         dau = max(m["start"], het)
         if qua:
-            chu_y.append(f"Cảnh {m['so']}: lời dài quá, nên rút ngắn.")
+            chu_y.append(f"Cảnh {ten}: lời dài quá, nên rút ngắn.")
         if dau >= tong - 0.2:
-            chu_y.append(f"Cảnh {m['so']}: hết chỗ, lời bị bỏ.")
+            chu_y.append(f"Cảnh {ten}: hết chỗ, lời bị bỏ.")
             continue
         het = dau + noi / nhanh + make_voice.GAP
         if het - make_voice.GAP > tong + 0.05:
-            chu_y.append(f"Cảnh {m['so']}: lời bị cắt ở cuối video.")
-        ra.append({"file": f, "start": dau, "speed": nhanh, "text": m["text"], "dai": noi / nhanh, "so": m["so"]})
+            chu_y.append(f"Cảnh {ten}: lời bị cắt ở cuối video.")
+        ra.append({"file": m["file"], "start": dau, "speed": nhanh, "text": m["text"], "dai": noi / nhanh, "so": m["so"], "canh": m["canh"]})
     d.luu(chu_y=chu_y)
+    return ra
+
+
+def dong_srt(cau: list[dict], tong: float) -> list[tuple[float, float, str]]:
+    """Dòng phụ đề. Câu chạy qua nhiều cảnh thì cắt thành cụm ngắn, không để cả câu dài đứng yên trên hình."""
+    ra = []
+    for c in cau:
+        if len(c["canh"]) == 1:
+            ra.append((c["start"], min(tong, c["start"] + c["dai"]), c["text"]))
+            continue
+        for cum in khung_kenh.cum_phu_de(khung_kenh.gio_chu(c["text"], c["dai"])):
+            ra.append((c["start"] + cum[0][1], min(tong, c["start"] + cum[-1][2]), " ".join(x for x, _, _ in cum)))
     return ra
 
 
@@ -676,7 +779,7 @@ def ghep(d: DuAn) -> None:
     if d.dung():
         raise DaDung
     clip, t = {}, 0.0
-    theo = {c["so"]: c for c in cau}
+    theo = {so: c for c in cau for so in c["canh"]}
     for i, c in enumerate(d.da["canh"]):
         clip[c["so"]] = d.clip(c)
         if d.da.get("khung") and khung_kenh.co():
@@ -704,9 +807,8 @@ def ghep(d: DuAn) -> None:
     shutil.copyfile(tam, tm / f"ban_{so:02d}.mp4")
     tam.replace(tm / "video.mp4")
     may.ffmpeg("-ss", f"{min(1.5, dai / 2):.2f}", "-i", tm / "video.mp4", "-frames:v", "1", "-vf", "scale=-2:480", "-update", "1", tm / "bia.jpg")
-    srt = "\n".join(f"{i}\n{gio_srt(c['start'])} --> {gio_srt(min(tong, c['start'] + c['dai']))}\n{c['text']}\n"
-                    for i, c in enumerate(cau, 1))
-    # thư mục kéo vào CapCut: clip đánh số theo thứ tự, giọng từng cảnh, phụ đề
+    srt = "\n".join(f"{i}\n{gio_srt(a)} --> {gio_srt(b)}\n{chu}\n" for i, (a, b, chu) in enumerate(dong_srt(cau, tong), 1))
+    # thư mục kéo vào CapCut: clip đánh số theo thứ tự, giọng từng câu (mang số của cảnh mở câu), phụ đề
     cc = tm / "capcut"
     for c in d.da["canh"]:
         shutil.copyfile(clip[c["so"]], cc / f"{c['so']:02d}.mp4")
@@ -716,7 +818,9 @@ def ghep(d: DuAn) -> None:
         (cc / "phu_de.srt").write_text(srt, encoding="utf-8-sig")
         shutil.copyfile(cc / "phu_de.srt", tm / "phu_de.srt")
     cam.unlink(missing_ok=True)
-    d.luu(ban=int(time.time()))
+    for c in d.da["canh"]:
+        c.pop("sua", None)
+    d.luu(ban=int(time.time()), chua_xuat="")
 
 
 def mo_thu_muc(p: Path) -> None:

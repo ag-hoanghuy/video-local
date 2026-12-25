@@ -65,10 +65,13 @@ engines; the commands above keep working without it.
   asking for an all-text video).
 - `studio/cong_cu/<id>.yaml` + `.py`: one tool each. No `code:` line means "not connected yet" (greyed out on the page).
   To add one: write both files (`lam(canh, nc)`, optional `chuan_bi(canh, nc, so)` drawing `so` first frames) and list the id in `quy_tac.yaml`.
-- `studio/ke_hoach.py`: four Qwen calls: brief (`chot`, editable on the page) -> shared look (`chung`) -> outline -> scenes.
+- `studio/cau_doc.py`: narration follows the sample's sentences: one new sentence runs over the same scenes as the sample's (`da["cau"]`; no speech in the sample: scenes are
+  grouped to about 3 s). Scene count and durations never change. `c["loi"]` is only the part being read during that scene; change speech through `cau_doc.dat`. Old projects: one sentence per scene.
+- `studio/ke_hoach.py`: brief (`chot`, editable on the page) -> shared look (`chung`) -> outline -> narration (`viet_bai`: write, `loi_loi` checks, `soat` reads the whole
+  script for repeats and broken sentences, a VieNeu trial reading shortens what does not fit) -> pictures and titles per scene (`viet`).
   More than 10 scenes: one more call splits the story into batches, then one outline call per batch. The
-  scene writer never sees the sample's words, so it cannot copy them. `loi_canh` checks each scene in code; a failed scene is rewritten
-  on its own (`sua_canh`), up to 5 times, keeping the best version.
+  writers never see the sample's words, so they cannot copy them. A failed sentence (`sua_loi`) or scene (`loi_canh`, `sua_canh`) is rewritten
+  on its own, up to 5 times, keeping the best version.
 - `studio/doan.py`: a request with ordered items ("7 level", "Bước 1: ... Bước 2: ...") is split by code into opening, items and ending; Qwen writes one
   section at a time and sees only that section's request. Framing from the sample is a fixed word list (`khung_canh`), so its objects and text cannot leak.
 - `studio/kiem_hinh.py`: Qwen3-VL looks at every image and clip and compares it with the brief. Each scene gets 3 first frames and Qwen keeps
@@ -87,13 +90,14 @@ engines; the commands above keep working without it.
   only through `xem_qwen`. If the 35B is missing or fails, the 8B does it and the page says so. The 35B is larger than a 16 GB card, so part of it runs from RAM.
 - `studio/cong_cu/wan.py`: clips use Wan 14B when ComfyUI lists its files (`co_14b`), else 5B; setting `wan`. Pictures with references use Qwen Edit when its files are there (`co_qwen_edit`, setting `ve`), FLUX otherwise or after an error. On the RTX 4070 Ti Super a 5 s clip took
   about 94 s with 14B (480x832, 4 steps) and 305 s with 5B (704x1280).
-- `studio/cai_dat.py`: settings for all projects (`out/studio/cai_dat.json`), read at the start of each step. `tu_dong` runs analysis -> plan -> video
-  without stopping; scenes that never pass use the best version (`tu_nhan`) and are listed at the end.
+- `studio/cai_dat.py`: settings for all projects (`out/studio/cai_dat.json`), read at the start of each step. `tu_dong` runs analysis -> plan, stops once
+  for the user to approve the narration, then makes the video; scenes that never pass use the best version (`tu_nhan`) and are listed at the end.
+- Step 3 edits (`PATCH /canh/N/sua`) are only recorded (`cho_lam`, `sua`, `muon`); `ap_sua` applies them when the user exports, so the old version stays playable. `chua_xuat` says the video is behind the edits.
 - `studio/dieu_phoi.py`: one job at a time; frees Qwen before ComfyUI and back; every step is on disk, so it resumes.
   Reading the sample asks Qwen one shot at a time through Ollama's native API (`REA_VLM_OLLAMA_CTX`): `/v1` gives a 16 GB card only 4096 tokens.
   Use `qwen3-vl:8b-instruct`: the plain `8b` tag is the thinking build, ignores `think: false` and can leave the answer empty.
 - `studio/mau_canh/`: the 5 HyperFrames scene templates. Cards show the product picture when there is one (`code.anh_san_pham`). Projects live in `out/studio/<id>/`.
-- Tests: `capsule-cinema\.venv\Scripts\python.exe -m pytest tests/test_studio.py tests/test_canh_chu.py tests/test_that_mau.py` (fake Qwen and ComfyUI, no GPU).
+- Tests: `capsule-cinema\.venv\Scripts\python.exe -m pytest tests/test_studio.py tests/test_cau_doc.py tests/test_canh_chu.py tests/test_that_mau.py` (fake Qwen and ComfyUI, no GPU).
 
 ## Text-and-graphics shots in code (HyperFrames)
 

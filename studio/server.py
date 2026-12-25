@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import logging
 import shutil
+import threading
 import webbrowser
 from pathlib import Path
 
@@ -18,24 +19,40 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse
 from starlette.routing import Route
 
-from studio import cai_dat, cong_cu, dieu_phoi, giong, khung_kenh, mau_dung, may, that
+from studio import cai_dat, canh_chu, cau_doc, cong_cu, dieu_phoi, giong, khung_kenh, mau_dung, may, that
 from studio import ke_hoach as ke_hoach_
 from studio.du_an import DUOI_ANH, DUOI_VIDEO, DuAn
+from studio.cong_cu import code
 from studio.may import LoiStudio
 
 WEB = Path(__file__).parent / "web"
 MAX_VIDEO, MAX_ANH = 2 << 30, 30 << 20
-CHU_SUA = {"ten", "loi", "anh", "chuyen_dong", "tieu_de"}
+CHU_SUA = {"ten", "anh", "chuyen_dong", "tieu_de"}
 CHOT_CHU, CHOT_DS = ke_hoach_.CHOT_CHU, ke_hoach_.CHOT_DS
 dp = dieu_phoi.DieuPhoi()
+
+
+def luc(p) -> float:
+    """Giờ ghi file; 0 khi không có (máy đang chạy có thể vừa thay file)."""
+    try:
+        return p.stat().st_mtime
+    except OSError:
+        return 0
 
 
 def gon(d: DuAn) -> dict:
     ds = {**d.da, "dang_chay": d.dang_chay(), "dang_dung": d.dang_chay() and d.dung(),
           "anh_tai_len": [p.name for p in d.anh_tai_len()], "ban_xuat": d.ban_xuat(), "mau": next((p.name for p in d.goc.glob("mau.*") if p.suffix != ".part"), ""), "co_video": (d.goc / "xuat" / "video.mp4").is_file()}
     thieu = {c["so"] for c in d.da["canh"] if that.thieu(d, c)}
+    cau, xuat = {}, max((luc(d.goc / "xuat" / b) for b in ds["ban_xuat"]), default=0)
+    for k in cau_doc.cua(d.da):
+        it, nhieu = ke_hoach_.gioi_han(k, d.da["giong"] != "khong")
+        x = {**{t: k.get(t) for t in ("so", "canh", "giay", "loi", "noi")}, "it": it, "nhieu": nhieu}
+        cau.update({s: x for s in k["canh"]})
+    ds.pop("cau", None)  # đã nằm trong từng cảnh
     ds["canh"] = [{**{k: v for k, v in c.items() if k != "xem_that"}, "tu": round(that.bat_dau(d, c), 3), "that_ds": [p.name for p in that.cac(d, c)],
                    "thieu": c["so"] in thieu, "can_gi": that.can_gi(c) if c.get("can_tai") or c["so"] in thieu else "", "co_clip_rieng": bool(d.clip_rieng(c)), "co_clip": d.clip(c).is_file(),
+                   "cau": cau[c["so"]], "bang_so": c["cong_cu"] == "code" and code.bang_so(c), "clip_luc": int(luc(d.clip(c))), "clip_moi": luc(d.clip(c)) > xuat > 0,
                    "co_anh": (d.thu_muc(c) / "anh.png").is_file()} for c in d.da["canh"]]
     return ds
 
@@ -258,7 +275,11 @@ async def van_dung(req):
 
 async def dat_giong(req):
     d, x = lay(req), await req.json()
-    d.luu(giong=await chon_giong(d.da["giong"], x))
+    ten = await chon_giong(d.da["giong"], x)
+    if ten != d.da["giong"]:
+        cau_doc.quen_noi(d.da)
+        d.danh_dau()
+    d.luu(giong=ten)
     return gon(d)
 
 
@@ -294,6 +315,7 @@ async def them_that(req):
     if not c.get("tieu_de"):
         c["tieu_de"] = ke_hoach_.lay_tu_loi(c.get("loi", "")) or c.get("ten", "")
     c["so_that"] = len(that.cac(d, c))
+    d.danh_dau(c, "hinh")
     d.bo_dung(c)
     d.luu()
     return gon(d)
@@ -305,6 +327,7 @@ async def bo_that(req):
         if p.name == req.query_params.get("ten"):
             p.unlink()
     c["so_that"] = len(that.cac(d, c))
+    d.danh_dau(c, "hinh")
     d.bo_dung(c)
     d.luu()
     return gon(d)
@@ -345,6 +368,7 @@ async def bat_khung(req):
         for c in d.da["canh"]:
             if c["cong_cu"] == "code":
                 d.bo_dung(c)
+        d.danh_dau()
         d.luu(khung=bat)
     return gon(d)
 
@@ -410,8 +434,23 @@ def sua_mau(d: DuAn, c: dict, x: dict) -> None:
             if sai:
                 raise LoiStudio(sai[:1].upper() + sai[1:] + ".")
         c["dung"] = {"mau": ten, "muc": muc, "tay": True, "can_dien": chu and not muc, "may": may_chon or {}}
+    d.danh_dau(c, "chu")
     if c["cong_cu"] == "code":
         d.bo_dung(c)
+
+
+def dat_loi(d: DuAn, so: int, loi: str) -> bool:
+    """Đổi câu đọc ở cảnh `so`. Chỉ đổi lời thì hình đã vẽ của mọi cảnh trong câu vẫn giữ."""
+    if loi == cau_doc.tai(d.da, so)["loi"]:
+        return False
+    canh = [d.lay_canh(s) for s in cau_doc.tai(d.da, so)["canh"]]
+    cu = [canh_chu.de_bai(c, d.da) for c in canh]
+    cau_doc.dat(d.da, so, loi)
+    canh[0].pop("canh_bao", None)
+    for c, x in zip(canh, cu):
+        canh_chu.giu_hinh(c, d, x)
+        d.danh_dau(c, "loi")
+    return True
 
 
 async def sua_canh(req):
@@ -427,25 +466,129 @@ async def sua_canh(req):
         if not cc or not cong_cu.co(cc):
             raise LoiStudio("Công cụ này chưa có trên máy.")
         c.update(cong_cu=x["cong_cu"], cc_tay=True)
+        d.danh_dau(c, "hinh")
         d.xoa_clip(c)
     if "co_san_pham" in x and bool(x["co_san_pham"]) != bool(c.get("co_san_pham")):
         c["co_san_pham"] = bool(x["co_san_pham"])
         if c["cong_cu"] == "wan":
             d.xoa_clip(c)
+    if "loi" in x:
+        dat_loi(d, c["so"], " ".join(str(x["loi"]).split())[:1500])
     for k in CHU_SUA & x.keys():
         moi_ = str(x[k]).strip()[:1500]
         if moi_ != c.get(k):
             c[k] = moi_
             if k in ("anh", "chuyen_dong") and c["cong_cu"] == "wan" or k == "tieu_de" and c["cong_cu"] == "code":
+                d.danh_dau(c, "chu" if k == "tieu_de" else "hinh")
                 d.xoa_clip(c, ca_anh=k == "anh")
     if "dong" in x:
         dong = [str(s).strip()[:80] for s in x["dong"] if str(s).strip()][:4]
         if dong != c.get("dong"):
             c["dong"] = dong
             if c["cong_cu"] == "code":
+                d.danh_dau(c, "chu")
                 d.xoa_clip(c)
     c.pop("canh_bao", None)
     d.luu()
+    return gon(d)
+
+
+async def sua_sau(req):
+    """Sửa một cảnh khi đã có video: chỉ ghi lại, bấm Xuất bản mới mới làm. Clip cũ còn nguyên để xem."""
+    d, x = lay(req), await req.json()
+    c = d.lay_canh(req.path_params["so"])
+    if "loi" in x:
+        dat_loi(d, c["so"], " ".join(str(x["loi"]).split())[:1500])
+    if "tieu_de" in x and c["cong_cu"] == "code":
+        chu = str(x["tieu_de"]).strip()[:200]
+        if not chu:
+            raise LoiStudio("Chữ trên hình không được để trống.")
+        if chu != c.get("tieu_de"):
+            cu = canh_chu.de_bai(c, d.da)
+            c["tieu_de"] = chu
+            canh_chu.giu_hinh(c, d, cu)
+            c["cho_lam"] = c.get("cho_lam") or "chu"
+            d.danh_dau(c, "chu")
+    if "muon" in x or "ve" in x:
+        if c["cong_cu"] == "tai_len" or c.get("so_that") or code.bang_so(c):
+            raise LoiStudio("Cảnh này không dùng hình máy vẽ.")
+        muon = str(x.get("muon", c.get("muon", ""))).strip()[:300]
+        ve = bool(x["ve"]) if "ve" in x else bool(muon) and muon != c.get("muon", "") or c.get("cho_lam") == "ve"
+        c["muon"] = muon
+        if ve:
+            c["cho_lam"] = "ve"
+            d.danh_dau(c, "hinh")
+        elif "ve" in x and c.get("cho_lam") == "ve":  # bấm lần nữa để thôi
+            c["cho_lam"] = "chu" if "chu" in c.get("sua", []) else ""
+            c["sua"] = [s for s in c.get("sua", []) if s != "hinh"]
+    d.luu()
+    return gon(d)
+
+
+async def nghe_cau(req):
+    """Đọc câu của cảnh này bằng giọng của dự án. Kèm số giây đọc và số giây có, để biết có vừa cảnh không."""
+    def doc():
+        d = lay(req)
+        m = next((m for m in dieu_phoi.muc_doc(d) if req.path_params["so"] in m["canh"]), None)
+        if d.da["giong"] == "khong":
+            raise LoiStudio("Đang tắt lời. Chọn giọng ở bước Sáng tạo trước.")
+        if not m:
+            raise LoiStudio("Cảnh này chưa có lời.")
+        dieu_phoi.doc_cau(d, [m])
+        noi = dieu_phoi.do_cau(m)
+        if cau_doc.tai(d.da, m["so"])["loi"].strip() == m["text"]:
+            cau_doc.ghi_noi(d.da, m["so"], noi)
+            d.luu()
+        return m["file"], noi, m["end"] - m["start"]
+
+    try:
+        p, noi, cho = await run_in_threadpool(doc)
+    except KeyError:
+        return JSONResponse({"loi": "Không thấy dự án này."}, 404)
+    except LoiStudio as exc:
+        return JSONResponse({"loi": str(exc)}, 409)
+    return FileResponse(p, media_type="audio/wav", headers={"X-Noi": f"{noi:.2f}", "X-Cho": f"{cho:.2f}", "Cache-Control": "no-store"})
+
+
+KHOA_RUT = threading.Lock()
+
+
+async def rut_gon(req):
+    """Qwen viết ngắn lại câu đọc cho vừa các cảnh của nó."""
+    d = lay(req)
+    c = d.lay_canh(req.path_params["so"])
+
+    def viet():
+        k = cau_doc.tai(d.da, c["so"])
+        m = next((m for m in dieu_phoi.muc_doc(d) if m["so"] == k["so"]), None)
+        if not m:
+            raise LoiStudio("Cảnh này chưa có lời.")
+        n, nhieu = ke_hoach_.so_tieng(k["loi"]), ke_hoach_.gioi_han(k, True)[1]
+        if k.get("noi"):  # đã đọc thử thì tính theo giọng thật
+            nhieu = int(n * (m["end"] - m["start"]) / k["noi"])
+        if n <= nhieu:
+            raise LoiStudio("Lời đã vừa cảnh, không cần rút.")
+        if any(x.dang_chay() for x in list(dp.mo.values())):
+            raise LoiStudio("Máy đang làm dự án khác. Chờ xong rồi thử lại.")
+        if not may.ollama_chay():
+            raise LoiStudio("Chưa bật Ollama. Chạy start-studio.bat rồi thử lại.")
+        if not KHOA_RUT.acquire(blocking=False):
+            raise LoiStudio("Máy đang rút gọn một câu khác. Chờ chút rồi thử lại.")
+        try:
+            may.kiem_model()
+            may.nha_comfy()
+            may.bat_dau_viet()
+            loi = ke_hoach_.rut_gon(d.da, k, max(2, nhieu))
+        except may.QwenHong as exc:
+            raise LoiStudio("Chưa rút gọn được câu này. Bấm lại lần nữa, hoặc tự sửa lời.") from exc
+        finally:
+            KHOA_RUT.release()
+        if d.dang_chay():
+            raise LoiStudio("Đang chạy. Bấm Dừng trước.")
+        dat_loi(d, c["so"], loi)
+        d.luu()
+
+    await run_in_threadpool(viet)
     return gon(d)
 
 
@@ -463,6 +606,7 @@ async def clip_rieng(req):
         tam.unlink(missing_ok=True)
     c.update(cong_cu="tai_len", cc_tay=True)
     c["ngan"] = dai < c["giay"] - 0.1
+    d.danh_dau(c, "hinh")
     d.luu()
     return gon(d)
 
@@ -490,6 +634,7 @@ async def lam_lai(req):
         raise LoiStudio("Chọn cảnh cần làm lại trước.")
     for c in ds:
         nhac = c.get("nhac", "")
+        c.pop("cho_lam", None)
         d.xoa_clip(c)
         c["nhac"] = nhac  # vẽ lại thì vẫn nhắc máy chỗ sai lần trước
     d.da["chi_lam"] = [c["so"] for c in ds]
@@ -551,7 +696,8 @@ app = Starlette(routes=[
     _r(DA, xem, "GET"), _r(DA + "/anh", them_anh, "PUT"), _r(DA + "/anh", bo_anh, "DELETE"),
     _r(DA + "/ke-hoach", ke_hoach, "POST"), _r(DA + "/chot", sua_chot, "PATCH"), _r(DA + "/yeu-cau", yeu_cau, "PATCH"), _r(DA + "/giong", dat_giong, "PATCH"), _r(DA + "/tao", tao, "POST"),
     _r(DA + "/tiep", tiep, "POST"), _r(DA + "/dung", dung, "POST"), _r(DA + "/capcut", capcut, "POST"),
-    _r(DA + "/canh/{so:int}", sua_canh, "PATCH"), _r(DA + "/canh/{so:int}/clip", clip_rieng, "PUT"),
+    _r(DA + "/canh/{so:int}", sua_canh, "PATCH"), _r(DA + "/canh/{so:int}/sua", sua_sau, "PATCH"),
+    Route(DA + "/canh/{so:int}/nghe", nghe_cau), _r(DA + "/canh/{so:int}/rut-gon", rut_gon, "POST"), _r(DA + "/canh/{so:int}/clip", clip_rieng, "PUT"),
     _r(DA + "/canh/{so:int}/that", them_that, "PUT"), _r(DA + "/canh/{so:int}/that", bo_that, "DELETE"), _r(DA + "/canh/{so:int}/can", can_that, "PATCH"),
     _r(DA + "/tim-anh", tim_anh, "POST"), _r(DA + "/khung", bat_khung, "PATCH"), _r("/api/mau", cac_mau, "GET"),
     _r("/api/khung", xem_khung, "GET"), _r("/api/khung", sua_khung, "PATCH"), _r("/api/khung/anh", anh_khung, "PUT"), _r("/api/khung/anh", bo_anh_khung, "DELETE"),
@@ -580,8 +726,6 @@ def main() -> None:
     dia_chi = f"http://127.0.0.1:{a.port}"
     print(f"Studio: {dia_chi}   (đóng cửa sổ này là tắt Studio)", flush=True)
     if not a.khong_mo:
-        import threading
-
         threading.Timer(1.0, webbrowser.open, [dia_chi]).start()
     for ten in ("asyncio", "uvicorn.error"):
         logging.getLogger(ten).addFilter(BoLoiNgatKetNoi())

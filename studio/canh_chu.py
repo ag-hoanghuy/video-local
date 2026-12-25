@@ -55,7 +55,8 @@ def de_bai(c: dict, da: dict) -> dict:
     chung = da.get("chung") or {}
     return {"chu_the": (da.get("chot") or {}).get("chu_the", ""), "muc": c.get("muc", ""), "y": c.get("y", ""), "loi_doc": c.get("loi", ""),
             "chu_lon": c.get("tieu_de", ""), "nhan_vat_chinh": chung.get("nhan_vat", ""),
-            "san_pham": chung.get("san_pham", "") if c.get("co_san_pham") else ""}
+            "san_pham": chung.get("san_pham", "") if c.get("co_san_pham") else "",
+            **({"nguoi_dung_muon": c["muon"]} if c.get("muon") else {})}
 
 
 def tach_nhip(c: dict) -> list[dict]:
@@ -124,6 +125,7 @@ def chon(c: dict, da: dict, dung=lambda: False, cu: list[str] = (), nhan_vat: bo
 {f"Các hình đã dùng ở cảnh trước, không chọn lại thứ giống vậy:{da_co}" if da_co else ""}
 
 hinh: 1 hoặc 2 hình. Hình thứ nhất là hình chính, vẽ thật to, tắt tiếng nhìn vẫn hiểu ý cảnh. Chọn đúng món đồ, sự việc hoặc hậu quả cụ thể nhất được nhắc trong loi_doc (ví dụ hàng khách dài, hóa đơn chất đống, máy bốc khói), không chọn một người chỉ đứng không.
+{"Người dùng đã xem hình cũ và ghi ở nguoi_dung_muon cách muốn đổi: làm đúng ý đó trước, bỏ hẳn thứ họ bảo bỏ." if de.get("nguoi_dung_muon") else ""}
 {"Chỉ vẽ nhân vật chính khi việc người đó làm là ý của cảnh; khi đó phải tả rõ tư thế và món đồ đang dùng." if nhan_vat else "Cảnh này KHÔNG vẽ nhân vật chính, vì các hình trước đã có rồi."} Chỉ thêm hình thứ hai khi nó nói thêm điều khác hẳn; thứ đã có trong hình thứ nhất thì không vẽ lại.
 - ten: tên tiếng Việt.
 - ta: tiếng Anh, 8 đến 25 từ: một vật, một người, hoặc một người đang làm gì với một vật, hoặc một nhóm người đứng sát nhau. Nêu hình dáng, màu, nét mặt, trạng thái (ví dụ "a broken espresso machine leaking smoke"). Không tả nền, không tả chữ, biển hiệu, màn hình.
@@ -260,6 +262,17 @@ def da_ve(c: dict, nc) -> list[dict]:
         return d["hinh"] if du and d["de"] == de_bai(c, nc.da) and all((tm / v["file"]).is_file() for v in d["hinh"]) else []
     except (OSError, ValueError, KeyError, TypeError):
         return []
+
+
+def giu_hinh(c: dict, nc, cu: dict) -> None:
+    """Người dùng chỉ sửa lời hoặc chữ: hình đã vẽ cho nội dung `cu` (de_bai trước khi sửa) vẫn dùng, khỏi vẽ lại."""
+    p = nc.thu_muc(c) / "chon.json"
+    try:
+        d = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    if d.get("de") == cu:
+        p.write_text(json.dumps({**d, "de": de_bai(c, nc.da)}, ensure_ascii=False), encoding="utf-8")
 
 
 # ------------------------------------------------------------------ 3. code dựng

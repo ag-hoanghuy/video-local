@@ -18,16 +18,17 @@ Bấm đúp `setup.bat` rồi chờ. Lỗi mạng giữa chừng thì chạy l�
 Bấm đúp `start-studio.bat`, trình duyệt tự mở. Bấm **Tạo dự án**, rồi:
 
 1. **Phân tích:** thả video mẫu vào.
-2. **Sáng tạo:** viết muốn đổi thành gì, bấm **Lập kế hoạch**. Xem ô **Máy hiểu là**, sai thì bấm **Sửa** rồi **Viết lại theo đây**. Bấm tên cảnh để sửa lời, đổi cách làm, hoặc dùng clip của mình. Rồi bấm **Tạo video**.
-3. **Xuất bản:** xem, làm lại cảnh xấu, tải MP4 hoặc mở thư mục cho CapCut.
+2. **Sáng tạo:** viết muốn đổi thành gì, bấm **Lập kế hoạch**. Xem ô **Máy hiểu là**, sai thì bấm **Sửa** rồi **Viết lại theo đây**. Đọc lại lời, bấm tên cảnh để sửa lời, đổi cách làm, hoặc dùng clip của mình. Rồi bấm **Tạo video**.
+3. **Xuất bản:** bấm cảnh nào thì xem và sửa ngay cảnh đó: lời, chữ, ghi muốn đổi hình thế nào. Sửa xong hết rồi bấm **Xuất bản mới**, cảnh không sửa giữ nguyên. Tải MP4 hoặc mở thư mục cho CapCut.
 
+- **Lời đọc** đi theo câu của video mẫu: mẫu nói một câu qua ba cảnh thì mình cũng một câu qua ba cảnh đó. Số cảnh và độ dài cảnh giữ nguyên. Báo thiếu thông tin thì viết thêm vào ô yêu cầu rồi lập lại.
 - **Cần bạn tải lên:** cảnh mẫu có ảnh chụp màn hình, ảnh hoặc clip thật thì Studio liệt kê ra. Bấm **Tải lên**, hoặc **Không cần** để máy vẽ thay. Máy làm các cảnh khác trước, tải xong thì bấm **Tiếp tục**.
 - Bấm vào cảnh để xem đúng đoạn đó trong video mẫu, so với bản mới, tải ảnh thật, hoặc đổi **Kiểu dựng** (các bước, dòng thời gian, số lớn, hỏi đáp, danh sách, sơ đồ, lệnh, so sánh...).
 - **Khung kênh:** điền tên kênh, dòng chữ dưới đáy, ảnh người dẫn trong Cài đặt, mọi cảnh sẽ có khung và phụ đề chạy theo giọng.
-- **Cài đặt** (góc phải trên): bật **Tự động làm đến khi ra video** thì viết yêu cầu, thêm ảnh sản phẩm nếu có, chọn video, bấm **Bắt đầu** rồi chờ, không phải bấm từng bước. Cảnh nào làm mãi chưa đúng thì máy dùng tạm bản tốt nhất và báo ở cuối.
-- Kịch bản sai (dài, ngắn, số lạ, chữ chung chung) thì máy tự sửa từng cảnh, tối đa 5 lần mới báo đỏ.
+- **Cài đặt** (góc phải trên): bật **Tự động làm đến khi ra video** thì viết yêu cầu, thêm ảnh sản phẩm nếu có, chọn video, bấm **Bắt đầu**. Máy dừng một lần cho bạn duyệt lời đọc, bấm **Tạo video** là chạy đến hết. Cảnh nào làm mãi chưa đúng thì máy dùng tạm bản tốt nhất và báo ở cuối.
+- Kịch bản sai (dài, ngắn, số lạ, chữ chung chung) thì máy tự sửa từng câu, từng cảnh, tối đa 5 lần mới báo đỏ.
 - Thêm ảnh nhân vật, sản phẩm để giữ đúng mặt và đồ. File tên có chữ `logo` thì được đặt vào cảnh logo.
-- Mỗi cảnh AI vẽ 3 ảnh (đổi được trong Cài đặt) rồi tự chọn ảnh tốt nhất. Studio tự xem lại từng ảnh, từng clip. Sai yêu cầu thì tự làm lại, vẫn sai thì báo đỏ kèm lý do: bấm **Vẫn dùng**, hoặc chọn **Làm lại** ở các cảnh muốn sửa rồi chạy một lượt.
+- Mỗi cảnh AI vẽ 3 ảnh (đổi được trong Cài đặt) rồi tự chọn ảnh tốt nhất. Studio tự xem lại từng ảnh, từng clip. Sai yêu cầu thì tự làm lại, vẫn sai thì báo đỏ kèm lý do: bấm **Vẫn dùng**, hoặc bấm vào cảnh, ghi muốn đổi gì rồi **Xuất bản mới**.
 - Bán sản phẩm thật thì nên **Thêm ảnh** của nó, máy tự vẽ dễ sai hình dáng. Ảnh này cũng hiện trên bảng chữ và cảnh kết.
 - **Giọng đọc:** 25 giọng VieNeu, gõ để tìm, bấm **Nghe thử**. Chọn **Tắt lời** nếu không cần.
 - Nhiều dự án thì xếp hàng chạy lần lượt. Nhân bản để thử hướng khác mà không mất bản cũ.
