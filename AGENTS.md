@@ -53,7 +53,7 @@ Run these commands in order. Show the user the result of each step before the sl
    - VieNeu: `python tools\make_voice.py out\<name> --engine vieneu --giong "Hải Đăng"` (a voice name, or `nu` / `nam`).
      List the voices with `vieneu\.venv\Scripts\python.exe tools\vieneu_say.py --list`. Never clone a real person's voice without their consent.
    - Output: `final\remake_co_tieng.mp4`. Read the warnings: a line longer than its slot pushes the next ones back.
-   - No background music yet.
+   - No background music here; only Studio adds it.
 
 ## Studio (local web app)
 
@@ -86,6 +86,8 @@ engines; the commands above keep working without it.
 - `studio/bo_trang.py` splits a text scene into pages: real media, a ready-made template, or drawn pictures. `studio/mau_dung/<id>.py`: 10 templates (`TEN`, `KHI`, `MUC`, `IT`/`NHIEU`, `ANH`, `KIEU`);
   a new file listed in `THU_TU` is a new template. `studio/chon_mau.py`: Qwen picks one and fills it, code rejects invented words and numbers. "chưa có mẫu cho" in `nhat_ky.txt` shows what is missing.
 - `studio/khung_kenh.py`: the channel frame and word-by-word captions, a transparent HyperFrames layer put over each clip in `ghep`. Word times are estimated from text length, not from the audio.
+- `studio/nhac.py` + `nhac.yaml`: background music. Files live in `nhac/` (not in git; `python -m studio.nhac` downloads them, the user's own go to `nhac/cua_toi/`). `goi_y` (Qwen, at the end of `lap`) suggests 3 tracks,
+  `doan` is the keyword fallback. `da["nhac"]` = {bai, to, may}; missing = nobody chose, `bai: ""` = no music. `ghep` levels each track against the voice (LUFS) and lowers it while a sentence is read. The tracks are CC BY 4.0: keep the credit line.
 - `studio/may.py`: `viet_qwen` writes with `qwen3.6:35b-a3b` (setting `qwen_viet`, env `STUDIO_QWEN_VIET`); `xem_qwen` looks at pictures with the 8B, or the 35B when setting `qwen_xem` (env `STUDIO_QWEN_XEM`) says so; rea-video's analysis follows the same setting. Ask about pictures
   only through `xem_qwen`. If the 35B cannot run, or answers badly three times in a row, the 8B takes over and the page says so. `tu_lo=True` raises `QwenHong` to the caller instead: `viet_loi` numbers sentences 1, 2, 3, keeps the ones it got and asks again only for the missing ones.
 - Narration order in `ke_hoach.lap`: outline per scene, `chia_y` (one idea per sentence for the whole script), `viet_bai` (write, `soat` and fix, read aloud and shorten), then `khop_y` and on-screen text. `viet_lai_cau` redoes one sentence plus its on-screen text. The 35B is larger than a 16 GB card, so part of it runs from RAM.

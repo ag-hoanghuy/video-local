@@ -36,6 +36,7 @@ Những chỗ video-local đã thay đổi (theo Apache-2.0 mục 4b):
 
 ## Tải về khi chạy setup (không nằm trong repo)
 
+- Nhạc nền (20 bài trong `studio/nhac.yaml`): Kevin MacLeod, https://incompetech.com, CC BY 4.0. Dùng thương mại được, khi đăng video phải ghi nguồn; Studio có sẵn dòng để sao chép.
 - ComfyUI `v0.49.0`, https://github.com/Comfy-Org/ComfyUI, GPL-3.0.
   - Repo này không sửa và không kèm theo ComfyUI, chỉ gọi nó qua HTTP.
 - Model đọc video: Qwen3-VL 8B qua Ollama (`qwen3-vl:8b-instruct`), Apache-2.0.

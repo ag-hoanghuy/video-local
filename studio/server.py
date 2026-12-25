@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import copy
 import logging
+import re
 import shutil
 import threading
 import webbrowser
@@ -20,14 +21,14 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse
 from starlette.routing import Route
 
-from studio import cai_dat, canh_chu, cau_doc, chon_mau, cong_cu, dieu_phoi, giong, khung_kenh, mau_dung, may, that
+from studio import cai_dat, canh_chu, cau_doc, chon_mau, cong_cu, dieu_phoi, giong, khung_kenh, mau_dung, may, nhac, that
 from studio import ke_hoach as ke_hoach_
-from studio.du_an import DUOI_ANH, DUOI_VIDEO, DuAn
+from studio.du_an import DANG_CHAY, DUOI_ANH, DUOI_VIDEO, DuAn
 from studio.cong_cu import code
 from studio.may import LoiStudio
 
 WEB = Path(__file__).parent / "web"
-MAX_VIDEO, MAX_ANH = 2 << 30, 30 << 20
+MAX_VIDEO, MAX_ANH, MAX_NHAC = 2 << 30, 30 << 20, 60 << 20
 CHU_SUA = {"ten", "anh", "chuyen_dong", "tieu_de"}
 CHOT_CHU, CHOT_DS = ke_hoach_.CHOT_CHU, ke_hoach_.CHOT_DS
 dp = dieu_phoi.DieuPhoi()
@@ -42,19 +43,21 @@ def luc(p) -> float:
 
 
 def gon(d: DuAn) -> dict:
-    ds = {**d.da, "dang_chay": d.dang_chay(), "dang_dung": d.dang_chay() and d.dung(),
+    da = {**d.da}  # chụp một lần: luồng nền có thể vừa ghi kịch bản mới, trạng thái, cảnh, câu phải cùng một bản
+    chay = da["trang_thai"] in DANG_CHAY
+    ds = {**da, "nhac_goi_y": nhac.goi_y_cua(da), "dang_chay": chay, "dang_dung": chay and d.dung(),
           "anh_tai_len": [p.name for p in d.anh_tai_len()], "ban_xuat": d.ban_xuat(), "mau": next((p.name for p in d.goc.glob("mau.*") if p.suffix != ".part"), ""), "co_video": (d.goc / "xuat" / "video.mp4").is_file()}
-    thieu = {c["so"] for c in d.da["canh"] if that.thieu(d, c)}
+    thieu = {c["so"] for c in da["canh"] if that.thieu(d, c)}
     cau, xuat = {}, max((luc(d.goc / "xuat" / b) for b in ds["ban_xuat"]), default=0)
-    for k in cau_doc.cua(d.da):
-        it, nhieu = ke_hoach_.gioi_han(k, d.da["giong"] != "khong")
+    for k in cau_doc.cua(da):
+        it, nhieu = ke_hoach_.gioi_han(k, da["giong"] != "khong")
         x = {**{t: k.get(t) for t in ("so", "canh", "giay", "loi", "noi")}, "it": it, "nhieu": nhieu}
         cau.update({s: x for s in k["canh"]})
     ds.pop("cau", None)  # đã nằm trong từng cảnh
     ds["canh"] = [{**{k: v for k, v in c.items() if k != "xem_that"}, "tu": round(that.bat_dau(d, c), 3), "that_ds": [p.name for p in that.cac(d, c)],
                    "thieu": c["so"] in thieu, "can_gi": that.can_gi(c) if c.get("can_tai") or c["so"] in thieu else "", "co_clip_rieng": bool(d.clip_rieng(c)), "co_clip": d.clip(c).is_file(),
                    "cau": cau[c["so"]], "bang_so": c["cong_cu"] == "code" and code.bang_so(c), "clip_luc": int(luc(d.clip(c))), "clip_moi": luc(d.clip(c)) > xuat > 0,
-                   "co_anh": (d.thu_muc(c) / "anh.png").is_file()} for c in d.da["canh"]]
+                   "co_anh": (d.thu_muc(c) / "anh.png").is_file()} for c in da["canh"]]
     return ds
 
 
@@ -281,6 +284,65 @@ async def dat_giong(req):
         cau_doc.quen_noi(d.da)
         d.danh_dau()
     d.luu(giong=ten)
+    return gon(d)
+
+
+async def cac_nhac(req):
+    return await run_in_threadpool(nhac.trang_thai)
+
+
+async def tai_nhac(req):
+    nhac.bat_dau_tai()
+    return await run_in_threadpool(nhac.trang_thai)
+
+
+async def nghe_nhac(req):
+    try:
+        return FileResponse(await run_in_threadpool(nhac.tep, req.query_params.get("id", "")))
+    except LoiStudio as exc:
+        return JSONResponse({"loi": str(exc)}, 404)
+
+
+async def them_nhac(req):
+    ten, d_ = duoi(req, nhac.DUOI_NHAC)
+    ten = re.sub(r'[<>:"|?*\x00-\x1f]', "_", ten)
+    dich = nhac.thu_muc() / nhac.RIENG / ten
+    if dich.exists():
+        raise LoiStudio("Đã có bài cùng tên. Đổi tên file rồi thêm lại.")
+    tam = dich.with_name(f"_moi_{id(req)}.tam")  # đuôi lạ nên chưa hiện trong danh sách
+    try:
+        await nhan_file(req, tam, MAX_NHAC)
+        if await run_in_threadpool(nhac.dai_nhac, tam) < 5:
+            raise LoiStudio("Bài nhạc ngắn quá, cần ít nhất 5 giây.")
+        tam.replace(dich)
+    finally:
+        tam.unlink(missing_ok=True)
+    return {**await run_in_threadpool(nhac.trang_thai), "moi": f"{nhac.RIENG}/{ten}"}
+
+
+async def bo_nhac(req):
+    b = nhac.tim(req.query_params.get("id", ""))
+    if not b or not b["rieng"]:
+        raise LoiStudio("Chỉ xóa được nhạc bạn tự thêm.")
+    try:
+        nhac.tep(b["id"]).unlink()
+    except OSError:
+        raise LoiStudio("Bài này đang mở. Bấm dừng nghe rồi xóa lại.") from None
+    return await run_in_threadpool(nhac.trang_thai)
+
+
+async def chon_nhac(req):
+    """Chọn bài, độ to, hoặc bai = "" để không dùng nhạc. Chỉ phải ghép lại tiếng, các cảnh giữ nguyên."""
+    d, x = lay(req), await req.json()
+    cu = d.da.get("nhac") or {}
+    moi = {"bai": str(x.get("bai", cu.get("bai", ""))), "to": x.get("to", cu.get("to", "vua")), "may": False}
+    if moi["to"] not in nhac.TO:
+        raise ValueError("độ to")
+    if moi["bai"]:
+        nhac.tep(moi["bai"])
+    if (moi["bai"], moi["to"] if moi["bai"] else "") != (cu.get("bai", ""), cu.get("to", "") if cu.get("bai") else ""):
+        d.danh_dau()
+    d.luu(nhac=moi)
     return gon(d)
 
 
@@ -744,6 +806,8 @@ app = Starlette(routes=[
     Route("/", trang), _r("/api/may", may_nay, "GET"), _r("/api/du-an", danh_sach, "GET"), _r("/api/du-an", moi, "PUT"),
     _r("/api/cai-dat", xem_cai_dat, "GET"), _r("/api/cai-dat", sua_cai_dat, "PATCH"),
     _r("/api/giong", cac_giong, "GET"), Route("/api/giong/nghe", nghe_thu),
+    _r("/api/nhac", cac_nhac, "GET"), _r("/api/nhac", them_nhac, "PUT"), _r("/api/nhac", bo_nhac, "DELETE"), _r("/api/nhac/tai", tai_nhac, "POST"),
+    Route("/api/nhac/nghe", nghe_nhac), _r(DA + "/nhac", chon_nhac, "PATCH"),
     _r(DA, doi_ten, "PATCH"), _r(DA, xoa, "DELETE"), _r(DA + "/nhan-ban", nhan_ban, "POST"),
     _r(DA, xem, "GET"), _r(DA + "/anh", them_anh, "PUT"), _r(DA + "/anh", bo_anh, "DELETE"),
     _r(DA + "/ke-hoach", ke_hoach, "POST"), _r(DA + "/chot", sua_chot, "PATCH"), _r(DA + "/yeu-cau", yeu_cau, "PATCH"), _r(DA + "/giong", dat_giong, "PATCH"), _r(DA + "/tao", tao, "POST"),

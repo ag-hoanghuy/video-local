@@ -16,7 +16,7 @@ import time
 import traceback
 from pathlib import Path
 
-from studio import cai_dat, cau_doc, chon_mau, cong_cu, ke_hoach, khung_kenh, kiem_hinh, kiem_tra, may, that
+from studio import cai_dat, cau_doc, chon_mau, cong_cu, ke_hoach, khung_kenh, kiem_hinh, kiem_tra, may, nhac, that
 from studio.cong_cu import code, wan
 from studio.du_an import DuAn, kho
 from studio.may import GOC, DaDung, LoiStudio, QwenHong
@@ -317,14 +317,19 @@ def lap(d: DuAn) -> None:
         chon_mau.viet_can(nhap, d.dung, lambda cau: ghi(d, cau))
         chon_mau.chon(nhap, d.dung, lambda x, n: tien(x, n, "Chọn mẫu cảnh chữ"), lambda cau: ghi(d, cau))
     ghi(d, f"kịch bản viết bằng {may.model_viet()}" + (f" ({may.viet_hong()})" if may.viet_hong() else ""))
+    viet_hong = may.viet_hong()
+    d.luu(buoc="Chọn nhạc nền", tien=[0, 0])
+    goi_y = nhac.goi_y(nhap, d.dung)
     may.nha_ollama()
     chu_y = [x for x in d.da["chu_y"] if not x.startswith((VIET_THAY, THIEU_Y))]
     thieu = nhap.pop("thieu_y", [])
     if thieu:
         chu_y.append(f"{THIEU_Y} cho cảnh {', '.join(thieu)} nên lời bị lặp ý hoặc nói quá. Viết thêm thông tin vào ô yêu cầu rồi lập lại, hoặc sửa thẳng câu đó.")
-    if may.viet_hong():
-        chu_y.append(f"{VIET_THAY} {may.model_qwen()} vì {may.viet_hong()}.")
-    d.luu(canh=nhap["canh"], cau=nhap["cau"], chua_xuat="kich_ban", chung=nhap["chung"], chot=nhap["chot"], giu_chot=False, chu_y=chu_y,
+    if viet_hong:
+        chu_y.append(f"{VIET_THAY} {may.model_qwen()} vì {viet_hong}.")
+    if d.da.get("nhac", {}).get("may"):  # bài máy chọn cho kịch bản cũ; bài người dùng chọn thì giữ
+        d.da.pop("nhac")
+    d.luu(canh=nhap["canh"], cau=nhap["cau"], chua_xuat="kich_ban", chung=nhap["chung"], chot=nhap["chot"], giu_chot=False, chu_y=chu_y, nhac_goi_y=goi_y,
           **({} if d.da.get("ten_rieng") else {"ten": nhap["ten"]}))
     for c in d.da["canh"]:
         d.xoa_clip(c)
@@ -783,6 +788,31 @@ def gio_srt(t: float) -> str:
     return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
 
 
+def them_nhac(d: DuAn, video: Path, cau: list[dict], dai: float, rieng: Path) -> dict | None:
+    """Thêm nhạc nền vào `video` (ghi đè). Trả bài đã dùng, None khi không có nhạc. Chế độ tự động mà chưa ai chọn thì lấy bài máy gợi ý đầu tiên."""
+    if "nhac" not in d.da and cai_dat.doc()["tu_dong"]:
+        ds = nhac.goi_y_cua(d.da)
+        if ds:
+            d.luu(nhac={"bai": ds[0], "to": "vua", "may": True})
+    chon = d.da.get("nhac") or {}
+    if not chon.get("bai"):
+        return None
+    d.luu(buoc="Ghép nhạc nền")
+    bai, tam = nhac.tim(chon["bai"]), video.with_name("nhac.tam.mp4")
+    try:
+        if not bai:
+            raise LoiStudio("không thấy bài nhạc trên máy")
+        nhac.ghep(video, nhac.tep(bai["id"]), cau, dai, chon.get("to", "vua"), tam, rieng)
+        tam.replace(video)
+        return bai
+    except LoiStudio as exc:  # mất nhạc thì vẫn có video, chỉ báo
+        rieng.unlink(missing_ok=True)
+        d.luu(chu_y=[*d.da["chu_y"], f"Video xuất ra chưa có nhạc nền: {exc}. Chọn lại bài rồi xuất bản mới."])
+        return None
+    finally:
+        tam.unlink(missing_ok=True)
+
+
 def ghep(d: DuAn) -> None:
     d.luu(buoc="Đọc giọng", tien=[0, 0], chu_y=[])
     tong = sum(d.giay_canh(c) for c in d.da["canh"])
@@ -812,6 +842,9 @@ def ghep(d: DuAn) -> None:
         make_voice.mix(cam, cau, tam, dai)
     else:
         shutil.copyfile(cam, tam)
+    bai = them_nhac(d, tam, cau, dai, tm / "capcut" / "nhac_nen.m4a")
+    if bai and bai["nguon"]:
+        (tm / "capcut" / "ghi_nguon_nhac.txt").write_text(bai["nguon"], encoding="utf-8-sig")
     if (tm / "video.mp4").is_file() and not list(tm.glob("ban_*.mp4")):  # bản làm trước khi Studio biết giữ nhiều bản
         shutil.copyfile(tm / "video.mp4", tm / "ban_01.mp4")
     so = max((int(p.stem[4:]) for p in tm.glob("ban_*.mp4") if p.stem[4:].isdigit()), default=0) + 1
@@ -831,7 +864,8 @@ def ghep(d: DuAn) -> None:
     cam.unlink(missing_ok=True)
     for c in d.da["canh"]:
         c.pop("sua", None)
-    d.luu(ban=int(time.time()), chua_xuat="")
+    nhac_ban = {**d.da.get("nhac_ban", {}), f"ban_{so:02d}.mp4": {"ten": bai["ten"], "nguon": bai["nguon"]}} if bai else d.da.get("nhac_ban", {})
+    d.luu(ban=int(time.time()), chua_xuat="", nhac_ban=nhac_ban)
 
 
 def mo_thu_muc(p: Path) -> None:

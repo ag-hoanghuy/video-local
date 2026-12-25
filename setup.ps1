@@ -236,6 +236,10 @@ if ($Mode -eq "nomodels") { Warn "bỏ qua (nomodels)" } else {
     if ($Mode -eq "full") { foreach ($f in $models.groups.quality) { Get-Model $f } }
     if ($Mode -in "full", "edit") { foreach ($f in $models.groups.edit) { Get-Model $f } }
 }
+if ($Mode -ne "nomodels") {
+    & $CapPy -X utf8 -m studio.nhac   # nhạc nền (~130 MB), thiếu thì vẫn dùng được Studio
+    if ($LASTEXITCODE -ne 0) { Warn "Chưa tải đủ nhạc nền. Vào Studio bấm Tải kho nhạc." }
+}
 
 # ------------------------------------------------------------------ 8. kiểm tra
 Say "8/8 Kiểm tra"

@@ -1,0 +1,31 @@
+# Kho nhạc nền: nhạc của Kevin MacLeod (incompetech.com), giấy phép CC BY 4.0, dùng được cho quảng cáo nhưng phải ghi tên tác giả khi đăng.
+# File nhạc không nằm trong repo: `python -m studio.nhac` (setup.bat tự chạy) hoặc nút Tải kho nhạc trong Studio sẽ tải về thư mục nhac/.
+# Thêm bài: thêm một mục. `file` là tên file trên incompetech.com, `mb` để báo dung lượng, `ta` để Qwen chọn bài hợp với video.
+tac_gia: Kevin MacLeod (incompetech.com)
+giay_phep: "Licensed under Creative Commons: By Attribution 4.0. https://creativecommons.org/licenses/by/4.0/"
+duong_dan: https://incompetech.com/music/royalty-free/mp3-royaltyfree/
+kieu:
+  Vui tươi:
+    - {ten: Carefree, file: Carefree.mp3, mb: 6.6, ta: "vui, thoải mái, đàn ukulele, tốc độ vừa"}
+    - {ten: Wallpaper, file: Wallpaper.mp3, mb: 8.8, ta: "tươi sáng, nhạc điện tử nhẹ với guitar, hợp nhiều loại video"}
+    - {ten: Life of Riley, file: Life of Riley.mp3, mb: 7.5, ta: "vui vẻ, lạc quan, ukulele và chuông, tốc độ vừa"}
+    - {ten: Cheery Monday, file: Cheery Monday.mp3, mb: 2.6, ta: "vui, có tiếng vỗ tay, piano, kiểu quảng cáo gia đình"}
+    - {ten: Happy Boy End Theme, file: Happy Boy End Theme.mp3, mb: 2.2, ta: "nhanh, nhí nhảnh, hài hước, hợp đồ trẻ em"}
+    - {ten: Fluffing a Duck, file: Fluffing a Duck.mp3, mb: 2.7, ta: "hài hước, ngộ nghĩnh, hợp tình huống gây cười"}
+  Nhẹ nhàng:
+    - {ten: Inspired, file: Inspired.mp3, mb: 9.2, ta: "truyền cảm hứng, tươi sáng, hợp giới thiệu công ty, câu chuyện thương hiệu"}
+    - {ten: Eternal Hope, file: Eternal Hope.mp3, mb: 11.5, ta: "chậm, hy vọng, piano và dàn dây, hợp câu chuyện cảm động"}
+    - {ten: Easy Lemon, file: Easy Lemon.mp3, mb: 5.1, ta: "nhẹ, dễ chịu, guitar, hợp video có nhiều lời đọc, chăm sóc cá nhân, gia đình"}
+    - {ten: Touching Moments One, tieu_de: Touching Moments One - Pulse, file: Touching Moments One - Pulse.mp3, mb: 3.4, ta: "piano chậm, hơi buồn, xúc động"}
+    - {ten: Cool Vibes, file: Cool Vibes.mp3, mb: 8.7, ta: "jazz chậm, êm, thư thái"}
+  Công nghệ, sôi động:
+    - {ten: Cipher, file: Cipher2.mp3, mb: 9.3, ta: "điện tử, nhanh, hiện đại, hợp phần mềm, thiết bị, công nghệ"}
+    - {ten: Voxel Revolution, file: Voxel Revolution.mp3, mb: 2.6, ta: "điện tử, vui, năng lượng, hợp ứng dụng, trò chơi"}
+    - {ten: Electrodoodle, file: Electrodoodle.mp3, mb: 6.6, ta: "điện tử, đơn giản, đều nhịp, hợp video hướng dẫn, giới thiệu công cụ"}
+    - {ten: Digital Lemonade, file: Digital Lemonade.mp3, mb: 5.8, ta: "điện tử, tươi, nảy, hợp đồ điện tử, sản phẩm trẻ trung"}
+    - {ten: Hustle, file: Hustle.mp3, mb: 4.8, ta: "guitar bass và trống, thúc giục, mạnh, hợp giảm giá, thể thao"}
+  Sang, thư giãn:
+    - {ten: Bossa Antigua, file: Bossa Antigua.mp3, mb: 9.1, ta: "bossa nova, guitar, hợp quán cà phê, nhà hàng, du lịch"}
+    - {ten: Lobby Time, file: Lobby Time.mp3, mb: 6.2, ta: "jazz sảnh khách sạn, lịch sự, hợp nội thất, đồ cao cấp"}
+    - {ten: Airport Lounge, file: Airport Lounge.mp3, mb: 12.3, ta: "êm, thoáng, không lấn lời đọc, hợp mỹ phẩm, thời trang, làm đẹp"}
+    - {ten: Deuces, file: Deuces.mp3, mb: 6.1, ta: "jazz câu lạc bộ kiểu cũ, sành điệu, hợp quán bar, đồ nam"}

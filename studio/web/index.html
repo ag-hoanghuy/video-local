@@ -56,8 +56,9 @@ dialog::backdrop{background:#0006}#hoiLai p{margin:12px 0 20px}dialog>.hang{just
 .cg li{padding:10px 12px;border-radius:8px;cursor:pointer}.cg li.tro{background:color-mix(in srgb,var(--tea) 16%,transparent)}.cg li[aria-selected=true]{font-weight:600}
 .hieu{border:1px solid var(--line);border-radius:12px;padding:12px 16px;display:grid;gap:10px}.hieu>.hang{flex-wrap:nowrap}.hieu #suachot{width:auto;margin-left:auto}.hieu .sua{padding:0}.sua input[type=text]{color:var(--ink);font-size:16px}.sua label.ngang{display:flex;align-items:center;gap:8px}
 .loi ol{list-style:none;margin:0;padding:0}.loi li{display:grid;grid-template-columns:110px 1fr 104px;gap:6px 14px;align-items:start;padding:12px 0;border-top:1px solid var(--line)}.loi li>span{padding-top:10px}.loi li>div{display:grid;gap:4px}.loi .nl{gap:8px}.loi li .nl button{line-height:1.25}.loi textarea{min-height:48px;field-sizing:content}.loi li button{padding:0 8px}.loi li.doc{box-shadow:-3px 0 var(--tea)}
+.nhac{border:1px solid var(--line);border-radius:12px;padding:14px 16px;display:grid;gap:12px}.nhac .hang{gap:8px 10px}.nhac #nBai{flex:1 1 220px}.nhac [aria-pressed=true]{border-color:var(--tea);background:color-mix(in srgb,var(--tea) 16%,transparent);font-weight:600}.nhac .nguon{border-top:1px solid var(--line);padding-top:12px;flex-wrap:nowrap}.nhac .nguon p{flex:1;overflow-wrap:anywhere}
 .the{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding-left:12px;font-size:14px}.the button{border:0;padding:0 12px;min-height:40px;background:none}
-@media(max-width:640px){.loi li{grid-template-columns:1fr}.loi li>span{padding:0}.loi .nl{grid-template-columns:1fr 1fr}.hieu.loi>.hang{flex-wrap:wrap}.ds>li{grid-template-columns:20px 52px 1fr}.ds img{width:52px;height:52px}.ds select{grid-column:2/-1}.sua{padding-left:0}.sua.co{grid-template-columns:1fr}.can .hang{flex-wrap:wrap}.can .hang>span{flex:1 0 100%}.tren{grid-template-columns:80px 1fr}.sc,.sc.ngang{grid-template-columns:1fr}.day{margin-left:0;width:100%}#nha .day{margin-left:auto;width:auto}}
+@media(max-width:640px){.loi li{grid-template-columns:1fr}.loi li>span{padding:0}.loi .nl{grid-template-columns:1fr 1fr}.hieu.loi>.hang{flex-wrap:wrap}.ds>li{grid-template-columns:20px 52px 1fr}.ds img{width:52px;height:52px}.ds select{grid-column:2/-1}.sua{padding-left:0}.sua.co{grid-template-columns:1fr}.can .hang{flex-wrap:wrap}.can .hang>span{flex:1 0 100%}.tren{grid-template-columns:80px 1fr}.nhac .nguon{flex-wrap:wrap}.nhac .nguon p{flex:1 0 100%}.sc,.sc.ngang{grid-template-columns:1fr}.day{margin-left:0;width:100%}#nha .day{margin-left:auto;width:auto}}
 @media(prefers-reduced-motion:reduce){.thanh.cho i{animation:none}}
 </style>
 </head>
@@ -102,7 +103,7 @@ dialog::backdrop{background:#0006}#hoiLai p{margin:12px 0 20px}dialog>.hang{just
 <p class="do" id="cdLoi" role="alert" hidden></p>
 <div class="hang"><button id="cdHuy">Hủy</button><button id="cdLuu" class="chinh">Lưu</button></div>
 </dialog>
-<input type="file" id="fa" accept=".png,.jpg,.jpeg,.webp" multiple hidden><input type="file" id="ft" accept=".png,.jpg,.jpeg,.webp,.mp4,.mov,.webm,.mkv,.m4v" multiple hidden><input type="file" id="fk" accept=".png,.jpg,.jpeg,.webp" hidden><input type="file" id="fc" accept=".mp4,.mov,.webm,.mkv,.m4v" hidden>
+<input type="file" id="fa" accept=".png,.jpg,.jpeg,.webp" multiple hidden><input type="file" id="ft" accept=".png,.jpg,.jpeg,.webp,.mp4,.mov,.webm,.mkv,.m4v" multiple hidden><input type="file" id="fk" accept=".png,.jpg,.jpeg,.webp" hidden><input type="file" id="fn" accept=".mp3,.wav,.m4a,.aac,.ogg,.flac" hidden><input type="file" id="fc" accept=".mp4,.mov,.webm,.mkv,.m4v" hidden>
 <script>
 const $=i=>document.getElementById(i),e=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
 let d=null,may=null,nhap={},hang=Promise.resolve(),nha=true,G=null,gh,buoc=1,mo=new Set,ve_='',hen,loi='',soClip,luot=0,cd={},sanYc=false,henYc,fMau=null,anhMoi=[],dangGui=false,kh={},mauDs=[],xemMoi=false,soThat;
@@ -117,13 +118,13 @@ const hop=()=>!d?1:d.trang_thai=='xong'||d.viec=='tao'?3:d.canh.length?2:1;
 function theo(){clearTimeout(hen);if(nha)return;if(!d?.dang_chay)return;const l=luot,ma=d.ma;hen=setTimeout(async()=>{try{const x=await goi('du-an/'+ma);if(l!=luot||d?.ma!=ma)return;const sang=!x.dang_chay||x.viec!=d.viec;d=x;loi='';if(sang)buoc=hop()}catch(x){loi=x.message}ve();theo()},1500)}
 function ve(){
  $('nha').hidden=!nha;$('dau').hidden=nha;document.querySelector('main').hidden=nha;
- if(nha){$('loinha').textContent=loi;$('loinha').hidden=!loi;return}
+ if(nha){tatNhac();$('loinha').textContent=loi;$('loinha').hidden=!loi;return}
  $('ten').hidden=!d;if(d&&document.activeElement!=$('ten'))$('ten').value=d.ten;
  document.querySelectorAll('nav button').forEach(b=>{b.toggleAttribute('aria-current',b.dataset.b==buoc);b.disabled=b.dataset.b==2&&!d?.canh.length||b.dataset.b==3&&!(d&&(d.co_video||d.viec=='tao'))});
- if(nhan){choVe=true;return}if(buoc!=2)V.pause();if(buoc!=3)W.pause(); for(const i of[1,2,3])$('b'+i).hidden=i!=buoc;
+ if(nhan){choVe=true;return}if(buoc!=2)V.pause();if(buoc!=3){W.pause();tatNhac()} for(const i of[1,2,3])$('b'+i).hidden=i!=buoc;
  bao();if(buoc==1)ve1();
  // chỉ vẽ lại khi dữ liệu đổi, để không mất chữ đang gõ và video đang xem
- const k=JSON.stringify([buoc,d&&{...d,buoc:0,tien:0,dang_lam:0,luc:0},[...mo],soC,dangRut,cuLoi,dangNghe,cauNghe,dangViet,moC,may,cd.tu_dong,xemMoi,kh,mauDs.length]);if(k==ve_)return;ve_=k;
+ const k=JSON.stringify([buoc,d&&{...d,buoc:0,tien:0,dang_lam:0,luc:0},[...mo],soC,dangRut,cuLoi,dangNghe,cauNghe,dangViet,moC,may,cd.tu_dong,xemMoi,NH,nNghe,daChep,kh,mauDs.length]);if(k==ve_)return;ve_=k;
  if(d&&buoc==2)ve2();if(d&&buoc==3)ve3()}
 // "Cảnh 5, 7" trong câu báo: bấm vào số là mở đúng cảnh đó
 const soCanh=t=>buoc==3&&d?.canh.length?e(t).replace(/(cảnh )(\d+(?:(?:, | đến )\d+)*)/gi,(_,a,b)=>a+b.replace(/\d+/g,n=>`<button class="lk" data-xc="${n}">${n}</button>`)):e(t);
@@ -232,7 +233,7 @@ $('huyLai').onclick=()=>$('hoiLai').close();
 let soC=0,dangRut=false,cuLoi=null,dangNghe=0,moKieu=false,caVideo=false,doanW=null,nhan=false,choVe=false;
 const W=document.createElement('video');W.controls=true;W.playsInline=true;W.setAttribute('aria-label','Xem cảnh đang chọn');
 const dungW=()=>{if(W.paused)return;if(doanW&&W.currentTime>=doanW[1]-.03){W.pause();W.currentTime=Math.max(doanW[0],doanW[1]-.04)}else requestAnimationFrame(dungW)};
-W.onplay=()=>{if(doanW&&(W.currentTime>=doanW[1]-.08||W.currentTime<doanW[0]-.3))W.currentTime=doanW[0];requestAnimationFrame(dungW)};
+W.onplay=()=>{if(amN){tatNhac();ve()}if(doanW&&(W.currentTime>=doanW[1]-.08||W.currentTime<doanW[0]-.3))W.currentTime=doanW[0];requestAnimationFrame(dungW)};
 W.ontimeupdate=()=>{const c=caVideo&&!W.paused&&d?.canh.findLast(c=>c.tu<=W.currentTime+.02);document.querySelectorAll('.dc button').forEach(b=>b.classList.toggle('dang',!!c&&b.dataset.xc==c.so))};
 // đang nhấn chuột thì chờ thả ra mới vẽ lại: sửa chữ xong bấm nút ngay thì cú bấm không bị mất
 addEventListener('pointerdown',()=>nhan=true,true);for(const x of['pointerup','pointercancel','blur'])addEventListener(x,()=>{nhan=false;if(choVe){choVe=false;setTimeout(ve)}},true);
@@ -267,6 +268,21 @@ ${code&&!anh?`<label>Chữ trên hình<input type="text" id="sChu" maxlength="20
 ${may_?`<label>Muốn đổi hình thế nào?<input type="text" id="sMuon" maxlength="300" value="${e(c.muon)}" placeholder="Ví dụ: bỏ màn hình máy tính, vẽ một cuộn phim thật to" ${k}></label>`:''}
 ${anh?that(c):`<div class="hang">${may_?`<button id="sVe" aria-pressed="${ve_}" ${k}>${ve_?'✓ Sẽ vẽ lại hình':'Vẽ lại hình'}</button>`:''}${c.cong_cu=='tai_len'?`<button data-clip="${c.so}" ${khoaCanh(c)}>Đổi clip của tôi</button>`:`<button data-that="${c.so}" ${khoaCanh(c)}>Tải ảnh của tôi</button>`}</div>`}
 ${code&&!anh?`<details id="sKieu" ${moKieu?'open':''}><summary>Kiểu dựng và chữ phụ</summary><div>${that(c,1)}<label>Chữ phụ, mỗi dòng một ý<textarea data-so="${c.so}" data-f="dong" ${k}>${e((c.dong||[]).join('\n'))}</textarea></label></div></details>`:''}`}
+let NH=null,nNghe='',amN=null,daChep=false,henN;
+const layNhac=()=>goi('nhac').then(nhanNhac,x=>{loi=x.message;ve()});
+function nhanNhac(x){NH=x;clearTimeout(henN);if(x.dang_tai)henN=setTimeout(layNhac,1500);ve()}
+function tatNhac(){amN?.pause();amN=null;nNghe=''}
+function ngheNhac(id){const cu=nNghe;tatNhac();if(cu!=id){W.pause();amCau?.pause();amCau=null;dangNghe=cauNghe=0;const a=amN=new Audio('/api/nhac/nghe?id='+encodeURIComponent(id));nNghe=id;a.volume=.6;a.onended=()=>{if(amN==a){tatNhac();ve()}};a.play().catch(()=>{if(amN==a){tatNhac();loi='Không phát được bài này.';ve()}})}ve()}
+/** Ô nhạc nền ở bước 3: chọn bài, nghe thử, độ to; máy chỉ gợi ý, chế độ tự động thì dùng luôn bài gợi ý đầu. */
+function nhacNen(k){if(!NH){if(NH===null){NH=undefined;layNhac()}return''}
+ const n=d.nhac||{},co=NH.bai.filter(b=>b.co),thieu=NH.bai.filter(b=>!b.co),b=co.find(b=>b.id==n.bai),gy=(d.nhac_goi_y||[]).map(i=>co.find(b=>b.id==i)).filter(Boolean),ng=d.nhac_ban?.[banXem()],mat=n.bai&&!b;
+ const kieu=[...new Set(co.map(b=>b.kieu))];
+ return`<div class="nhac"><div class="hang"><b>Nhạc nền</b><span class="mo">${mat?'<span class="do">Không thấy bài đã chọn trên máy, hãy chọn bài khác.</span>':b?e(b.ta||'Nhạc của bạn, tự kiểm tra quyền dùng trước khi đăng.'):!d.nhac&&cd.tu_dong&&gy.length?`Tự động: sẽ dùng bài ${e(gy[0].ten)} nếu bạn không chọn.`:'Nhạc tự nhỏ xuống khi có lời đọc.'}</span></div>
+${co.length?`<div class="hang"><select id="nBai" aria-label="Bài nhạc nền" ${k}><option value="">Không dùng nhạc</option>${kieu.map(t=>`<optgroup label="${e(t)}">${co.filter(b=>b.kieu==t).map(b=>`<option value="${e(b.id)}" ${b.id==n.bai?'selected':''}>${e(b.ten)}</option>`).join('')}</optgroup>`).join('')}</select>
+${b?`<select id="nTo" aria-label="Độ to của nhạc" ${k}>${[['nho','Nhạc nhỏ'],['vua','Nhạc vừa'],['to','Nhạc to']].map(([v,t])=>`<option value="${v}" ${v==(n.to||'vua')?'selected':''}>${t}</option>`).join('')}</select><button data-nn="${e(b.id)}">${nNghe==b.id?'Dừng nghe':'Nghe thử'}</button>${b.rieng?`<button data-nx="${e(b.id)}">Xóa bài này</button>`:''}`:''}<button id="nThem">Thêm nhạc của tôi</button></div>`:''}
+${gy.length?`<div class="hang"><span class="mo">Máy gợi ý:</span>${gy.map(b=>`<button data-nc="${e(b.id)}" aria-pressed="${b.id==n.bai}" title="${e(b.ta)}" ${k}>${e(b.ten)}</button>`).join('')}</div>`:''}
+${NH.dang_tai?`<div><p class="mo">Đang tải nhạc ${Math.min(NH.xong+1,NH.tong||1)}/${NH.tong||'...'}</p><div class="thanh"><i style="width:${NH.tong?NH.xong/NH.tong*100:0}%"></i></div></div>`:thieu.length?`<div class="hang"><p class="mo">Còn ${thieu.length} bài chưa tải về máy, khoảng ${Math.round(thieu.reduce((s,b)=>s+b.mb,0))} MB.</p><button id="nTai">Tải kho nhạc</button></div>`:''}${NH.loi?`<p class="do" role="alert">${e(NH.loi)}</p>`:''}
+${ng?.nguon?`<div class="hang nguon"><p class="mo"><b>Khi đăng bản ${tenBan(banXem())}, dán dòng này vào phần mô tả:</b><br><span id="nNguon">${e(ng.nguon)}</span></p><button id="nChep">${daChep?'Đã sao chép':'Sao chép'}</button></div>`:''}</div>`}
 function ve3(){const k=d.dang_chay?'disabled':'';let c=d.canh.find(c=>c.so==soC);const moiMo=!c;
  if(!c){c=d.canh.find(c=>hong(c)||loiDung(c))||d.canh[0];soC=c.so}
  const x=nguon(c),ca=d.canh.filter(daSua).map(c=>c.so),can=d.chua_xuat||!d.co_video||d.canh.some(c=>!c.co_clip),phat=!W.paused,cu=document.activeElement,giu=cu&&/^s(Loi|Chu|Muon)$/.test(cu.id)?{id:cu.id,v:cu.value,g:cu.defaultValue,a:cu.selectionStart,so:$('b3').dataset.so}:null;
@@ -277,6 +293,7 @@ ${x.ghi?`<p class="mo">${x.ghi}</p>`:''}<div class="hang"><button id="sPhat" ${x
 ${d.ban_xuat.length>1?`<select id="ban" aria-label="Bản xuất">${d.ban_xuat.map((b,i)=>`<option value="${b}" ${banXem()==b?'selected':''}>Bản ${i+1}${i==d.ban_xuat.length-1?' (mới nhất)':''}</option>`).join('')}</select>`:''}</div>
 <div>${suaCanh(c)}</div></div>
 <div class="dc">${d.canh.map(c=>{const[t,m]=tinhTrang(c),p=String(c.so).padStart(2,'0');return`<button data-xc="${c.so}" ${c.so==soC?'aria-current="true"':''} aria-label="Cảnh ${c.so}: ${t}">${c.co_clip?`<video src="${T(`canh/${p}/clip.mp4`,'&c='+c.clip_luc)}#t=0.5" muted preload="metadata"></video>`:c.co_anh?`<img src="${T(`canh/${p}/anh.png`)}" alt="">`:'<i></i>'}<span>${c.so}<br><span class="${m||'mo'}" style="font-size:13px">${t}</span></span></button>`}).join('')}</div>
+${nhacNen(k)}
 <div class="chan"><p>${ca.length?`Đã sửa ${ca.length} cảnh: ${ca.join(', ')}. Các cảnh khác giữ nguyên.`:d.chua_xuat?d.chua_xuat=='kich_ban'?'Kịch bản mới chưa có trong video.':'Có chỗ đã đổi mà video chưa có.':'Chưa sửa cảnh nào.'}</p><button id="laiTatCa" ${k}>Làm lại tất cả</button><button id="xuat" class="chinh" ${k||!can?'disabled':''}>${d.ban_xuat.length?'Xuất bản mới':'Tạo video'}</button></div>
 ${d.co_video&&!k?`<div class="hang" style="justify-content:center"><a class="nut" href="${T('xuat/'+banXem(),'&tai=1')}">Tải MP4 (bản ${tenBan(banXem())})</a><button id="cc">Mở thư mục cho CapCut</button></div>`:''}`;
  const o=document.querySelector('[data-w]');if(o){o.replaceWith(W);if(caVideo){if(phat)W.play().catch(()=>{})}else{const cung=W.getAttribute('src')==x.u&&!moiMo;doanW=x.doan||null;if(!cung)moCanh(c.so,false);else if(phat)W.play().catch(()=>{})}}
@@ -295,13 +312,19 @@ ${d.co_video&&!k?`<div class="hang" style="justify-content:center"><a class="nut
    $('xacNhanLai').onclick=()=>{if(!$('hoiLai').open)return;$('hoiLai').close();if(d?.ma===ma&&!nha&&buoc===3)guiLai(so)};
    $('hoiLai').showModal()
  };
- g('cc',()=>lam(DA('/capcut'),'POST'))}
+ g('cc',()=>lam(DA('/capcut'),'POST'));
+ const cn=t=>lam(DA('/nhac'),'PATCH',t);if($('nBai'))$('nBai').onchange=ev=>{tatNhac();cn({bai:ev.target.value})};if($('nTo'))$('nTo').onchange=ev=>cn({to:ev.target.value});
+ g('nThem',()=>$('fn').click());g('nTai',()=>goi('nhac/tai','POST').then(nhanNhac,x=>{loi=x.message;ve()}));
+ g('nChep',async()=>{try{await navigator.clipboard.writeText($('nNguon').textContent);daChep=true;ve();setTimeout(()=>{daChep=false;ve()},2000)}catch{getSelection().selectAllChildren($('nNguon'))}});
+ document.querySelectorAll('[data-nn]').forEach(b=>b.onclick=()=>ngheNhac(b.dataset.nn));document.querySelectorAll('[data-nc]').forEach(b=>b.onclick=()=>{const i=b.dataset.nc;cn({bai:i});if(nNghe!=i)ngheNhac(i)});
+ document.querySelectorAll('[data-nx]').forEach(b=>b.onclick=()=>{if(!confirm('Xóa bài này khỏi máy? Dự án khác đang dùng bài này sẽ mất nhạc khi xuất bản mới.'))return;const i=b.dataset.nx;tatNhac();cn({bai:''}).then(()=>goi('nhac?id='+encodeURIComponent(i),'DELETE')).then(nhanNhac,x=>{loi=x.message;ve()})})}
+$('fn').onchange=ev=>{const f=ev.target.files[0];ev.target.value='';if(!f)return;loi='';goi('nhac?ten='+encodeURIComponent(f.name),'PUT',f).then(x=>{nhanNhac(x);return lam(DA('/nhac'),'PATCH',{bai:x.moi})},x=>{loi=x.message;ve()})};
 let amCau=null;
 let cauNghe=0,dangViet=0;
 function vietLai(so){if(dangViet)return;tatNghe();dangViet=so;ve();lam(DA(`/canh/${so}/viet-lai`),'POST').finally(()=>{dangViet=0;ve()})}
 function tatNghe(){amCau?.pause();amCau=null;if(dangNghe){dangNghe=0;cauNghe=0;ve()}}
 /** Nghe một câu; caBai: xong câu này đọc tiếp câu sau. */
-async function ngheCau(so,caBai=false){if(amCau)return tatNghe();
+async function ngheCau(so,caBai=false){if(amCau)return tatNghe();tatNhac();
  W.pause();V.pause();am?.pause?.();dangNghe=1;cauNghe=so;ve();loi='';const ma=d.ma;
  try{await hang;const r=await fetch('/api/'+DA(`/canh/${so}/nghe`));if(!r.ok)throw Error((await r.json()).loi);const a=new Audio(URL.createObjectURL(await r.blob()));if(d?.ma!=ma||cauNghe!=so||dangNghe!=1){if(cauNghe==so)dangNghe=cauNghe=0;return}
   for(const c of d.canh)if(c.cau.so==so)c.cau.noi=+r.headers.get('X-Noi');

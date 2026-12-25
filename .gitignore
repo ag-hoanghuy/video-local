@@ -7,6 +7,7 @@ ComfyUI/
 setup.log
 output/
 /out/
+/nhac/
 capsule-cinema/output/
 HANDOFF*.md
 __pycache__/
