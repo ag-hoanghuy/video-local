@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 import json
+import re
 
-from studio import mau_dung, may
-from studio.ke_hoach import CHUOI, HE_THONG, SO_NGUYEN, khuon, nguon_canh, so_la, tu, tu_la
+from studio import cau_doc, mau_dung, may
+from studio.ke_hoach import CHUOI, HE_THONG, LENH, SO_NGUYEN, khuon, nguon_canh, so_la, tu, tu_la
 
 MOI_LAN = 5  # số cảnh mỗi lần hỏi
 NGHIEM = 2  # hai lần đầu còn mục sai thì bắt sửa, lần thứ ba thì bỏ mẫu của cảnh sai
 CHU_DAI, PHU_DAI = 90, 90
+LENH_YC = re.compile(r"\b(?:npx|npm|pip|git|brew|yarn|pnpm|docker|curl|apt) +(?:install|i|add|clone|run|pull|skills|create|-)(?: +[!-~]+(?=\s|$))+", re.I)  # câu lệnh trong yêu cầu
 MUC = {"type": "array", "items": khuon(chu=CHUOI, phu=CHUOI)}
 
 
@@ -56,14 +58,16 @@ def can_chon(da: dict) -> list[dict]:
             and not (c.get("dung") or {}).get("tay") and not bang_so(c)]
 
 
-def chon(da: dict, dung=lambda: False, tien=lambda x, n: None, ghi=lambda cau: None) -> None:
+def chon(da: dict, dung=lambda: False, tien=lambda x, n: None, ghi=lambda cau: None, chi: set[int] = frozenset()) -> None:
     """Điền c["dung"] cho các cảnh chữ. Cảnh người dùng tự chọn mẫu thì giữ mẫu, chữ sẽ điền lại theo lời mới."""
     for c in da["canh"]:
+        if chi and c["so"] not in chi:
+            continue
         if (c.get("dung") or {}).get("tay"):
             c["dung"].update(muc=[], can_dien=c["dung"]["mau"] in ds_mau())
         else:
             c.pop("dung", None)
-    ds = can_chon(da)
+    ds = [c for c in can_chon(da) if not chi or c["so"] in chi]
     for i in range(0, len(ds), MOI_LAN):
         tien(i, len(ds))
         nhom = {c["so"]: c for c in ds[i:i + MOI_LAN]}
@@ -82,6 +86,16 @@ def chon(da: dict, dung=lambda: False, tien=lambda x, n: None, ghi=lambda cau: N
                 ghi(f"cảnh {so}: chưa có mẫu cho: {x['thieu_mau'].strip()[:100]}")
 
 
+def cau_lenh(da: dict, c: dict) -> str:
+    """Lời chỉ nói "một câu lệnh", còn chữ của lệnh phải hiện trên hình: trả lệnh đó cho một cảnh của câu đang nhắc tới nó."""
+    k = cau_doc.tai(da, c["so"])
+    if not re.search(r"\blệnh\b", k["loi"], re.I) or not (m := LENH_YC.search(da.get("yeu_cau", ""))):
+        return ""
+    chu = [x for x in da["canh"] if x["so"] in k["canh"] and x["cong_cu"] == "code"]
+    hien = next((x for x in chu if LENH.search(x.get("y", ""))), chu[-1] if chu else c)
+    return m[0].strip().rstrip(".,;:") if hien["so"] == c["so"] else ""
+
+
 def _hoi(da: dict, nhom: dict[int, dict], dung) -> dict[int, dict]:
     kieu, lan = ["khong", *ds_mau()], []
 
@@ -95,7 +109,7 @@ def _hoi(da: dict, nhom: dict[int, dict], dung) -> dict[int, dict]:
             if sai:
                 raise ValueError("; ".join(sai) + ". Sửa lại, hoặc ghi khong")
 
-    canh = [{"so": c["so"], "giay": c["giay"], "chu_lon": c.get("tieu_de", ""), "loi_doc": c.get("loi", ""), "dong_phu": c.get("dong") or []} for c in nhom.values()]
+    canh = [{"so": c["so"], "giay": c["giay"], "chu_lon": c.get("tieu_de", ""), "loi_doc": c.get("loi", ""), "dong_phu": c.get("dong") or [], **({"cau_lenh": l} if (l := cau_lenh(da, c)) else {})} for c in nhom.values()]
     d = may.viet_qwen(HE_THONG, f"""Yêu cầu của người dùng: {da['yeu_cau']}
 
 Mỗi cảnh chữ dưới đây được dựng bằng một mẫu có sẵn, hoặc bằng hình minh họa do máy vẽ (khong). Chọn cho từng cảnh:
@@ -105,7 +119,7 @@ Các mẫu:
 {bang_mau()}
 - khong: vẽ hình minh họa. Dùng cho cảnh kể chuyện, tả tình huống, cảm xúc, hoặc khi không mẫu nào hợp.
 
-Chỉ chọn mẫu khi lời đọc của cảnh thật sự có đủ dữ liệu cho mẫu đó; lưỡng lự thì chọn khong. Trả đủ {len(nhom)} cảnh:
+Chỉ chọn mẫu khi lời đọc của cảnh thật sự có đủ dữ liệu cho mẫu đó; lưỡng lự thì chọn khong. Cảnh có cau_lenh thì chọn mẫu lenh, chu chép y nguyên câu lệnh đó. Trả đủ {len(nhom)} cảnh:
 - mau: tên mẫu.
 - muc: các mục theo đúng thứ tự lời đọc nhắc tới. Chữ lấy từ loi_doc, không bịa thêm ý, không thêm số. khong thì để [].
 - thieu_mau: khi chọn khong mà cảnh cần một kiểu dựng chưa có ở trên thì ghi kiểu đó, tối đa 8 chữ. Còn lại để rỗng.""",

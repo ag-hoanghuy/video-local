@@ -53,7 +53,7 @@ class QwenGia:
 
     def __init__(self, hong=0):
         self.hong, self.hoi, self.dem = hong, [], {}
-        self.chot = self.chung = self.mach = self.y = self.loi = self.soat = self.canh = self.xem = self.chon = lambda kq, lan, x: kq
+        self.chot = self.chung = self.mach = self.y = self.loi = self.soat = self.canh = self.xem = self.chon = self.chia = lambda kq, lan, x: kq
         self.tim = lambda so, x: {"thay": "chữ", "loai": "khong", "ta": ""}
         self.mau = lambda so, x: {"canh": [{"so": s, "mau": "khong", "muc": [], "thieu_mau": ""} for s in so]}
         self.can = lambda so, x: {"canh": [{"so": s, "can": "Ảnh chụp quán"} for s in so]}
@@ -121,6 +121,8 @@ class QwenGia:
             return "anh", {"anh": "a cup on a table", "chuyen_dong": "steam rises"}
         if "loai" in truong:
             return "anh", {"loai": "san_pham", "ta": "a red toothbrush"}
+        if "bai" in truong:  # chia ý cả bài: mỗi câu một ý không trùng chữ
+            return "chia", {"bai": [{"so": s, "y": " ".join(random.Random(s).choices(self.LOI.split(), k=2)) + f" {chr(96 + s)}a {chr(96 + s)}b {chr(96 + s)}c {chr(96 + s)}d"} for s in so]}
         if "cau_sai" in truong:
             return "soat", {"cau_sai": []}
         if "cau" in truong:  # lời vừa đủ theo giới hạn của từng câu

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import copy
 import logging
 import shutil
 import threading
@@ -19,7 +20,7 @@ from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse
 from starlette.routing import Route
 
-from studio import cai_dat, canh_chu, cau_doc, cong_cu, dieu_phoi, giong, khung_kenh, mau_dung, may, that
+from studio import cai_dat, canh_chu, cau_doc, chon_mau, cong_cu, dieu_phoi, giong, khung_kenh, mau_dung, may, that
 from studio import ke_hoach as ke_hoach_
 from studio.du_an import DUOI_ANH, DUOI_VIDEO, DuAn
 from studio.cong_cu import code
@@ -573,7 +574,7 @@ async def rut_gon(req):
         if not may.ollama_chay():
             raise LoiStudio("Chưa bật Ollama. Chạy start-studio.bat rồi thử lại.")
         if not KHOA_RUT.acquire(blocking=False):
-            raise LoiStudio("Máy đang rút gọn một câu khác. Chờ chút rồi thử lại.")
+            raise LoiStudio("Máy đang viết một câu khác. Chờ chút rồi thử lại.")
         try:
             may.kiem_model()
             may.nha_comfy()
@@ -586,6 +587,57 @@ async def rut_gon(req):
         if d.dang_chay():
             raise LoiStudio("Đang chạy. Bấm Dừng trước.")
         dat_loi(d, c["so"], loi)
+        d.luu()
+
+    await run_in_threadpool(viet)
+    return gon(d)
+
+
+async def viet_lai(req):
+    """Người dùng chưa ưng một câu: Qwen viết câu khác, chữ trên hình của câu đó đổi theo. Hình đã vẽ thì giữ."""
+    d = lay(req)
+    so = d.lay_canh(req.path_params["so"])["so"]
+
+    def viet():
+        cu = cau_doc.tai(d.da, so)["loi"]
+        if not d.da["chung"] or not d.da.get("chot"):
+            raise LoiStudio("Lập kế hoạch trước.")
+        if any(x.dang_chay() for x in list(dp.mo.values())):
+            raise LoiStudio("Máy đang làm việc khác. Chờ xong rồi thử lại.")
+        if not may.ollama_chay():
+            raise LoiStudio("Chưa bật Ollama. Chạy start-studio.bat rồi thử lại.")
+        if not KHOA_RUT.acquire(blocking=False):
+            raise LoiStudio("Máy đang viết một câu khác. Chờ chút rồi thử lại.")
+        nhap = copy.deepcopy(d.da)
+        try:
+            may.kiem_model()
+            may.nha_comfy()
+            may.bat_dau_viet()
+            doi = {c["so"] for c in ke_hoach_.viet_lai_cau(nhap, so, sua_lai=cai_dat.doc()["sua_kich_ban"], doc=lambda da: dieu_phoi.doc_thu(d, da))}
+            if doi:
+                chon_mau.chon(nhap, ghi=lambda cau: dieu_phoi.ghi(d, cau), chi=doi)
+        except may.QwenHong as exc:
+            raise LoiStudio("Chưa viết được câu khác. Bấm lại lần nữa, hoặc tự sửa lời.") from exc
+        finally:
+            KHOA_RUT.release()
+        if d.dang_chay():
+            raise LoiStudio("Đang chạy. Bấm Dừng trước.")
+        k = cau_doc.tai(d.da, so)
+        if k["loi"] != cu:
+            raise LoiStudio("Câu này vừa được sửa tay nên máy không ghi đè.")
+        moi = {c["so"]: c for c in nhap["canh"]}
+        k.update(cau_doc.tai(nhap, so))
+        for s in k["canh"]:
+            c = d.lay_canh(s)
+            de = canh_chu.de_bai(c, d.da)
+            c.clear()
+            c.update(moi[s])
+            canh_chu.giu_hinh(c, d, de)
+            d.danh_dau(c, "loi")
+            if s in doi:
+                d.danh_dau(c, "chu")
+                if d.clip(c).is_file():
+                    c["cho_lam"] = c.get("cho_lam") or "chu"
         d.luu()
 
     await run_in_threadpool(viet)
@@ -697,7 +749,7 @@ app = Starlette(routes=[
     _r(DA + "/ke-hoach", ke_hoach, "POST"), _r(DA + "/chot", sua_chot, "PATCH"), _r(DA + "/yeu-cau", yeu_cau, "PATCH"), _r(DA + "/giong", dat_giong, "PATCH"), _r(DA + "/tao", tao, "POST"),
     _r(DA + "/tiep", tiep, "POST"), _r(DA + "/dung", dung, "POST"), _r(DA + "/capcut", capcut, "POST"),
     _r(DA + "/canh/{so:int}", sua_canh, "PATCH"), _r(DA + "/canh/{so:int}/sua", sua_sau, "PATCH"),
-    Route(DA + "/canh/{so:int}/nghe", nghe_cau), _r(DA + "/canh/{so:int}/rut-gon", rut_gon, "POST"), _r(DA + "/canh/{so:int}/clip", clip_rieng, "PUT"),
+    Route(DA + "/canh/{so:int}/nghe", nghe_cau), _r(DA + "/canh/{so:int}/rut-gon", rut_gon, "POST"), _r(DA + "/canh/{so:int}/viet-lai", viet_lai, "POST"), _r(DA + "/canh/{so:int}/clip", clip_rieng, "PUT"),
     _r(DA + "/canh/{so:int}/that", them_that, "PUT"), _r(DA + "/canh/{so:int}/that", bo_that, "DELETE"), _r(DA + "/canh/{so:int}/can", can_that, "PATCH"),
     _r(DA + "/tim-anh", tim_anh, "POST"), _r(DA + "/khung", bat_khung, "PATCH"), _r("/api/mau", cac_mau, "GET"),
     _r("/api/khung", xem_khung, "GET"), _r("/api/khung", sua_khung, "PATCH"), _r("/api/khung/anh", anh_khung, "PUT"), _r("/api/khung/anh", bo_anh_khung, "DELETE"),

@@ -91,14 +91,15 @@ def test_phu_de_chi_hien_phan_dang_doc():
 def test_soat_ca_bai(moi_truong):  # noqa: F811
     """Hai câu khác chữ mà cùng ý: code không thấy, lượt soát thấy thì viết lại đúng câu đó."""
     web, q, _, tmp = moi_truong
-    q.soat = lambda kq, lan, x: {"cau_sai": [{"so": 2, "loai": "lap_y", "sua": "nói về giá"}]} if lan == 1 else kq
+    q.soat = lambda kq, lan, x: {"cau_sai": [{"so": 2, "loai": "lap_y", "sua": "nói về giá", "viet_lai": ""}]} if lan == 1 else kq
+    q.loi = lambda kq, lan, x: kq if lan == 1 else {"cau": [{**c, "loi": " ".join("t" + chr(97 + i) for i in range(len(c["loi"].split())))} for c in kq["cau"]]}  # nói điều khác hẳn
     d = den_ke_hoach(web, tmp)
     assert q.dem["soat"] == 2 and q.dem["loi"] == 2 and not any(c.get("canh_bao") for c in d["canh"]) and not d["chu_y"]
 
 
 def test_khong_du_y_thi_bao(moi_truong):  # noqa: F811
     web, q, _, tmp = moi_truong
-    q.soat = lambda kq, lan, x: {"cau_sai": [{"so": 2, "loai": "lap_y", "sua": "nói ý khác"}]}
+    q.soat = lambda kq, lan, x: {"cau_sai": [{"so": 2, "loai": "lap_y", "sua": "nói ý khác", "viet_lai": ""}]}
     d = den_ke_hoach(web, tmp)
     assert any(c.startswith(dieu_phoi.THIEU_Y) and "2 đến 3" in c for c in d["chu_y"]) and "lặp ý" in d["canh"][1]["canh_bao"]
 
@@ -321,3 +322,113 @@ def test_bao_ro_ly_do_tung_canh():
     assert dieu_phoi.kich_ban_chua_dat(ds) == ["Cảnh 3: câu chưa trọn.", "Cảnh 3, 4: thiếu chữ lớn."]
     nhieu = [{"so": i, "canh_bao": f"Xem lại: lỗi {i}"} for i in range(1, 21)]
     assert len(dieu_phoi.kich_ban_chua_dat(nhieu)) == dieu_phoi.BAO_NHIEU + 1
+
+
+# ------------------------------------------------------------------ chia ý cả bài, sửa câu thấy cả bài, viết lại một câu
+@pytest.mark.parametrize("chu, cho, la", [
+    ("hơn 113k sao", "113.000 sao", False), ("hơn 113 nghìn sao", "113k", False), ("113.000 sao", "113 nghìn sao", False), ("1,5 triệu người", "1.500.000 người", False),
+    ("hơn 113k sao", "nhiều sao", True), ("120k sao", "113k sao", True), ("giá 29.000 đồng", "giá 29k", False), ("bản 3.5", "bản 3.5", False), ("35 món", "bản 3.5", True)])
+def test_mot_so_nhieu_cach_viet(chu, cho, la):
+    assert ke_hoach.so_la(chu, cho) is la
+
+
+@pytest.mark.parametrize("loi, dinh", [
+    ("Chỉ cần gõ npx skills add heygen-com/hyperframes", True), ("Vào github.com/abc là thấy", True), ("Tải mã ở heygen-com/hyperframes nhé", True), ("Chạy pip install abc", True),
+    ("Cài đặt chỉ cần một câu lệnh.", False), ("Hợp với cả nam/nữ, anh/chị đều dùng được.", False), ("Lên GitHub tìm HyperFrames.", False), ("Shop Tiki.vn đang giảm giá.", False)])
+def test_khong_doc_cau_lenh(loi, dinh):
+    da = bai(1, 3)
+    da["chot"]["chu_the"] = "Tiki.vn" if "Tiki" in loi else "HyperFrames"
+    assert bool(ke_hoach.doc_lenh(loi, da)) is dinh
+    assert any("địa chỉ web" in x for x in ke_hoach.loi_loi(da["cau"][0], loi, da, "")) is dinh
+
+
+def test_so_tieng_cua_so_co_don_vi():
+    assert ke_hoach.so_tieng("hơn 113k sao") == 6 and ke_hoach.so_tieng("2 cách") == 2
+
+
+def test_chia_y_ca_bai(monkeypatch):
+    da, lan = bai(1, 3, 5), []
+    y = [["Bạn muốn làm video bằng code không", "HyperFrames biến code thành video", "HyperFrames biến code thành video"],
+         ["Bạn muốn làm video bằng code không", "HyperFrames biến code thành video", "Mời người xem thử ngay hôm nay"]]
+
+    def qwen(he, cau, khuon, kiem, dung, **k):
+        for x in y:
+            lan.append(x)
+            d = {"bai": [{"so": i, "y": t} for i, t in enumerate(x, 1)]}
+            try:
+                kiem(d)
+                return d
+            except ValueError as exc:
+                assert "trùng ý đoạn 2" in str(exc)
+
+    monkeypatch.setattr(may, "viet_qwen", qwen)
+    ke_hoach.chia_y(da, None)
+    assert len(lan) == 2 and [k["y"] for k in da["cau"]] == y[1]
+    cau_doc.dat(da, 5, "Lên GitHub thử nhé.")
+    sau = ke_hoach.loi_sau(da, [da["cau"][0]])
+    assert "sẽ nói: HyperFrames biến code" in sau and "Lên GitHub thử nhé." in sau
+
+
+def test_chia_y_hong_thi_van_viet_tiep(monkeypatch):
+    da = bai(1, 3, 5)
+    monkeypatch.setattr(may, "viet_qwen", lambda *a, **k: (_ for _ in ()).throw(may.QwenHong("hỏng")))
+    ke_hoach.chia_y(da, None)
+    assert not any(k.get("y") for k in da["cau"])
+
+
+def test_trung_cau_dung_sau_cung_bi_bat():
+    da = bai(1, 3)
+    cau_doc.dat(da, 3, "Chưa rành code thì nhờ Claude Code viết giúp bạn nhé.")
+    loi = "Chưa rành code thì nhờ Claude Code viết giúp bạn."
+    k = da["cau"][0]
+    assert any("lặp lại cảnh 3" in x for x in ke_hoach.loi_loi(k, loi, da, ""))
+    assert not any("lặp lại" in x for x in ke_hoach.loi_loi(k, loi, da, "", True))  # lúc báo thì chỉ báo câu đứng sau
+
+
+def test_soat_ra_loi_thi_lay_cau_de_nghi(monkeypatch):
+    da, lan = bai(1, 3, doan=[]), []
+    loi = {1: "Bạn muốn làm video thật nhanh bằng code không?", 3: "Sẽ sẵn sàng để bạn bắt đầu tạo hình đẹp."}
+    monkeypatch.setattr(ke_hoach, "viet_loi", lambda da, nhom, *a: {k["so"]: loi[k["so"]] for k in nhom})
+
+    def soat(da, dung):
+        lan.append(1)
+        return {3: {"loai": "cut", "ly_do": "câu chưa trọn", "thay": "Cài xong một lần là bạn bắt đầu dựng phim được ngay nhé."}} if len(lan) == 1 else {}
+
+    monkeypatch.setattr(ke_hoach, "soat", soat)
+    ke_hoach.viet_bai(da, "", lambda: False, lambda *a: None, 0)
+    assert da["cau"][1]["loi"].startswith("Cài xong") and len(lan) == 2 and "canh_bao" not in da["canh"][2]
+
+
+def test_nguoi_soat_khong_duoc_bao_xoa(monkeypatch):
+    da = bai(1, 3)
+    for s in (1, 3):
+        cau_doc.dat(da, s, f"Câu {s}.")
+    monkeypatch.setattr(may, "viet_qwen", lambda *a, **k: {"cau_sai": [{"so": 2, "loai": "lap_y", "sua": "Xóa đoạn này vì lặp", "viet_lai": ""}]})
+    assert ke_hoach.soat(da, None)[3]["ly_do"] == ke_hoach.LOAI_LOI["lap_y"]
+
+
+def test_cau_lenh_van_hien_tren_hinh():
+    from studio import chon_mau
+    da = bai(1, 3, yeu_cau="Cài bằng npx skills add heygen-com/hyperframes\nChữ rõ nét.")
+    cau_doc.dat(da, 1, "Cài đặt chỉ cần một câu lệnh.")
+    cau_doc.dat(da, 3, "Chữ luôn rõ nét.")
+    assert [chon_mau.cau_lenh(da, c) for c in da["canh"]] == ["", "npx skills add heygen-com/hyperframes", "", ""]
+
+
+def test_viet_lai_mot_cau(moi_truong):  # noqa: F811
+    web, q, _, tmp = moi_truong
+    d = den_ke_hoach(web, tmp)
+    ma, cu = d["ma"], [c["cau"]["loi"] for c in d["canh"]]
+    chu = next(c for c in d["canh"] if c["cong_cu"] == "code")
+    q.hoi.clear()
+    r = web.post(f"/api/du-an/{ma}/canh/{chu['so']}/viet-lai")
+    assert r.status_code == 200, r.text
+    moi = r.json()["canh"]
+    for c, x in zip(moi, cu):
+        assert (c["cau"]["loi"] != x) is (c["cau"]["so"] == chu["cau"]["so"])  # chỉ câu đó đổi
+    hoi = [x["messages"][1]["content"] for x in q.hoi if "canh" in x["format"]["properties"]]
+    assert hoi and moi[chu["so"] - 1]["cau"]["loi"] in " ".join(hoi).replace('\\"', '"') or chu["cau"]["canh"] != [chu["so"]]
+    q.loi = lambda kq, lan, x: {"cau": []}
+    r = web.post(f"/api/du-an/{ma}/canh/{chu['so']}/viet-lai")
+    assert r.status_code == 409 and "Bấm lại" in r.json()["loi"]
+    assert web.get(f"/api/du-an/{ma}").json()["canh"][chu["so"] - 1]["cau"]["loi"] == moi[chu["so"] - 1]["cau"]["loi"]  # hỏng thì giữ nguyên
