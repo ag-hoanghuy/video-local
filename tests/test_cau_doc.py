@@ -215,3 +215,109 @@ def test_nghe_thu_va_rut_gon(moi_truong, monkeypatch):  # noqa: F811
     assert r.status_code == 200, r.text
     assert r.json()["canh"][2]["cau"]["loi"].startswith("ngắn 2")
     assert web.post(u + "/rut-gon").status_code == 409  # đã vừa thì không rút nữa
+
+
+# ------------------------------------------------------------------ hỏi thiếu câu, chữ lệch câu, báo lỗi cũ
+def bai(*so_canh, yeu_cau="Giới thiệu HyperFrames.\nChữ luôn rõ nét.\nNhờ Claude Code viết giúp.", **k):
+    """Dự án nhỏ: mỗi câu chạy qua hai cảnh, số cảnh nhảy cóc như video thật."""
+    cs = [{"so": s + i, "giay": 2.0, "cong_cu": "code", "loi": "", "y": "", "vai": "", "ten": "", "loi_mau": "", "chu_mau": []} for s in so_canh for i in (0, 1)]
+    return {"yeu_cau": yeu_cau, "giong": "x", "canh": cs, "chung": {"ten_vat": "", "nhan_vat": "", "do_kem": []},
+            "chot": {"chu_the": "HyperFrames", "ket": "", "phai_co": [], "thong_tin": [], "khong_co": [], "giong_van": "", "nguoi_xem": "", "the_loai": ""},
+            "cau": [{"so": s, "canh": [s, s + 1], "giay": 4.0, "so_cau": 1, "hoi": False, "loi": ""} for s in so_canh], **k}
+
+
+def test_thieu_mot_cau_chi_hoi_lai_cau_do(monkeypatch):
+    da, hoi = bai(9, 12, 16), []
+
+    def qwen(he, cau, khuon, kiem, dung, **k):
+        so = [int(x) for x in __import__("re").findall(r'"so": (\d+)', cau)]
+        hoi.append((so, k.get("tu_lo")))
+        d = {"cau": [{"so": s, "loi": f"câu {s} lượt {len(hoi)}"} for s in so if len(hoi) > 1 or s != 2]}
+        kiem(d)
+        return d
+
+    monkeypatch.setattr(may, "viet_qwen", qwen)
+    assert ke_hoach.viet_loi(da, da["cau"], "", None) == {9: "câu 1 lượt 1", 12: "câu 1 lượt 2", 16: "câu 3 lượt 1"}
+    assert hoi == [([1, 2, 3], True), ([1], False)]  # đánh số liền; hai câu đã viết thì giữ
+
+
+@pytest.mark.parametrize("so", [[9, 12, 16], [1, 2, 2], [0, 1, 2]])
+def test_ghi_sai_so_van_nhan_du_cau(monkeypatch, so):
+    da = bai(9, 12, 16)
+
+    def qwen(he, cau, khuon, kiem, dung, **k):
+        d = {"cau": [{"so": s, "loi": x} for s, x in zip(so, "abc")]}
+        kiem(d)
+        return d
+
+    monkeypatch.setattr(may, "viet_qwen", qwen)
+    assert ke_hoach.viet_loi(da, da["cau"], "", None) == {9: "a", 12: "b", 16: "c"}
+
+
+def test_tra_loi_sai_thi_khong_doi_model(monkeypatch):
+    monkeypatch.setattr(may, "ten_viet", lambda: "lon")
+    monkeypatch.setattr(may, "_viet_hong", [])
+    monkeypatch.setattr(may, "_viet_sai", [])
+    goi = []
+
+    def hoi(*a, model="", **k):
+        goi.append(model)
+        raise may.QwenHong("thiếu đoạn [12]")
+
+    monkeypatch.setattr(may, "hoi_qwen", hoi)
+    for _ in range(4):
+        with pytest.raises(may.QwenHong):
+            may.viet_qwen("a", "b", {}, tu_lo=True)
+    assert goi == ["lon"] * 4 and not may.viet_hong()
+
+
+def test_mot_cau_khong_viet_duoc_thi_cac_cau_khac_van_con(monkeypatch):
+    da = bai(1, 3, 5, doan=[])
+    viet = lambda da, nhom, truoc, dung, sua=None: (_ for _ in ()).throw(may.QwenHong("hỏng")) if any(k["so"] == 3 for k in nhom) else {k["so"]: f"Lời riêng của câu số {'một hai ba bốn năm'.split()[k['so'] - 1]}." for k in nhom}
+    monkeypatch.setattr(ke_hoach, "viet_loi", viet)
+    monkeypatch.setattr(ke_hoach, "sua_loi", lambda da, k, loi, *a: (loi, [] if loi else ke_hoach.loi_loi(k, loi, da, "")))
+    monkeypatch.setattr(ke_hoach, "soat", lambda da, dung: {})
+    monkeypatch.setattr(ke_hoach, "THEM_LOI", 0)
+    ke_hoach.viet_bai(da, "", lambda: False, lambda *a: None, 1)
+    assert [bool(k["loi"]) for k in da["cau"]] == [True, False, True]
+    assert "chưa viết được câu này" in da["canh"][2]["canh_bao"]
+
+
+def test_chu_lon_phai_theo_cau_dang_doc():
+    da = bai(1, 3)
+    cau_doc.dat(da, 1, "HyperFrames giúp chữ luôn rõ nét.")
+    cau_doc.dat(da, 3, "Bạn nhờ Claude Code viết giúp là xong.")
+    biet = da["yeu_cau"]
+    x = dict(ten="a", anh="", chuyen_dong="", co_nguoi=False, mau="tieu_de", dong=[])
+    loi = lambda so, chu: ke_hoach.loi_canh(da["canh"][so], {**x, "tieu_de": chu}, da, biet)
+    assert not loi(0, "Chữ rõ nét") and not loi(2, "Nhờ Claude Code")
+    assert loi(0, "Nhờ Claude Code") and loi(2, "Chữ rõ nét")  # ý của câu khác, dù yêu cầu có nhắc
+
+
+def test_y_cu_khong_khop_cau_thi_lay_theo_cau():
+    da = bai(1, 3)
+    cau_doc.dat(da, 1, "HyperFrames biến code thành video hoàn chỉnh.")
+    cau_doc.dat(da, 3, "Nhờ Claude Code viết giúp là xong.")
+    da["canh"][0].update(y="Người dùng gõ HTML vào ô soạn thảo", vai="gõ HTML")
+    da["canh"][2].update(y="Claude Code viết giúp", vai="nhờ viết giúp")
+    ke_hoach.khop_y(da, da["yeu_cau"])
+    assert da["canh"][0]["y"] == da["cau"][0]["loi"] and "HTML" not in da["canh"][0]["vai"]
+    assert da["canh"][2]["y"] == "Claude Code viết giúp"
+    da["canh"][1]["y"] = lenh = "Hiện lệnh npx skills add heygen-com/hyperframes"
+    ke_hoach.khop_y(da, da["yeu_cau"])
+    assert da["canh"][1]["y"] == lenh  # câu lệnh phải hiện, dù lời không đọc
+
+
+def test_may_da_thay_chu_thi_khong_bao_loi_cu(moi_truong):  # noqa: F811
+    web, q, _, tmp = moi_truong
+    q.canh = lambda kq, lan, x: {"canh": [{**c, "tieu_de": "Dây xoay cầu vồng"} for c in kq["canh"]]}
+    d = den_ke_hoach(web, tmp)
+    chu = [c for c in d["canh"] if c["cong_cu"] == "code"]
+    assert chu and all("Dây" not in c["tieu_de"] and not c.get("canh_bao") for c in chu)
+
+
+def test_bao_ro_ly_do_tung_canh():
+    ds = [{"so": 3, "canh_bao": "Xem lại lời: câu chưa trọn; Xem lại: thiếu chữ lớn"}, {"so": 4, "canh_bao": "Xem lại: thiếu chữ lớn"}, {"so": 5}]
+    assert dieu_phoi.kich_ban_chua_dat(ds) == ["Cảnh 3: câu chưa trọn.", "Cảnh 3, 4: thiếu chữ lớn."]
+    nhieu = [{"so": i, "canh_bao": f"Xem lại: lỗi {i}"} for i in range(1, 21)]
+    assert len(dieu_phoi.kich_ban_chua_dat(nhieu)) == dieu_phoi.BAO_NHIEU + 1

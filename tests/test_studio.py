@@ -7,6 +7,7 @@ import subprocess
 import sys
 import threading
 import time
+import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -124,7 +125,7 @@ class QwenGia:
             return "soat", {"cau_sai": []}
         if "cau" in truong:  # lời vừa đủ theo giới hạn của từng câu
             den, w = [int(x) for x in re.findall(r'"loi_den": (\d+)', cau)], self.LOI.replace(",", "").split()
-            return "loi", {"cau": [{"so": s, "loi": " ".join(random.Random(s).sample(w, min(n, len(w))))} for s, n in zip(so, den)]}
+            return "loi", {"cau": [{"so": s, "loi": " ".join(random.Random(zlib.crc32(cau.encode()) + s).sample(w, min(n, len(w))))} for s, n in zip(so, den)]}
         return "canh", {"canh": [{"so": s, "ten": f"Ly trà {s}", "anh": f"scene {s}, she holds a milk tea",
                                   "chuyen_dong": "she smiles", "co_nguoi": True, "mau": "tieu_de", "tieu_de": "Trà sữa", "dong": ["Giảm giá"]}
                                  for s in so]}
@@ -516,7 +517,7 @@ def test_viet_lai_dung_canh_loi(moi_truong):
     d = den_ke_hoach(web, tmp)
     assert q.dem["loi"] == 2 and q.dem["canh"] == 1 and not any(c.get("canh_bao") for c in d["canh"])
     hoi = [x["messages"][1]["content"] for x in q.hoi if "cau" in x["format"]["properties"]]
-    assert re.findall(r'"so": (\d+)', hoi[-1]) == ["2"] and "có số người dùng không cho" in hoi[-1]
+    assert re.findall(r'"so": (\d+)', hoi[-1]) == ["1"] and "Giảm 50% ngay" in hoi[-1] and "có số người dùng không cho" in hoi[-1]
     assert "xin chào" in q.hoi[0]["messages"][1]["content"] and not any("xin chào" in x["messages"][1]["content"] for x in q.hoi[3:])  # người viết không thấy lời của video mẫu
 
 
@@ -530,10 +531,11 @@ def test_viet_mai_khong_dat_thi_bao(moi_truong):
 
 def test_sua_tung_canh_dat_thi_dung(moi_truong):
     web, q, _, tmp = moi_truong
-    q.loi = lambda kq, lan, x: kq if lan == 5 else {"cau": [{**c, "loi": "Giảm 50% ngay"} if c["so"] == 2 else c for c in kq["cau"]]}
+    rieng = lambda c: {**c, "loi": " ".join("t" + chr(97 + i) for i in range(len(c["loi"].split())))}  # không trùng chữ với câu khác
+    q.loi = lambda kq, lan, x: {"cau": [rieng(c) for c in kq["cau"]]} if lan == 5 else {"cau": [{**c, "loi": "Giảm 50% ngay"} if c["so"] == 2 or lan > 1 else c for c in kq["cau"]]}
     d = den_ke_hoach(web, tmp)
     assert q.dem["loi"] == 5 and not any(c.get("canh_bao") for c in d["canh"])
-    assert all(re.findall(r'"so": (\d+)', x["messages"][1]["content"]) == ["2"] for x in [h for h in q.hoi if "cau" in h["format"]["properties"]][-4:])
+    assert all(re.findall(r'"so": (\d+)', x["messages"][1]["content"]) == ["1"] and "ban_cu" in x["messages"][1]["content"] for x in [h for h in q.hoi if "cau" in h["format"]["properties"]][-4:])
 
 
 def test_giu_ban_tot_nhat(monkeypatch):
@@ -1360,7 +1362,8 @@ def test_model_viet_hong(monkeypatch, tmp_path, viet_moi, loi, bo_luon):
     may.viet_qwen("a", "b", {})
     assert goi[2:] == ([""] if bo_luon else [VIET, ""])
     may.viet_qwen("a", "b", {})
-    assert goi[-2:] != [VIET, ""] and may.viet_hong()  # sai hai câu thì thôi dùng
+    may.viet_qwen("a", "b", {})
+    assert goi[-2:] != [VIET, ""] and may.viet_hong()  # sai ba câu liền thì thôi dùng
     monkeypatch.setattr(may, "ollama_chay", lambda: False)
     may._viet_hong.clear()
     with pytest.raises(may.LoiStudio):  # Ollama tắt thì phải báo, không đổi model
@@ -1475,7 +1478,7 @@ def test_canh_dai_loi_ngan_thi_viet_noi_them(monkeypatch):
     monkeypatch.setattr(ke_hoach, "viet_loi", lambda *a: {1: x})
     kho, xin = iter("t" + chr(97 + i % 26) + chr(97 + i // 26) for i in range(500)), []
 
-    def viet_qwen(he, cau, khuon, kiem, dung):
+    def viet_qwen(he, cau, khuon, kiem, dung, **k):
         n = int(re.search(r"khoảng (\d+) tiếng", cau)[1])
         xin.append(n)
         with pytest.raises(ValueError):

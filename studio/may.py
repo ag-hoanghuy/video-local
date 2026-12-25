@@ -57,7 +57,7 @@ def model_qwen() -> str:
 
 VIET = {"35b": "qwen3.6:35b-a3b"}  # model lớn, chọn được cho việc viết và việc xem hình; hỏng thì về model_qwen()
 _viet_hong: list[str] = []  # lý do model viết không dùng được trong lần chạy này; có lý do nghĩa là đã về model_qwen()
-_viet_sai: list[str] = []  # các câu model viết trả lời chưa đạt; hai câu thì thôi dùng, vì mỗi lần đổi model mất cả phút
+_viet_sai: list[str] = []  # các câu liền nhau model viết trả lời chưa đạt; ba câu thì thôi dùng
 _xem_hong: list[str] = []  # như trên, cho model xem hình
 _xem_sai: list[str] = []
 
@@ -292,8 +292,9 @@ def nho_cau_tra_loi(file: Path):
 
 
 def viet_qwen(he_thong: str, cau: str, khuon: dict, *a, **k) -> dict:
-    """Như hoi_qwen nhưng dùng model viết. Model đó hỏng (thiếu RAM, chỉ suy nghĩ, trả lời sai khuôn) thì model_qwen() viết thay."""
-    return _hoi_lon(model_viet(), _viet_hong, _viet_sai, he_thong, cau, khuon, *a, **k)
+    """Như hoi_qwen nhưng dùng model viết. Câu nào model đó trả lời sai thì model_qwen() viết thay đúng câu đó;
+    model không chạy được, hoặc sai ba câu liền, thì model_qwen() viết hết phần còn lại."""
+    return _hoi_lon(model_viet(), _viet_hong, _viet_sai, he_thong, cau, khuon, *a, nguong=3, **k)
 
 
 def xem_qwen(he_thong: str, cau: str, khuon: dict, *a, **k) -> dict:
@@ -301,17 +302,23 @@ def xem_qwen(he_thong: str, cau: str, khuon: dict, *a, **k) -> dict:
     return _hoi_lon(model_xem(), _xem_hong, _xem_sai, he_thong, cau, khuon, *a, **k)
 
 
-def _hoi_lon(ten: str, hong: list[str], sai: list[str], he_thong: str, cau: str, khuon: dict, *a, **k) -> dict:
+def _hoi_lon(ten: str, hong: list[str], sai: list[str], he_thong: str, cau: str, khuon: dict, *a, nguong: int = 2, tu_lo: bool = False, **k) -> dict:
+    """`nguong`: số câu trả lời sai thì thôi dùng model này. `tu_lo`: trả lời sai thì ném QwenHong cho người gọi tự xử, không đổi model."""
     if ten == model_qwen():
         return hoi_qwen(he_thong, cau, khuon, *a, **k)
     try:  # vài bản Ollama bỏ qua `format` khi tắt suy nghĩ, nên nhắc khuôn trong lời
-        return hoi_qwen(f"{he_thong}\nTrả đúng một JSON theo khuôn: {json.dumps(khuon, ensure_ascii=False)}", cau, khuon, *a, model=ten, **k)
+        d = hoi_qwen(f"{he_thong}\nTrả đúng một JSON theo khuôn: {json.dumps(khuon, ensure_ascii=False)}", cau, khuon, *a, model=ten, **k)
+        if nguong > 2:
+            sai.clear()  # vẫn trả lời được: chỉ tính các lần sai liền nhau
+        return d
     except LoiStudio as exc:
         if not ollama_chay():
             raise
         if isinstance(exc, QwenHong):
+            if tu_lo:
+                raise
             sai.append(str(exc))
-        if len(sai) != 1 or not isinstance(exc, QwenHong):
+        if len(sai) >= nguong or not isinstance(exc, QwenHong):
             hong.append(f"{ten} lỗi: {str(exc)[:160]}")
     nha_ollama()
     return hoi_qwen(he_thong, cau, khuon, *a, **k)

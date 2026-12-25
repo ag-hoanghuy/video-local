@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 from studio import mau_dung, may
-from studio.ke_hoach import CHUOI, HE_THONG, SO_NGUYEN, khuon, so_la, tu, tu_la
+from studio.ke_hoach import CHUOI, HE_THONG, SO_NGUYEN, khuon, nguon_canh, so_la, tu, tu_la
 
 MOI_LAN = 5  # số cảnh mỗi lần hỏi
 NGHIEM = 2  # hai lần đầu còn mục sai thì bắt sửa, lần thứ ba thì bỏ mẫu của cảnh sai
@@ -36,7 +36,7 @@ def loi(ten: str, muc: list[dict], c: dict, da: dict) -> str:
         return f"lệnh \"{la[:40]}\" không có trong yêu cầu" if la else ""
     if so_la(chu, f"{biet} . {c.get('loi', '')}"):
         return "có số không nằm trong lời đọc"
-    la = tu_la(chu, f"{c.get('loi', '')} {c.get('y', '')} {c.get('tieu_de', '')} {' '.join(c.get('dong') or [])} {biet}")
+    la = tu_la(chu, f"{c.get('loi', '')} {c.get('tieu_de', '')} {' '.join(c.get('dong') or [])} {nguon_canh(da, c, biet) if any(x is c or x.get('so') == c.get('so') for x in da.get('canh', [])) else biet}")
     return f"chữ không có trong lời đọc: {', '.join(la[:5])}" if len(la) > len(tu(chu)) / 5 else ""
 
 

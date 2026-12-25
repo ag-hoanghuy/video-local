@@ -55,8 +55,9 @@ dialog::backdrop{background:#0006}#hoiLai p{margin:12px 0 20px}dialog>.hang{just
 .cg ul{position:absolute;z-index:5;left:0;right:0;top:calc(100% + 6px);margin:0;padding:6px;list-style:none;max-height:300px;overflow:auto;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px #0003}
 .cg li{padding:10px 12px;border-radius:8px;cursor:pointer}.cg li.tro{background:color-mix(in srgb,var(--tea) 16%,transparent)}.cg li[aria-selected=true]{font-weight:600}
 .hieu{border:1px solid var(--line);border-radius:12px;padding:12px 16px;display:grid;gap:10px}.hieu>.hang{flex-wrap:nowrap}.hieu #suachot{width:auto;margin-left:auto}.hieu .sua{padding:0}.sua input[type=text]{color:var(--ink);font-size:16px}.sua label.ngang{display:flex;align-items:center;gap:8px}
+.loi ol{list-style:none;margin:0;padding:0}.loi li{display:grid;grid-template-columns:110px 1fr 100px;gap:6px 14px;align-items:start;padding:12px 0;border-top:1px solid var(--line)}.loi li>span{padding-top:10px}.loi li>div{display:grid;gap:4px}.loi textarea{min-height:48px;field-sizing:content}.loi li button{padding:0 8px}.loi li.doc{box-shadow:-3px 0 var(--tea)}
 .the{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:10px;padding-left:12px;font-size:14px}.the button{border:0;padding:0 12px;min-height:40px;background:none}
-@media(max-width:640px){.ds>li{grid-template-columns:20px 52px 1fr}.ds img{width:52px;height:52px}.ds select{grid-column:2/-1}.sua{padding-left:0}.sua.co{grid-template-columns:1fr}.can .hang{flex-wrap:wrap}.can .hang>span{flex:1 0 100%}.tren{grid-template-columns:80px 1fr}.sc,.sc.ngang{grid-template-columns:1fr}.day{margin-left:0;width:100%}#nha .day{margin-left:auto;width:auto}}
+@media(max-width:640px){.loi li{grid-template-columns:1fr 100px}.loi li>span{padding:10px 0 0}.loi li>div{grid-row:2;grid-column:1/-1}.hieu.loi>.hang{flex-wrap:wrap}.ds>li{grid-template-columns:20px 52px 1fr}.ds img{width:52px;height:52px}.ds select{grid-column:2/-1}.sua{padding-left:0}.sua.co{grid-template-columns:1fr}.can .hang{flex-wrap:wrap}.can .hang>span{flex:1 0 100%}.tren{grid-template-columns:80px 1fr}.sc,.sc.ngang{grid-template-columns:1fr}.day{margin-left:0;width:100%}#nha .day{margin-left:auto;width:auto}}
 @media(prefers-reduced-motion:reduce){.thanh.cho i{animation:none}}
 </style>
 </head>
@@ -122,7 +123,7 @@ function ve(){
  if(nhan){choVe=true;return}if(buoc!=2)V.pause();if(buoc!=3)W.pause(); for(const i of[1,2,3])$('b'+i).hidden=i!=buoc;
  bao();if(buoc==1)ve1();
  // chỉ vẽ lại khi dữ liệu đổi, để không mất chữ đang gõ và video đang xem
- const k=JSON.stringify([buoc,d&&{...d,buoc:0,tien:0,dang_lam:0,luc:0},[...mo],soC,dangRut,cuLoi,dangNghe,moC,may,cd.tu_dong,xemMoi,kh,mauDs.length]);if(k==ve_)return;ve_=k;
+ const k=JSON.stringify([buoc,d&&{...d,buoc:0,tien:0,dang_lam:0,luc:0},[...mo],soC,dangRut,cuLoi,dangNghe,cauNghe,moC,may,cd.tu_dong,xemMoi,kh,mauDs.length]);if(k==ve_)return;ve_=k;
  if(d&&buoc==2)ve2();if(d&&buoc==3)ve3()}
 // "Cảnh 5, 7" trong câu báo: bấm vào số là mở đúng cảnh đó
 const soCanh=t=>buoc==3&&d?.canh.length?e(t).replace(/(cảnh )(\d+(?:(?:, | đến )\d+)*)/gi,(_,a,b)=>a+b.replace(/\d+/g,n=>`<button class="lk" data-xc="${n}">${n}</button>`)):e(t);
@@ -188,16 +189,23 @@ function ve2(){const dangPhat=!V.paused;const k=d.dang_chay?'disabled':'',co=Obj
 <div class="hang"><label><input type="checkbox" id="pc" ${d.giu_phong_cach?'checked':''} ${k}>Giữ phong cách</label><label><input type="checkbox" id="cd" ${d.giu_chuyen_dong?'checked':''} ${k}>Giữ chuyển động</label>${kh.ten||kh.dong_duoi||kh.nguoi||d.khung?`<label><input type="checkbox" id="kk" ${d.khung?'checked':''} ${k}>Khung kênh</label>`:''}
 <div class="hang"><div class="cg"><input type="text" id="gi" role="combobox" aria-label="Giọng đọc" aria-expanded="false" aria-controls="dsg" autocomplete="off" placeholder="${e(tg(d.giong))}" ${k}><ul id="dsg" role="listbox" hidden></ul></div><button id="nghe" ${d.giong=='khong'?'hidden':''}>${am?'Dừng nghe':'Nghe thử'}</button></div></div>
 ${co?'':canMau()}<div class="hang"><button id="ta" ${k}>Thêm ảnh</button>${d.anh_tai_len.map(a=>`<span class="the">${e(a)}<button data-xa="${e(a)}" aria-label="Bỏ ${e(a)}" ${k}>✕</button></span>`).join('')}<button id="lap" class="day ${co?'':'chinh'}" ${k}>${co?'Lập lại kế hoạch':'Lập kế hoạch'}</button></div>
-${co?`${hieu(k)}${canTai()}${d.da_tim?'':`<div><button id="tim" ${k}>Tìm cảnh cần ảnh thật</button></div>`}<ol class="ds">${d.canh.map(c=>canh(c,k)).join('')}</ol><div class="hang"><button id="tao" class="chinh day" ${k}>Tạo video</button></div>`:''}${cd.tu_dong?`<p class="mo">${co?'Tự động đang bật: xem lại lời đọc, bấm Tạo video là máy làm đến khi ra video.':'Tự động đang bật: viết xong lời đọc máy dừng cho bạn duyệt.'}</p>`:''}`;
+${co?`${hieu(k)}${duyetLoi(k)}${canTai()}${d.da_tim?'':`<div><button id="tim" ${k}>Tìm cảnh cần ảnh thật</button></div>`}<ol class="ds">${d.canh.map(c=>canh(c,k)).join('')}</ol><div class="hang"><button id="tao" class="chinh day" ${k}>Tạo video</button></div>`:''}${cd.tu_dong?`<p class="mo">${co?'Tự động đang bật: xem lại lời đọc, bấm Tạo video là máy làm đến khi ra video.':'Tự động đang bật: viết xong lời đọc máy dừng cho bạn duyệt.'}</p>`:''}`;
  gan(dangPhat);if($('kk'))$('kk').onchange=ev=>{nho();lam(DA('/khung'),'PATCH',{khung:ev.target.checked})};if($('tim'))$('tim').onclick=()=>{nho();lam(DA('/tim-anh'),'POST')};
  const g=()=>({yeu_cau:$('yc').value,giong:d.giong,giu_phong_cach:$('pc').checked,giu_chuyen_dong:$('cd').checked});
  const nho=()=>{const{giong,...x}=g();nhap=x;Object.assign(d,x)};for(const i of['yc','pc','cd'])$(i).oninput=nho;
  oGiong(t=>{nho();delete nhap.giong;lam(DA('/giong'),'PATCH',{giong:t})});if(!G)layG().then(()=>{if(G&&$('gi'))$('gi').placeholder=tg(d.giong)});
  $('lap').onclick=()=>{if(co&&!confirm('Kế hoạch và clip đã làm sẽ bị thay. Tiếp tục?'))return;lam(DA('/ke-hoach'),'POST',g())};
- if($('suachot'))$('suachot').onclick=()=>{moC=!moC;ve()};if($('vietlai'))$('vietlai').onclick=()=>{if(confirm('Kế hoạch và clip đã làm sẽ bị thay. Tiếp tục?'))lam(DA('/ke-hoach'),'POST',{...g(),giu_chot:true})};$('ta').onclick=()=>{nho();$('fa').click()};
- if($('tao'))$('tao').onclick=()=>lam(DA('/tao'),'POST',null,3)}
+ if($('suachot'))$('suachot').onclick=()=>{moC=!moC;ve()};for(const i of['vietlai','vietLoi'])if($(i))$(i).onclick=()=>{if(confirm('Lời đọc, hình và clip đã làm sẽ bị thay. Tiếp tục?')){tatNghe();lam(DA('/ke-hoach'),'POST',{...g(),giu_chot:true})}};if($('ngheBai'))$('ngheBai').onclick=()=>dangNghe?tatNghe():ngheCau(cacCau().find(x=>x.loi)?.so,true);$('ta').onclick=()=>{nho();$('fa').click()};
+ for(const i of['tao','duyetTao'])if($(i))$(i).onclick=()=>{tatNghe();lam(DA('/tao'),'POST',null,3)}}
 const canMau=()=>{const s=d.canh.filter(c=>c.can_tai).map(c=>c.so);return s.length?`<p>Video mẫu có ảnh hoặc clip thật ở cảnh ${s.join(', ')}. Lập kế hoạch xong máy sẽ ghi rõ bạn cần tải gì.</p>`:''};
 const muc=c=>(c.dung?.muc||[]).map(m=>m.chu+(m.phu?' | '+m.phu:'')).join('\n');
+// khung duyệt lời: cả bài nằm một chỗ, nghe và sửa thẳng tại đây
+const cacCau=()=>[...new Map(d.canh.map(c=>[c.cau.so,c.cau])).values()];
+const loiSai=x=>(d.canh.find(c=>c.so==x.so)?.canh_bao||'').match(/^Xem lại lời: (.*?)(?:; Xem lại: |$)/)?.[1]||'';
+function duyetLoi(k){const ds=cacCau(),tat=d.giong=='khong',sai=ds.filter(loiSai).length;
+ return `<div class="hieu loi"><div class="hang"><span><b>Lời đọc</b><br><span class="mo">${ds.length} câu${sai?`, <span class="do">${sai} câu cần xem lại</span>`:''}. Sửa thẳng vào ô, máy tự lưu.</span></span>${tat?'':`<button class="day" id="ngheBai" ${ds.some(x=>x.loi)&&!k&&dangNghe!=1?'':'disabled'}>${dangNghe==2?'Dừng nghe':'Nghe cả bài'}</button>`}</div>
+<ol>${ds.map((x,i)=>{const l=doDai(x,x.loi),w=loiSai(x),a=x.canh,doc=dangNghe&&cauNghe==x.so;return `<li class="${doc?'doc':''}"><span class="mo">Câu ${i+1}, cảnh ${a[0]}${a.length>1?' đến '+a.at(-1):''}</span><div><textarea rows="2" data-so="${x.so}" data-f="loi" data-dl="${x.so}" aria-label="Lời câu ${i+1}" ${k}>${e(x.loi)}</textarea><p class="mo ${l[1]?'do':''}">${e(l[0])}</p>${w?`<p class="mo do">${e(w)}</p>`:''}</div>${tat?'':`<button data-ng="${x.so}" aria-label="${doc&&dangNghe==2?'Dừng':'Nghe'} câu ${i+1}" ${k||!x.loi||dangNghe==1?'disabled':''}>${doc?dangNghe==1?'Đang đọc':'Dừng':'Nghe'}</button>`}</li>`}).join('')}</ol>
+<div class="hang"><button id="vietLoi" ${k}>Viết lại lời</button><button id="duyetTao" class="chinh day" ${k}>Duyệt lời, tạo video</button></div></div>`}
 const tenLoi=c=>{const x=c.cau.canh;return x.length>1?`Lời đọc (một câu chạy qua cảnh ${x[0]} đến ${x.at(-1)})`:'Lời đọc'};
 function that(c,gon){const k=khoaCanh(c),n=c.that_ds.length,x=c.dung||{},code=c.cong_cu=='code',ten=mauDs.find(m=>m.id==x.mau)?.ten;
  const hop=mauDs.filter(m=>m.anh.includes(n)),chon=x.tay?x.mau:'',chu=n?x.mau=='so_sanh'&&n==2:mauDs.find(m=>m.id==x.mau)?.anh.includes(0);
@@ -289,16 +297,20 @@ ${d.co_video&&!k?`<div class="hang" style="justify-content:center"><a class="nut
  };
  g('cc',()=>lam(DA('/capcut'),'POST'))}
 let amCau=null;
-async function ngheCau(so){if(amCau){amCau.pause();amCau=null;dangNghe=0;ve();return}
- W.pause();dangNghe=1;ve();loi='';const ma=d.ma;
- try{await hang;const r=await fetch('/api/'+DA(`/canh/${so}/nghe`));if(!r.ok)throw Error((await r.json()).loi);const a=new Audio(URL.createObjectURL(await r.blob()));if(d?.ma!=ma)return;
+let cauNghe=0;
+function tatNghe(){amCau?.pause();amCau=null;if(dangNghe){dangNghe=0;cauNghe=0;ve()}}
+/** Nghe một câu; caBai: xong câu này đọc tiếp câu sau. */
+async function ngheCau(so,caBai=false){if(amCau)return tatNghe();
+ W.pause();V.pause();am?.pause?.();dangNghe=1;cauNghe=so;ve();loi='';const ma=d.ma;
+ try{await hang;const r=await fetch('/api/'+DA(`/canh/${so}/nghe`));if(!r.ok)throw Error((await r.json()).loi);const a=new Audio(URL.createObjectURL(await r.blob()));if(d?.ma!=ma||cauNghe!=so||dangNghe!=1){if(cauNghe==so)dangNghe=cauNghe=0;return}
   for(const c of d.canh)if(c.cau.so==so)c.cau.noi=+r.headers.get('X-Noi');
-  amCau=a;a.onended=()=>{amCau=null;dangNghe=0;ve()};dangNghe=2;await a.play()}catch(x){amCau=null;dangNghe=0;loi=x.message}ve()}
+  amCau=a;a.onended=()=>{amCau=null;dangNghe=0;cauNghe=0;const ds=caBai?cacCau():[],n=ds.slice(ds.findIndex(x=>x.so==so)+1).find(x=>x.loi);if(caBai&&n)ngheCau(n.so,true);else ve()};dangNghe=2;ve();await a.play()}catch(x){if(cauNghe!=so)return;amCau=null;dangNghe=0;cauNghe=0;loi=x.message}ve()}
+document.addEventListener('input',ev=>{const t=ev.target,x=t.dataset?.dl&&cacCau().find(x=>x.so==t.dataset.dl);if(!x)return;const l=doDai(x,t.value),p=t.nextElementSibling;p.textContent=l[0];p.className='mo '+(l[1]?'do':'')});
 document.addEventListener('click',ev=>{const t=ev.target.closest('button,video');if(!t)return;const s=t.dataset;
  if('nha' in s)location.hash='';else if('cd' in s)moCaiDat();else if('moi' in s)location.hash='moi';else if(s.da)location.hash=s.da;
  else if(s.nb){t.disabled=true;loi='';goi(`du-an/${s.nb}/nhan-ban`,'POST').catch(x=>{loi=x.message;cu=''}).then(()=>{ve();ve0()})}
  else if(s.xd){if(confirm(`Xóa hẳn dự án "${s.ten}"? Clip và video của dự án sẽ mất, không lấy lại được.`)){loi='';goi('du-an/'+s.xd,'DELETE').catch(x=>loi=x.message).then(()=>{ve();ve0()})}}
- else if(s.b){buoc=+s.b;V.pause();ve()} else if(s.mo){const so=+s.mo,dong=mo.has(so);mo.clear();V.pause();xemMoi=false;if(!dong){mo.add(so);phat(d.canh.find(c=>c.so==so),false)}ve()}
+ else if(s.b){buoc=+s.b;V.pause();tatNghe();ve()}else if(s.ng)ngheCau(+s.ng);else if(s.mo){const so=+s.mo,dong=mo.has(so);mo.clear();V.pause();xemMoi=false;if(!dong){mo.add(so);phat(d.canh.find(c=>c.so==so),false)}ve()}
  else if(s.vm){xemMoi=s.vm=='1';phat(d.canh.find(c=>mo.has(c.so)),xemMoi);ve()}
  else if(s.that){soThat=+s.that;$('ft').click()}else if(s.kc)lam(DA(`/canh/${s.kc}/can`),'PATCH',{can:false});else if(s.bt)lam(DA(`/canh/${s.so}/that?ten=`+encodeURIComponent(s.bt)),'DELETE')
  else if(s.xa&&!d){anhMoi=anhMoi.filter(f=>f.name!=s.xa);ve()}else if(s.xa)lam(DA('/anh?ten='+encodeURIComponent(s.xa)),'DELETE');

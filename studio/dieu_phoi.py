@@ -9,6 +9,7 @@ import copy
 import json
 import os
 import queue
+import re
 import shutil
 import threading
 import time
@@ -267,6 +268,7 @@ def xem_anh_gui(d: DuAn) -> None:
 
 VIET_THAY = "Kịch bản viết bằng"
 THIEU_Y = "Yêu cầu chưa đủ thông tin"
+BAO_NHIEU = 8  # số dòng báo kịch bản chưa đạt, nhiều hơn thì rối
 
 
 def loi_goc(d: DuAn) -> list[dict]:
@@ -648,9 +650,18 @@ def tao_luot(d: DuAn, cho: list[int]) -> None:
     tam = [str(c["so"]) for c in d.da["canh"] if c.get("tu_nhan")]
     if tam:
         d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(tam)} làm mãi chưa đúng hẳn, máy dùng tạm bản tốt nhất. Chưa ưng thì chọn Làm lại."])
-    loi_van = [str(c["so"]) for c in d.da["canh"] if c.get("canh_bao")]
-    if loi_van and cai_dat.doc()["tu_dong"]:
-        d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(loi_van)}: kịch bản sửa nhiều lần chưa đạt, xem lại ở bước Sáng tạo."])
+    if cai_dat.doc()["tu_dong"]:
+        d.luu(chu_y=[*d.da["chu_y"], *kich_ban_chua_dat(d.da["canh"])])
+
+
+def kich_ban_chua_dat(canh: list[dict]) -> list[str]:
+    """Mỗi lý do một dòng kèm số cảnh, để biết cảnh nào cần sửa gì."""
+    ly_do: dict[str, list[str]] = {}
+    for c in canh:
+        for x in filter(None, re.split(r"(?:; |^)Xem lại(?: lời)?: ", c.get("canh_bao", ""))):
+            ly_do.setdefault(x, []).append(str(c["so"]))
+    ds = [f"Cảnh {', '.join(so)}: {x}." for x, so in ly_do.items()]
+    return ds[:BAO_NHIEU] + ([f"Còn {len(ds) - BAO_NHIEU} chỗ nữa, xem chữ đỏ ở bước Sáng tạo."] if len(ds) > BAO_NHIEU else [])
 
 
 def thu(d: DuAn, c: dict, viec) -> None:
