@@ -5,6 +5,7 @@ Tải kho nhạc: python -m studio.nhac
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import subprocess
@@ -31,7 +32,7 @@ SO_GOI_Y = 3
 TU_KHOA = {"Công nghệ, sôi động": "công nghệ|phần mềm|ứng dụng|lập trình|code|github|máy tính|điện thoại|sạc|pin|laptop|robot|điện tử",
            "Sang, thư giãn": "cao cấp|sang trọng|cà phê|coffee|nhà hàng|khách sạn|nội thất|nước hoa|spa|trang sức|thời trang|mỹ phẩm|du lịch",
            "Nhẹ nhàng": "cảm động|nhẹ nhàng|gia đình|sức khỏe|chăm sóc|mẹ|ấm áp|câu chuyện|kỷ niệm|đám cưới"}
-_khoa = threading.Lock()
+_khoa, _khoa_thu = threading.Lock(), threading.Lock()
 _tai = {"dang_tai": False, "xong": 0, "tong": 0, "loi": ""}
 
 
@@ -216,7 +217,7 @@ def doan_loi(cau: list[dict]) -> list[tuple[float, float]]:
     return [(a, b) for a, b in ra]
 
 
-def ghep(video: Path, bai: Path, cau: list[dict], dai: float, to: str, ra: Path, rieng: Path) -> None:
+def ghep(video: Path, bai: Path, cau: list[dict], dai: float, to: str, ra: Path, rieng: Path | None = None) -> None:
     """Thêm nhạc vào `video`, ghi ra `ra`. `rieng`: chỉ nhạc, không nhỏ theo lời, để chỉnh tay trong CapCut."""
     goc = ra.with_name("nhac.tam.wav")
     try:
@@ -228,7 +229,8 @@ def ghep(video: Path, bai: Path, cau: list[dict], dai: float, to: str, ra: Path,
         tang = min(20.0, (KHONG_LOI if giong is None else giong - DUOI_LOI) + TO.get(to, 0.0) - nhac)
         cuoi = min(2.0, dai / 4)
         nen = f"volume={tang:.2f}dB,afade=t=in:d=0.3,afade=t=out:st={dai - cuoi:.3f}:d={cuoi:.3f}"
-        may.ffmpeg("-i", goc, "-af", nen + ",alimiter=limit=0.95:level=false", "-c:a", "aac", "-b:a", "192k", rieng)
+        if rieng:
+            may.ffmpeg("-i", goc, "-af", nen + ",alimiter=limit=0.95:level=false", "-c:a", "aac", "-b:a", "192k", rieng)
         if giong is None:
             may.ffmpeg("-i", video, "-i", goc, "-filter_complex", f"[1:a]{nen},alimiter=limit=0.95:level=false[a]", "-map", "0:v", "-map", "[a]",
                        "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-t", f"{dai:.3f}", "-movflags", "+faststart", ra)
@@ -241,6 +243,73 @@ def ghep(video: Path, bai: Path, cau: list[dict], dai: float, to: str, ra: Path,
                    "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-t", f"{dai:.3f}", "-movflags", "+faststart", ra)
     finally:
         goc.unlink(missing_ok=True)
+
+
+
+# ------------------------------------------------------------------ nghe thử cùng video, chưa xuất bản mới
+def tep_loi(ban: Path) -> Path:
+    """Tiếng lời đọc chưa có nhạc của một bản xuất có nhạc."""
+    return ban.with_suffix(".loi.m4a")
+
+
+def do_loi(p: Path, dai: float) -> list[dict]:
+    """Chỗ nào có lời, đo từ tiếng của bản xuất cũ chưa ghi mốc câu đọc."""
+    r = subprocess.run(["ffmpeg", "-hide_banner", "-nostats", "-i", str(p), "-vn", "-af", "silencedetect=noise=-45dB:d=0.3", "-f", "null", "-"], capture_output=True,
+                       text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, creationflags=may.KHONG_CUA_SO)
+    if "Audio:" not in r.stderr:
+        return []
+    ra, dau = [], 0.0
+    for kieu, so in re.findall(r"silence_(start|end): (-?[\d.]+)", r.stderr) + [("start", str(dai))]:
+        if kieu == "end":
+            dau = float(so)
+        elif dau is not None:
+            if float(so) - dau > 0.05:
+                ra.append({"start": dau, "dai": float(so) - dau})
+            dau = None
+    return ra
+
+
+def nghe_thu(d, ban: str) -> Path:
+    """Video của bản `ban` với nhạc đang chọn, ghép đúng cách lúc xuất. Giữ lại một file, chọn lại bài cũ thì khỏi ghép lại."""
+    if ban not in d.ban_xuat():
+        raise LoiStudio("Không thấy bản này. Tải lại trang.")
+    goc, chon = d.goc / "xuat" / ban, d.da.get("nhac") or {}
+    ma, to = chon.get("bai", ""), chon.get("to", "vua")
+    bai, moc, loi = tep(ma) if ma else None, d.da.get("moc_ban", {}).get(ban), tep_loi(goc)
+    co_nhac = ban in d.da.get("nhac_ban", {})
+    if co_nhac and moc is None:
+        raise LoiStudio("Bản này xuất trước khi có phần nghe thử nên nhạc cũ còn dính trong tiếng. Bấm Xuất bản mới một lần, từ bản đó là nghe thử được.")
+    khoa = hashlib.sha1(repr([ban, goc.stat().st_mtime_ns, ma, to, bai and bai.stat().st_mtime_ns]).encode()).hexdigest()[:12]
+    ra = goc.parent / "nghe_thu" / f"{khoa}.mp4"
+    with _khoa_thu:
+        if ra.is_file():
+            return ra
+        ra.parent.mkdir(exist_ok=True)
+        for p in ra.parent.iterdir():
+            try:
+                p.unlink()
+            except OSError:  # trình duyệt còn đang mở, lần sau xóa
+                pass
+        sach, tam = ra.with_name("sach.tam.mp4"), ra.with_name("ra.tam.mp4")
+        try:
+            if not co_nhac:
+                nguon = goc
+            else:  # thay tiếng có nhạc cũ bằng tiếng chỉ có lời
+                nguon = sach
+                them = ["-i", loi, "-map", "0:v", "-map", "1:a"] if loi.is_file() else ["-map", "0:v"]
+                may.ffmpeg("-i", goc, *them, "-c", "copy", "-movflags", "+faststart", sach)
+            if bai:
+                dai = may.thong_tin(goc)["dai"]
+                ghep(nguon, bai, do_loi(nguon, dai) if moc is None else [{"start": a, "dai": b} for a, b in moc], dai, to, tam)
+                tam.replace(ra)
+            elif co_nhac:
+                sach.replace(ra)
+            else:
+                return goc
+        finally:
+            for p in (sach, tam):
+                p.unlink(missing_ok=True)
+    return ra
 
 
 if __name__ == "__main__":

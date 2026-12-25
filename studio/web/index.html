@@ -124,7 +124,7 @@ function ve(){
  if(nhan){choVe=true;return}if(buoc!=2)V.pause();if(buoc!=3){W.pause();tatNhac()} for(const i of[1,2,3])$('b'+i).hidden=i!=buoc;
  bao();if(buoc==1)ve1();
  // chỉ vẽ lại khi dữ liệu đổi, để không mất chữ đang gõ và video đang xem
- const k=JSON.stringify([buoc,d&&{...d,buoc:0,tien:0,dang_lam:0,luc:0},[...mo],soC,dangRut,cuLoi,dangNghe,cauNghe,dangViet,moC,may,cd.tu_dong,xemMoi,NH,nNghe,daChep,kh,mauDs.length]);if(k==ve_)return;ve_=k;
+ const k=JSON.stringify([buoc,d&&{...d,buoc:0,tien:0,dang_lam:0,luc:0},[...mo],soC,dangRut,cuLoi,dangNghe,cauNghe,dangViet,moC,may,cd.tu_dong,xemMoi,NH,nNghe,daChep,dangThu,kh,mauDs.length]);if(k==ve_)return;ve_=k;
  if(d&&buoc==2)ve2();if(d&&buoc==3)ve3()}
 // "Cảnh 5, 7" trong câu báo: bấm vào số là mở đúng cảnh đó
 const soCanh=t=>buoc==3&&d?.canh.length?e(t).replace(/(cảnh )(\d+(?:(?:, | đến )\d+)*)/gi,(_,a,b)=>a+b.replace(/\d+/g,n=>`<button class="lk" data-xc="${n}">${n}</button>`)):e(t);
@@ -233,7 +233,7 @@ $('huyLai').onclick=()=>$('hoiLai').close();
 let soC=0,dangRut=false,cuLoi=null,dangNghe=0,moKieu=false,caVideo=false,doanW=null,nhan=false,choVe=false;
 const W=document.createElement('video');W.controls=true;W.playsInline=true;W.setAttribute('aria-label','Xem cảnh đang chọn');
 const dungW=()=>{if(W.paused)return;if(doanW&&W.currentTime>=doanW[1]-.03){W.pause();W.currentTime=Math.max(doanW[0],doanW[1]-.04)}else requestAnimationFrame(dungW)};
-W.onplay=()=>{if(amN){tatNhac();ve()}if(doanW&&(W.currentTime>=doanW[1]-.08||W.currentTime<doanW[0]-.3))W.currentTime=doanW[0];requestAnimationFrame(dungW)};
+W.onplay=()=>{if(caVideo&&!dangThu&&W.getAttribute('src')!=tepBan()){W.pause();phatCa();return}if(amN){tatNhac();ve()}if(doanW&&(W.currentTime>=doanW[1]-.08||W.currentTime<doanW[0]-.3))W.currentTime=doanW[0];requestAnimationFrame(dungW)};
 W.ontimeupdate=()=>{const c=caVideo&&!W.paused&&d?.canh.findLast(c=>c.tu<=W.currentTime+.02);document.querySelectorAll('.dc button').forEach(b=>b.classList.toggle('dang',!!c&&b.dataset.xc==c.so))};
 // đang nhấn chuột thì chờ thả ra mới vẽ lại: sửa chữ xong bấm nút ngay thì cú bấm không bị mất
 addEventListener('pointerdown',()=>nhan=true,true);for(const x of['pointerup','pointercancel','blur'])addEventListener(x,()=>{nhan=false;if(choVe){choVe=false;setTimeout(ve)}},true);
@@ -248,12 +248,23 @@ function tinhTrang(c){if(d.dang_chay)return c.xong?['Xong','']:['Đang chờ',''
  if(doDai(c.cau,c.cau.loi)[1])return['Lời dài','do'];if(daSua(c))return['Đã sửa',''];if(c.tu_nhan||c.hinh_xau||c.du_phong||c.canh_bao||c.chua_kiem)return['Xem lại',''];return c.co_clip?['Ổn','']:['Chưa làm','']}
 const lyDo=c=>[c.hong&&'Dựng bị lỗi: '+c.hong,(hong(c)||c.tu_nhan)&&'Máy chấm chưa đạt: '+c.chua_dat,c.hinh_xau&&'Hình vẽ mấy lần vẫn còn lỗi.',c.du_phong&&'Chưa vẽ được hình nên chỉ có chữ.',c.chua_kiem&&'Máy chưa kiểm được hình, bạn xem lại giúp.',c.canh_bao].filter(Boolean);
 /** Cảnh này đang có gì để xem: đoạn trong bản đã xuất (có tiếng), hoặc clip vừa làm lại mà bản đó chưa có */
-function nguon(c){const b=banXem();if(b&&!(c.clip_moi&&b==d.ban_xuat.at(-1)))return{u:T('xuat/'+b),doan:[c.tu,c.tu+c.giay]};
+function nguon(c){const b=banXem();if(b&&!(c.clip_moi&&b==d.ban_xuat.at(-1)))return{u:tepBan()||T('xuat/'+b),doan:[c.tu,c.tu+c.giay]};
  if(c.co_clip)return{u:T(`canh/${String(c.so).padStart(2,'0')}/clip.mp4`,'&c='+c.clip_luc),doan:null,ghi:b?`Hình mới, chưa có trong bản ${tenBan(b)}. Chưa ghép lời.`:'Chưa ghép lời.'};
  return c.co_anh?{anh:T(`canh/${String(c.so).padStart(2,'0')}/anh.png`)}:{}}
-function datW(x,tu,chay){const di=()=>{W.currentTime=tu;if(chay)W.play().catch(()=>{})};W.pause();if(W.getAttribute('src')!=x.u){W.src=x.u;W.onloadedmetadata=()=>{W.onloadedmetadata=null;di()}}else di()}
+function datW(x,tu,chay){const di=()=>{W.currentTime=tu;if(chay)W.play().catch(()=>{})};W.pause();W.onloadedmetadata=null;if(W.getAttribute('src')!=x.u)W.src=x.u;if(W.readyState)di();else W.onloadedmetadata=()=>{W.onloadedmetadata=null;di()}}
 function moCanh(so,chay){const c=d.canh.find(c=>c.so==so);if(!c)return;soC=c.so;caVideo=false;moKieu=false;const x=nguon(c);doanW=x.doan||null;if(x.u)datW(x,doanW?doanW[0]+.01:0,chay);else W.pause()}
-function phatCa(){const b=banXem();if(!b)return;if(caVideo&&!W.paused){W.pause();return}const tiep=caVideo&&W.currentTime<W.duration-.1?W.currentTime:0;caVideo=true;doanW=null;datW({u:T('xuat/'+b)},tiep,true)}
+let dangThu=false,thu={};
+const khoaThu=()=>JSON.stringify([d?.ma,d&&banXem(),d?.nhac?.bai||'',d?.nhac?.to,d?.ban]);
+/** Nhạc đang chọn có khác nhạc trong bản đang xem không; khác thì Phát cả video phải ghép tạm để nghe thử */
+function canThu(){const b=banXem(),n=d.nhac,g=d.nhac_ban?.[b];if(!b||!n||d.dang_chay)return false;if(n.bai&&!NH?.bai.some(x=>x.co&&x.id==n.bai))return false;
+ return(n.bai||'')!=(g?.bai||'')||!!n.bai&&n.to!=g.to}
+/** Đường dẫn bản đang xem; đã ghép tạm nhạc đang chọn thì là bản tạm đó, '' khi chưa ghép */
+const tepBan=()=>!canThu()?T('xuat/'+banXem()):thu.khoa==khoaThu()?thu.u:'';
+async function phatCa(){if(dangThu||!banXem())return;if(caVideo&&!W.paused){W.pause();return}
+ tatNhac();dangThu=true;await hang;let k=d&&khoaThu();
+ if(d&&!tepBan()){loi='';ve();try{const x=await goi(DA('/nhac/thu'),'POST',{ban:banXem()});if(d&&khoaThu()==k)thu={khoa:k,u:T(x.tep)}}catch(x){loi=x.message}}
+ dangThu=false;ve();const u=d&&buoc==3&&!nha&&khoaThu()==k&&tepBan();if(!u)return;
+ const tiep=caVideo&&W.currentTime<W.duration-.1?W.currentTime:0;caVideo=true;doanW=null;datW({u},tiep,true)}
 function tinBan(){const n=d.ban_xuat.length,b=banXem();if(d.dang_chay)return'';const xau=d.canh.filter(c=>hong(c)||loiDung(c)).map(c=>c.so);
  const nut=xau.length?`<button data-xc="${xau[0]}">Xem cảnh ${xau[0]}</button>`:'';
  if(n&&b!=d.ban_xuat.at(-1))return`<div class="tin"><p>Bạn đang xem bản ${tenBan(b)}. Mới nhất là bản ${n}.</p></div>`;
@@ -289,7 +300,7 @@ function ve3(){const k=d.dang_chay?'disabled':'';let c=d.canh.find(c=>c.so==soC)
  $('b3').dataset.so=c.so;$('b3').style.setProperty('--tl',`${d.rong}/${d.cao}`);
  $('b3').innerHTML=`${tinBan()}${canTai()}
 <div class="sc ${d.rong>d.cao?'ngang':''}"><div class="trai">${x.u?'<span data-w></span>':x.anh?`<img src="${x.anh}" alt="Ảnh cảnh ${c.so}">`:`<div class="trong">Cảnh này chưa có hình. Hình sẽ có sau khi xuất bản mới.</div>`}
-${x.ghi?`<p class="mo">${x.ghi}</p>`:''}<div class="hang"><button id="sPhat" ${x.u?'':'disabled'}>Phát cảnh này</button><button id="sPhatCa" ${banXem()?'':'disabled'}>Phát cả video</button></div>
+${x.ghi?`<p class="mo">${x.ghi}</p>`:''}<div class="hang"><button id="sPhat" ${x.u?'':'disabled'}>Phát cảnh này</button><button id="sPhatCa" ${banXem()&&!dangThu?'':'disabled'}>${dangThu?'Đang ghép nhạc...':'Phát cả video'}</button></div>${canThu()?`<p class="mo">Phát cả video để nghe thử ${d.nhac.bai?'nhạc vừa chọn':'khi không có nhạc'}. Ưng rồi thì bấm Xuất bản mới.</p>`:''}
 ${d.ban_xuat.length>1?`<select id="ban" aria-label="Bản xuất">${d.ban_xuat.map((b,i)=>`<option value="${b}" ${banXem()==b?'selected':''}>Bản ${i+1}${i==d.ban_xuat.length-1?' (mới nhất)':''}</option>`).join('')}</select>`:''}</div>
 <div>${suaCanh(c)}</div></div>
 <div class="dc">${d.canh.map(c=>{const[t,m]=tinhTrang(c),p=String(c.so).padStart(2,'0');return`<button data-xc="${c.so}" ${c.so==soC?'aria-current="true"':''} aria-label="Cảnh ${c.so}: ${t}">${c.co_clip?`<video src="${T(`canh/${p}/clip.mp4`,'&c='+c.clip_luc)}#t=0.5" muted preload="metadata"></video>`:c.co_anh?`<img src="${T(`canh/${p}/anh.png`)}" alt="">`:'<i></i>'}<span>${c.so}<br><span class="${m||'mo'}" style="font-size:13px">${t}</span></span></button>`}).join('')}</div>
@@ -313,7 +324,7 @@ ${d.co_video&&!k?`<div class="hang" style="justify-content:center"><a class="nut
    $('hoiLai').showModal()
  };
  g('cc',()=>lam(DA('/capcut'),'POST'));
- const cn=t=>lam(DA('/nhac'),'PATCH',t);if($('nBai'))$('nBai').onchange=ev=>{tatNhac();cn({bai:ev.target.value})};if($('nTo'))$('nTo').onchange=ev=>cn({to:ev.target.value});
+ const cn=t=>{if(caVideo)W.pause();return lam(DA('/nhac'),'PATCH',t)};if($('nBai'))$('nBai').onchange=ev=>{tatNhac();cn({bai:ev.target.value})};if($('nTo'))$('nTo').onchange=ev=>cn({to:ev.target.value});
  g('nThem',()=>$('fn').click());g('nTai',()=>goi('nhac/tai','POST').then(nhanNhac,x=>{loi=x.message;ve()}));
  g('nChep',async()=>{try{await navigator.clipboard.writeText($('nNguon').textContent);daChep=true;ve();setTimeout(()=>{daChep=false;ve()},2000)}catch{getSelection().selectAllChildren($('nNguon'))}});
  document.querySelectorAll('[data-nn]').forEach(b=>b.onclick=()=>ngheNhac(b.dataset.nn));document.querySelectorAll('[data-nc]').forEach(b=>b.onclick=()=>{const i=b.dataset.nc;cn({bai:i});if(nNghe!=i)ngheNhac(i)});

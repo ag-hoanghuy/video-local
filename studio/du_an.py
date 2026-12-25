@@ -63,7 +63,7 @@ class DuAn:
             raise LoiStudio("Không chép được dự án. Kiểm tra chỗ trống trên ổ đĩa.") from None
         d = DuAn(ma)
         tt, viec = (("ke_hoach", "lap") if d.da["chung"] else ("cho_yeu_cau", "phan_tich") if d.da["canh"] else ("dung", "phan_tich"))
-        d.luu(ma=ma, ten=f"{d.da['ten']} (bản sao)"[:80], luc=time.time(), trang_thai=tt, viec=viec, loi="", buoc="", chu_y=[], chua_xuat="", nhac_ban={})
+        d.luu(ma=ma, ten=f"{d.da['ten']} (bản sao)"[:80], luc=time.time(), trang_thai=tt, viec=viec, loi="", buoc="", chu_y=[], chua_xuat="", nhac_ban={}, moc_ban={})
         return d
 
     def xoa(self) -> None:

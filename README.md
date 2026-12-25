@@ -36,7 +36,7 @@ Bấm đúp `start-studio.bat`, trình duyệt tự mở. Bấm **Tạo dự án
 - Bấm Ctrl+C ở cửa sổ đen để tắt. Tắt giữa chừng thì mở lại, chọn dự án, bấm **Tiếp tục**.
 - Mỗi dự án nằm ở `out\studio\<mã>`. Lỗi thì xem `nhat_ky.txt` trong đó.
 - So FLUX với Qwen Image Edit trên cùng một cảnh: `capsule-cinema\.venv\Scripts\python.exe tools\so_sanh_ve.py <mã> <số cảnh>`.
-- **Nhạc nền** (bước Xuất bản): chọn trong 20 bài có sẵn hoặc thêm nhạc của bạn, rồi bấm **Xuất bản mới**. Nhạc tự nhỏ khi có lời, các cảnh giữ nguyên. Máy gợi ý 3 bài hợp nội dung, chế độ tự động dùng luôn bài đầu. Chưa có nhạc thì bấm **Tải kho nhạc** (130MB). Nhạc có sẵn của Kevin MacLeod (CC BY 4.0): khi đăng phải dán dòng ghi nguồn Studio đưa sẵn.
+- **Nhạc nền** (bước Xuất bản): chọn trong 20 bài có sẵn hoặc thêm nhạc của bạn, bấm **Phát cả video** để nghe thử, ưng thì bấm **Xuất bản mới**. Nhạc tự nhỏ khi có lời, các cảnh giữ nguyên. Máy gợi ý 3 bài hợp nội dung, chế độ tự động dùng luôn bài đầu. Chưa có nhạc thì bấm **Tải kho nhạc** (130MB). Nhạc có sẵn của Kevin MacLeod (CC BY 4.0): khi đăng phải dán dòng ghi nguồn Studio đưa sẵn.
 - Chưa có: khớp miệng, bắt chước động tác, quay web, 3D.
 
 Muốn tự gõ từng lệnh thì xem tiếp bên dưới.

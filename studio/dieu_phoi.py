@@ -842,6 +842,9 @@ def ghep(d: DuAn) -> None:
         make_voice.mix(cam, cau, tam, dai)
     else:
         shutil.copyfile(cam, tam)
+    loi = tm / "loi.tam.m4a"  # lời chưa có nhạc: để nghe thử bài khác mà không bị chồng nhạc cũ
+    if cau:
+        may.ffmpeg("-i", tam, "-vn", "-c:a", "copy", loi)
     bai = them_nhac(d, tam, cau, dai, tm / "capcut" / "nhac_nen.m4a")
     if bai and bai["nguon"]:
         (tm / "capcut" / "ghi_nguon_nhac.txt").write_text(bai["nguon"], encoding="utf-8-sig")
@@ -849,6 +852,9 @@ def ghep(d: DuAn) -> None:
         shutil.copyfile(tm / "video.mp4", tm / "ban_01.mp4")
     so = max((int(p.stem[4:]) for p in tm.glob("ban_*.mp4") if p.stem[4:].isdigit()), default=0) + 1
     shutil.copyfile(tam, tm / f"ban_{so:02d}.mp4")
+    if bai and cau:
+        loi.replace(nhac.tep_loi(tm / f"ban_{so:02d}.mp4"))
+    loi.unlink(missing_ok=True)
     tam.replace(tm / "video.mp4")
     may.ffmpeg("-ss", f"{min(1.5, dai / 2):.2f}", "-i", tm / "video.mp4", "-frames:v", "1", "-vf", "scale=-2:480", "-update", "1", tm / "bia.jpg")
     srt = "\n".join(f"{i}\n{gio_srt(a)} --> {gio_srt(b)}\n{chu}\n" for i, (a, b, chu) in enumerate(dong_srt(cau, tong), 1))
@@ -864,8 +870,10 @@ def ghep(d: DuAn) -> None:
     cam.unlink(missing_ok=True)
     for c in d.da["canh"]:
         c.pop("sua", None)
-    nhac_ban = {**d.da.get("nhac_ban", {}), f"ban_{so:02d}.mp4": {"ten": bai["ten"], "nguon": bai["nguon"]}} if bai else d.da.get("nhac_ban", {})
-    d.luu(ban=int(time.time()), chua_xuat="", nhac_ban=nhac_ban)
+    ten, nhac_ban = f"ban_{so:02d}.mp4", d.da.get("nhac_ban", {})
+    if bai:
+        nhac_ban = {**nhac_ban, ten: {"ten": bai["ten"], "nguon": bai["nguon"], "bai": bai["id"], "to": d.da["nhac"].get("to", "vua")}}
+    d.luu(ban=int(time.time()), chua_xuat="", nhac_ban=nhac_ban, moc_ban={**d.da.get("moc_ban", {}), ten: [[round(c["start"], 3), round(c["dai"], 3)] for c in cau]})
 
 
 def mo_thu_muc(p: Path) -> None:

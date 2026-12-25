@@ -53,6 +53,7 @@ def gon(d: DuAn) -> dict:
         it, nhieu = ke_hoach_.gioi_han(k, da["giong"] != "khong")
         x = {**{t: k.get(t) for t in ("so", "canh", "giay", "loi", "noi")}, "it": it, "nhieu": nhieu}
         cau.update({s: x for s in k["canh"]})
+    ds.pop("moc_ban", None)
     ds.pop("cau", None)  # đã nằm trong từng cảnh
     ds["canh"] = [{**{k: v for k, v in c.items() if k != "xem_that"}, "tu": round(that.bat_dau(d, c), 3), "that_ds": [p.name for p in that.cac(d, c)],
                    "thieu": c["so"] in thieu, "can_gi": that.can_gi(c) if c.get("can_tai") or c["so"] in thieu else "", "co_clip_rieng": bool(d.clip_rieng(c)), "co_clip": d.clip(c).is_file(),
@@ -344,6 +345,12 @@ async def chon_nhac(req):
         d.danh_dau()
     d.luu(nhac=moi)
     return gon(d)
+
+
+async def thu_nhac(req):
+    """Ghép tạm nhạc đang chọn vào bản đang xem để nghe trước, chưa thành bản mới."""
+    d, x = lay(req), await req.json()
+    return {"tep": (await run_in_threadpool(nhac.nghe_thu, d, str(x.get("ban", "")))).relative_to(d.goc).as_posix()}
 
 
 def lay_cho(req: Request) -> tuple[DuAn, dict]:
@@ -807,7 +814,7 @@ app = Starlette(routes=[
     _r("/api/cai-dat", xem_cai_dat, "GET"), _r("/api/cai-dat", sua_cai_dat, "PATCH"),
     _r("/api/giong", cac_giong, "GET"), Route("/api/giong/nghe", nghe_thu),
     _r("/api/nhac", cac_nhac, "GET"), _r("/api/nhac", them_nhac, "PUT"), _r("/api/nhac", bo_nhac, "DELETE"), _r("/api/nhac/tai", tai_nhac, "POST"),
-    Route("/api/nhac/nghe", nghe_nhac), _r(DA + "/nhac", chon_nhac, "PATCH"),
+    Route("/api/nhac/nghe", nghe_nhac), _r(DA + "/nhac", chon_nhac, "PATCH"), _r(DA + "/nhac/thu", thu_nhac, "POST"),
     _r(DA, doi_ten, "PATCH"), _r(DA, xoa, "DELETE"), _r(DA + "/nhan-ban", nhan_ban, "POST"),
     _r(DA, xem, "GET"), _r(DA + "/anh", them_anh, "PUT"), _r(DA + "/anh", bo_anh, "DELETE"),
     _r(DA + "/ke-hoach", ke_hoach, "POST"), _r(DA + "/chot", sua_chot, "PATCH"), _r(DA + "/yeu-cau", yeu_cau, "PATCH"), _r(DA + "/giong", dat_giong, "PATCH"), _r(DA + "/tao", tao, "POST"),

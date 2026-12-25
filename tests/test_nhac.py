@@ -248,3 +248,74 @@ def test_vua_xong_luc_dang_hoi_thi_trang_thai_khong_lech(moi_truong, monkeypatch
     assert (x["trang_thai"], x["dang_chay"]) == ("lap", True)
     x = web.get(f"/api/du-an/{d.ma}").json()
     assert (x["trang_thai"], x["dang_chay"]) == ("ke_hoach", False)
+
+
+# ------------------------------------------------------------------ nghe thử cùng video
+def test_do_loi_tu_tieng(tmp_path):
+    hinh, loi = video(tmp_path / "h.mp4", 8), am(tmp_path / "loi.wav", 2, 1500, "1")
+    assert nhac.do_loi(hinh, 8) == []
+    dieu_phoi.make_voice.mix(hinh, [{"file": loi, "start": s, "speed": 1.0} for s in (0.0, 5.0)], tmp_path / "v.mp4", 8)
+    assert [(round(c["start"]), round(c["dai"])) for c in nhac.do_loi(tmp_path / "v.mp4", 8)] == [(0, 2), (5, 2)]
+
+
+def test_nghe_thu_khong_chong_nhac_cu(moi_truong, monkeypatch):
+    web, _, _, tmp = moi_truong
+    ds = kho_nhac(2, 10)
+    am(nhac.thu_muc() / "b.mp3", 10, 900).replace(nhac.thu_muc() / ds[1]["id"])  # bài 1 là 440 Hz, bài 2 là 900 Hz, lời là 2000 Hz
+    loi = am(tmp / "loi.wav", 3, 2000, "1")
+    monkeypatch.setattr(dieu_phoi, "giong", lambda d, tong: [{"file": loi, "start": 2.0, "speed": 1.0, "dai": 3.0, "text": "xin chào", "so": 1, "canh": [1]}])
+    d = den_ke_hoach(web, tmp)
+    ma, g = d["ma"], f"/api/du-an/{d['ma']}"
+    x = DuAn(ma).goc / "xuat"
+    chon = lambda bai, to="vua": web.patch(g + "/nhac", json={"bai": bai, "to": to})  # noqa: E731
+
+    def thu(ban):
+        r = web.post(g + "/nhac/thu", json={"ban": ban})
+        assert r.status_code == 200, r.text
+        assert web.get(f"{g}/tep/{r.json()['tep']}").status_code == 200
+        return DuAn(ma).goc / r.json()["tep"]
+
+    web.post(g + "/tao")
+    assert cho(web, ma)["trang_thai"] == "xong"
+    chon(ds[0]["id"])
+    a = thu("ban_01.mp4")
+    luc = a.stat().st_mtime_ns
+    assert do(a, 0.5, 1.5, 440) > -45 and do(a, 0.5, 1.5, 440) - do(a, 2.5, 4.5, 440) > 6 and do(a, 2.5, 4.5, 2000) > -30
+    assert thu("ban_01.mp4") == a and a.stat().st_mtime_ns == luc  # chọn như cũ thì khỏi ghép lại
+    d = web.get(g).json()
+    assert d["ban_xuat"] == ["ban_01.mp4"] and d["chua_xuat"] and "moc_ban" not in d  # nghe thử không thành bản mới
+
+    web.post(g + "/tao")
+    d = cho(web, ma)
+    assert d["nhac_ban"]["ban_02.mp4"]["bai"] == ds[0]["id"] and (x / "ban_02.loi.m4a").is_file() and d["ban_xuat"] == ["ban_01.mp4", "ban_02.mp4"]
+    for s, e, tan in ((0.5, 1.5, 440), (2.5, 4.5, 440), (2.5, 4.5, 2000), (6, 6.8, 440)):
+        assert abs(do(a, s, e, tan) - do(x / "ban_02.mp4", s, e, tan)) < 1  # nghe thử giống bản xuất
+
+    cu = do(a, 0.5, 1.5, 440)
+    chon(ds[1]["id"])
+    b = thu("ban_02.mp4")
+    assert do(b, 0.5, 1.5, 900) > -45 and do(b, 0.5, 1.5, 440) < cu - 15  # chỉ còn bài mới
+    assert [p.name for p in b.parent.iterdir()] == [b.name]
+    chon("")
+    c = thu("ban_02.mp4")
+    assert do(c, 0.5, 1.5, 440) < -60 and do(c, 2.5, 4.5, 2000) > -30  # bỏ nhạc thì còn mỗi lời
+
+    assert web.post(g + "/nhac/thu", json={"ban": "../x.mp4"}).status_code == 409
+    dd = server.dp.lay(ma)
+    dd.luu(moc_ban={})  # bản có nhạc xuất từ trước khi có phần nghe thử
+    assert "Xuất bản mới một lần" in web.post(g + "/nhac/thu", json={"ban": "ban_02.mp4"}).json()["loi"]
+
+
+def test_nghe_thu_video_khong_loi(moi_truong):
+    web, _, _, tmp = moi_truong
+    ds = kho_nhac(2, 10)
+    ma = den_ke_hoach(web, tmp)["ma"]
+    g = f"/api/du-an/{ma}"
+    web.patch(g + "/nhac", json={"bai": ds[0]["id"]})
+    web.post(g + "/tao")
+    cho(web, ma)
+    x = DuAn(ma).goc
+    assert not list((x / "xuat").glob("*.m4a"))
+    web.patch(g + "/nhac", json={"to": "nho"})
+    p = x / web.post(g + "/nhac/thu", json={"ban": "ban_01.mp4"}).json()["tep"]
+    assert 3 < do(x / "xuat/ban_01.mp4", 1, 3, 440) - do(p, 1, 3, 440) < 6.5  # nhỏ hơn đúng 5 dB, không cộng dồn
