@@ -30,7 +30,7 @@ export function Nha() {
   if (!ds.length) return <Empty style={{ margin: 'auto' }} description="Chưa có video nào. Gửi một video mẫu để bắt đầu."><Button type="primary" size="large" icon={<PlusOutlined />} onClick={() => di('moi')}>Tạo video mới</Button></Empty>
   return <div className="da">{ds.map(x => {
     const u = x.bia && `/api/du-an/${x.ma}/tep/${encodeURI(x.bia)}?v=${x.ban}`, [mau, cau, nut] = trangThai(x), [a, n] = x.tien, chinh = mau && !x.dang_chay
-    return <article key={x.ma}>
+    return <article key={x.ma} className="the">
       <button className="bia" onClick={() => di(x.ma)} aria-label={'Mở ' + x.ten}>{u && (laAnh(x.bia) ? <img src={u} alt="" loading="lazy" /> : <video src={u + '#t=0.5'} muted preload="metadata" tabIndex={-1} />)}
         {x.dang_chay && <div className="phu"><Progress percent={n ? a / n * 100 : 0} showInfo={false} size="small" strokeColor="#fff" railColor="#fff5" /></div>}</button>
       <Flex justify="space-between" align="center" style={{ marginTop: 10 }}><Text strong ellipsis={{ tooltip: x.ten }} style={{ fontSize: 16 }}>{x.ten}</Text>

@@ -26,7 +26,7 @@ export function Nhac({ NH, nhan, ban, khoa }) {
   const xoa = () => modal.confirm({ title: `Xóa "${b.ten}" khỏi máy?`, content: 'Dự án khác đang dùng bài này sẽ mất nhạc khi cập nhật video.', okText: 'Xóa', okButtonProps: { danger: true }, cancelText: 'Giữ lại',
     onOk: async () => { tatLoa(); await chon({ bai: '' }); await goi('nhac?id=' + ma(b.id), 'DELETE').then(nhan, e => bao(e.message)) } })
   const tai = thieu.length > 0 && !NH.dang_tai && <Button icon={<DownloadOutlined />} onClick={() => goi('nhac/tai', 'POST').then(nhan, e => bao(e.message))}>Tải {thieu.length} bài, khoảng {Math.round(thieu.reduce((s, b) => s + b.mb, 0))} MB</Button>
-  return <Flex vertical gap={8} className="nhac"><Space wrap><Text strong><CustomerServiceOutlined /> Nhạc nền</Text>
+  return <Flex vertical gap={8} className="the nhac"><Space wrap><Text strong><CustomerServiceOutlined /> Nhạc nền</Text>
     <Select aria-label="Nhạc nền" style={{ width: 220 }} disabled={khoa} value={b ? b.id : ''} onChange={v => { tatLoa(); chon({ bai: v }) }} showSearch={{ filterOption: (q, x) => x.options ? false : tim(x.label, q) }}
       options={[{ value: '', label: 'Không dùng nhạc' }, ...(gy.length ? [{ label: 'Máy gợi ý', options: gy.map(o) }] : []), ...nhom]} />
     {b && <><Select aria-label="Độ to của nhạc" style={{ width: 130 }} disabled={khoa} value={n.to || 'vua'} onChange={to => chon({ to })} options={[['nho', 'Nhạc nhỏ'], ['vua', 'Nhạc vừa'], ['to', 'Nhạc to']].map(([value, label]) => ({ value, label }))} />

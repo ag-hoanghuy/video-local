@@ -20,15 +20,15 @@ export function Chay() {
   return <>
     {mat && <Alert className="bao" type="error" showIcon title={mat} />}
     {lam && <CanTai d={d} />}
-    <div className="haicot"><div><div className="dt">{clip ? <Phim u={clip} lenh={lenh} ten={'Cảnh ' + c.so} /> : anh ? <img src={anh} alt="" /> : d.mau && <video src={tep(d, d.mau) + '#t=0.5'} muted preload="metadata" />}</div>
+    <div className="haicot"><div className="the"><div className="dt">{clip ? <Phim u={clip} lenh={lenh} ten={'Cảnh ' + c.so} /> : anh ? <img src={anh} alt="" /> : d.mau && <video src={tep(d, d.mau) + '#t=0.5'} muted preload="metadata" />}</div>
       {c && lam && <Paragraph type="secondary" className="duoi">Cảnh {c.so}{clip || hinhCanh(d, c) ? '' : ' trong video mẫu'}</Paragraph>}</div>
-      <div style={{ maxWidth: 560 }}><Title level={2}>{tim ? 'Máy đang xem lại video mẫu' : lam ? 'Máy đang làm video' : 'Máy đang viết lời'}</Title>
+      <div className="the"><Title level={2}>{tim ? 'Máy đang xem lại video mẫu' : lam ? 'Máy đang làm video' : 'Máy đang viết lời'}</Title>
         {n ? <Progress percent={Math.round(x / n * 100)} status="active" aria-label={d.buoc} /> : <Spin size="small" />}
         <Timeline style={{ marginTop: 24 }} items={ds.map((t, i) => ({ icon: i < o ? <CheckCircleFilled /> : i === o ? <LoadingOutlined /> : <ClockCircleOutlined />, color: i > o ? 'gray' : undefined,
           content: <><Text strong={i === o} type={i === o ? undefined : 'secondary'}>{t}</Text>{i === o && d.buoc && d.buoc !== t && <div aria-live="polite"><Text type="secondary">{d.buoc}{n ? ` ${Math.min(x + 1, n)}/${n}` : ''}</Text></div>}</> }))} />
         <Paragraph type="secondary">{lam ? 'Đóng tab này máy vẫn làm tiếp' : 'Viết xong máy dừng cho bạn duyệt lời. Đóng tab này máy vẫn làm tiếp'}, chỉ cần để cửa sổ Studio mở.</Paragraph>
         <Space wrap><Button disabled={d.dang_dung} onClick={() => da('/dung')}>{d.dang_dung ? 'Đang dừng' : 'Dừng, giữ phần đã làm'}</Button>
           {d.viec === 'phan_tich' && <Button onClick={() => datBuoc(0)}>Sửa nội dung, ảnh</Button>}</Space></div></div>
-    {lam && <Dai d={d} so={c?.so} chon={s => { ss(s); sl(l => l + 1) }} />}
+    {lam && <div className="the cuoi"><Dai d={d} so={c?.so} chon={s => { ss(s); sl(l => l + 1) }} /></div>}
   </>
 }

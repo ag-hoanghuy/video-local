@@ -9,13 +9,13 @@ const { Text } = Typography
 const laPhim = t => PHIM.split(',').some(x => t.toLowerCase().endsWith(x))
 
 function Khung({ trai, giong, datGiong, yc, datYc, roiYc, anh, chon, datChon, khung, tieng, chan, nut, khoa }) {
-  return <><div className="haicot"><div className="dinh">{trai}</div>
-    <Form layout="vertical" requiredMark={false} size="large" style={{ maxWidth: 640 }} disabled={khoa}>
-      <Form.Item label="Bạn muốn làm video về gì?" extra="Ghi rõ tên, giá, điểm nổi bật. Ít thông tin thì lời dễ chung chung.">
+  return <><div className="haicot"><div className="dinh the">{trai}</div>
+    <Form layout="vertical" requiredMark={false} size="large" className="cot" disabled={khoa}>
+      <Form.Item className="the" label="Bạn muốn làm video về gì?" extra="Ghi rõ tên, giá, điểm nổi bật. Ít thông tin thì lời dễ chung chung.">
         <Input.TextArea aria-label="Nội dung video" value={yc} maxLength={3000} onChange={e => datYc(e.target.value)} onBlur={roiYc} autoSize={{ minRows: 3, maxRows: 10 }} placeholder="Ví dụ: đèn ngủ để bàn, 3 mức sáng, pin sạc, giọng nhẹ nhàng" /></Form.Item>
-      <Form.Item label="Ảnh sản phẩm" extra="Nên có 1 đến 2 ảnh rõ. Không có thì máy tự nghĩ ra hình dáng sản phẩm.">{anh}</Form.Item>
-      <Form.Item label="Giọng đọc"><Giong value={giong} onChange={datGiong} disabled={khoa} /></Form.Item>
-      <Collapse ghost size="small" items={[{ key: 1, label: 'Tùy chọn thêm', children: <Flex vertical gap={10}>
+      <Form.Item className="the" label="Ảnh sản phẩm" extra="Nên có 1 đến 2 ảnh rõ. Không có thì máy tự nghĩ ra hình dáng sản phẩm.">{anh}</Form.Item>
+      <Form.Item className="the" label="Giọng đọc"><Giong value={giong} onChange={datGiong} disabled={khoa} /></Form.Item>
+      <Collapse ghost size="small" className="the gap" items={[{ key: 1, label: 'Tùy chọn thêm', children: <Flex vertical gap={10}>
         <Checkbox checked={chon.giu_phong_cach} onChange={e => datChon({ giu_phong_cach: e.target.checked })}>Giữ phong cách của video mẫu</Checkbox>
         <Checkbox checked={chon.giu_chuyen_dong} onChange={e => datChon({ giu_chuyen_dong: e.target.checked })}>Giữ chuyển động của video mẫu</Checkbox>
         {khung}{tieng}</Flex> }]} /></Form></div>

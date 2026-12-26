@@ -64,20 +64,20 @@ export function B2() {
   const vietLai = async k => { tatLoa(); sv(k.so); await da(`/canh/${k.so}/viet-lai`); sv(0) }
   return <>
     <BaoDung d={d} chon={chon} an={d.viec === 'tao'} /><NhacAnh d={d} moDoi={() => sd(true)} /><CanTai d={d} /><ChuY d={d} chon={chon} />
-    <div className="haicot"><div className="dinh"><div className="dt"><Phim u={clip || (d.mau ? tep(d, d.mau) : undefined)} doan={clip ? undefined : [c.tu, c.tu + c.giay]} lenh={lenh} ten={'Cảnh ' + c.so} /></div>
+    <div className="haicot"><div className="dinh the"><div className="dt"><Phim u={clip || (d.mau ? tep(d, d.mau) : undefined)} doan={clip ? undefined : [c.tu, c.tu + c.giay]} lenh={lenh} ten={'Cảnh ' + c.so} /></div>
       <Paragraph type="secondary" className="duoi">Cảnh {c.so} {clip ? 'bản mới, chưa ghép lời' : 'trong video mẫu'}</Paragraph>
       {c.co_clip && <Flex justify="center"><Segmented value={moi} onChange={sm} options={[{ value: false, label: 'Video mẫu' }, { value: true, label: 'Bản mới' }]} /></Flex>}</div>
-      <div><Flex justify="space-between" align="center" gap={12} wrap style={{ marginBottom: 16 }}><div><Title level={2} style={{ margin: 0 }}>Đọc lại lời trước khi làm video</Title>
+      <div className="cot"><div className="the"><Flex justify="space-between" align="center" gap={12} wrap style={{ marginBottom: 12 }}><div><Title level={2} style={{ margin: 0 }}>Đọc lại lời trước khi làm video</Title>
         <Text type="secondary">Sửa thẳng vào ô, máy tự lưu.</Text>{sai > 0 && <Text type="danger"> {sai} câu cần xem lại.</Text>}</div>
         <Space wrap>{!d.da_tim && <Button icon={<SearchOutlined />} disabled={chay} onClick={() => da('/tim-anh')}>Tìm cảnh cần ảnh thật</Button>}<Button icon={bai ? <PauseOutlined /> : <SoundOutlined />} loading={bai && dangTai} disabled={tat || chay || !cau.some(k => k.loi)} onClick={() => bai ? tatLoa() : ngheBai(0)}>{bai && !dangTai ? 'Dừng nghe' : 'Nghe cả bài'}</Button></Space></Flex>
-        <Dai d={d} so={so} chon={chon} mau />
-        <Flex gap="12px 32px" wrap align="center" style={{ margin: '20px 0 24px' }}><div className="gi"><Giong value={d.giong} disabled={chay} onChange={g => da('/giong', 'PATCH', { giong: g })} /></div><HangAnh d={d} moDoi={() => sd(true)} /></Flex>
-        {cau.map(k => { const s = loiSai(d, k); return <div className={'cau' + (khoa === 'bai:' + k.so || khoa === 'cau:' + k.so ? ' doc' : '')} key={k.so}><button className="t" aria-label={`Xem cảnh của câu ${k.so}`} onClick={() => chon(k.canh[0])}><Hinh d={d} c={d.canh.find(x => x.so === k.canh[0])} mau /></button>
+        <Dai d={d} so={so} chon={chon} mau /></div>
+        <Flex gap="12px 32px" wrap align="center" className="the"><div className="gi"><Giong value={d.giong} disabled={chay} onChange={g => da('/giong', 'PATCH', { giong: g })} /></div><HangAnh d={d} moDoi={() => sd(true)} /></Flex>
+        {cau.map(k => { const s = loiSai(d, k); return <div className={'the cau' + (k.canh.includes(so) || khoa === 'bai:' + k.so || khoa === 'cau:' + k.so ? ' day' : '')} key={k.so}><button className="t" aria-label={`Xem cảnh của câu ${k.so}`} onClick={() => chon(k.canh[0])}><Hinh d={d} c={d.canh.find(x => x.so === k.canh[0])} mau /></button>
           <div className="noi"><CachLam d={d} k={k} chon={chon} />
             <OChu dong size="large" aria-label={'Lời đọc, ' + canhCua(k).toLowerCase()} giaTri={k.loi} status={s || doDai(d, k, k.loi).muc === 'do' ? 'error' : undefined} disabled={chay || viet === k.so} onFocus={() => { if (!k.canh.includes(so)) ss(k.canh[0]) }}
               luu={v => da('/canh/' + k.so, 'PATCH', { loi: v })} phu={v => <div className="duoicau"><div><DoDai d={d} k={k} v={v} />{s && <div><Text type="danger">{s}</Text></div>}</div>
                 {!tat && <NgheCau d={d} k={k} />}<Button icon={<EditOutlined />} loading={viet === k.so} disabled={chay || !!viet} onClick={() => vietLai(k)}>Viết câu khác</Button></div>} /></div></div> })}
-        <Collapse ghost style={{ marginTop: 12 }} items={[
+        <Collapse ghost className="the gap" items={[
           ...(d.chot ? [{ key: 'hieu', label: 'Máy hiểu yêu cầu thế nào', children: <Form layout="vertical" style={{ maxWidth: 560 }}>
             {HIEU.map(([f, t]) => { const ds = Array.isArray(d.chot[f]); return <Form.Item key={f} label={t}><OChu dong={ds} aria-label={t} giaTri={ds ? d.chot[f].join('\n') : d.chot[f] || ''} luu={v => da('/chot', 'PATCH', { [f]: ds ? v.split('\n') : v })} /></Form.Item> })}
             {d.chung.san_pham && <Paragraph type="secondary">Máy sẽ vẽ: {d.chung.san_pham}</Paragraph>}

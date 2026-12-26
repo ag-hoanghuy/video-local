@@ -61,11 +61,12 @@ function Studio({ toi, datToi }) {
 function Goc() {
   const [toi, st] = useState(() => (localStorage.getItem('toi') ?? String(matchMedia('(prefers-color-scheme:dark)').matches)) === 'true')
   useEffect(() => { document.documentElement.style.colorScheme = toi ? 'dark' : 'light' }, [toi])
+  const nenO = { colorBgContainer: toi ? '#121817' : '#f7faf9' } // ô nhập khác màu với card chứa nó
   const mau = toi ? '#2f9c8a' : '#0d7667'
   return <ConfigProvider locale={viVN} theme={{ algorithm: toi ? theme.darkAlgorithm : theme.defaultAlgorithm,
-    token: { colorPrimary: mau, colorInfo: mau, fontFamily: "'Be Vietnam Pro',system-ui,sans-serif", fontSize: 15, borderRadius: 8, fontSizeHeading2: 24, colorBgLayout: toi ? '#101514' : '#f3f6f5',
-      ...(toi ? { colorBgContainer: '#19201f' } : { colorTextSecondary: '#55625f', colorTextDescription: '#55625f', colorPrimaryBg: '#e1f2ee', controlItemBgActive: '#e1f2ee', controlItemBgActiveHover: '#d3ebe5', colorInfoBg: '#e9f5f2', colorInfoBorder: '#bfe0d8', colorWarningText: '#96560a', colorErrorText: '#b3261e', colorWarning: '#d48806', colorError: '#cf3a31' }) },
-    components: { Typography: { titleMarginTop: 0 }, Form: { labelFontSize: 15 } } }}><App><Studio toi={toi} datToi={v => { localStorage.setItem('toi', v); st(v) }} /></App></ConfigProvider>
+    token: { colorPrimary: mau, colorInfo: mau, fontFamily: "'Be Vietnam Pro',system-ui,sans-serif", fontSize: 15, borderRadius: 8, fontSizeHeading2: 24, colorBgLayout: toi ? '#0d1211' : '#e6edeb',
+      ...(toi ? { colorBgContainer: '#1a2220', colorBorderSecondary: '#2d3735', colorBorder: '#3c4845' } : { colorTextSecondary: '#55625f', colorTextDescription: '#55625f', colorPrimaryBg: '#e1f2ee', controlItemBgActive: '#e1f2ee', controlItemBgActiveHover: '#d3ebe5', colorInfoBg: '#e9f5f2', colorInfoBorder: '#bfe0d8', colorWarningText: '#96560a', colorErrorText: '#b3261e', colorBorderSecondary: '#d3dedb', colorBorder: '#c6d2cf', colorWarning: '#d48806', colorError: '#cf3a31' }) },
+    components: { Typography: { titleMarginTop: 0 }, Form: { labelFontSize: 15 }, Input: nenO, Select: { ...nenO, selectorBg: nenO.colorBgContainer } } }}><App><Studio toi={toi} datToi={v => { localStorage.setItem('toi', v); st(v) }} /></App></ConfigProvider>
 }
 // thả file trượt ra ngoài ô thì trình duyệt không mở file đó thay trang
 for (const t of ['dragover', 'drop']) addEventListener(t, e => e.preventDefault())

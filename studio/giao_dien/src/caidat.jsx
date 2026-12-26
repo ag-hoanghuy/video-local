@@ -24,13 +24,13 @@ export function CaiDat({ mo, dong, toi, datToi }) {
     slu(false)
   }
   const hinh = anh === 'bo' ? '' : anh?.u || (kh.nguoi ? '/api/khung/anh?v=' + kh.nguoi : '')
-  return <Drawer open={mo} onClose={dong} title="Cài đặt" size={420} footer={<Flex justify="end" gap={8}><Button onClick={dong}>Hủy</Button><Button type="primary" loading={luu} onClick={ok}>Lưu</Button></Flex>}><Form layout="vertical">
+  return <Drawer open={mo} onClose={dong} title="Cài đặt" size={420} className="caidat" footer={<Flex justify="end" gap={8}><Button onClick={dong}>Hủy</Button><Button type="primary" loading={luu} onClick={ok}>Lưu</Button></Flex>}><Form layout="vertical" className="cot">
     {loi && <Alert className="bao" type="error" showIcon title={loi} />}
-    <Flex justify="space-between" align="center" gap={16} style={{ marginBottom: 20 }}><div><Text strong>Tự làm đến khi ra video</Text><br /><Text type="secondary">Cảnh chưa đạt thì dùng bản tốt nhất, không dừng lại hỏi. Viết lời xong vẫn chờ bạn duyệt.</Text></div>
+    <div className="the"><Flex justify="space-between" align="center" gap={16} style={{ marginBottom: 16 }}><div><Text strong>Tự làm đến khi ra video</Text><br /><Text type="secondary">Cảnh chưa đạt thì dùng bản tốt nhất, không dừng lại hỏi. Viết lời xong vẫn chờ bạn duyệt.</Text></div>
       <Switch aria-label="Tự làm đến khi ra video" checked={x.tu_dong} onChange={v => sx({ ...x, tu_dong: v })} /></Flex>
-    <Flex justify="space-between" align="center" style={{ marginBottom: 20 }}><Text strong>Giao diện tối</Text><Switch aria-label="Giao diện tối" checked={toi} onChange={datToi} /></Flex>
-    <Form.Item label="Giọng đọc mặc định" extra="Dùng cho video mới."><Giong value={x.giong} onChange={giong => sx({ ...x, giong })} /></Form.Item>
-    <Collapse ghost items={[{ key: 'kh', label: 'Khung kênh', children: <><Text type="secondary">Hiện trên mọi cảnh, kèm phụ đề chạy theo giọng. Để trống hết thì không dùng.</Text>
+    <Flex justify="space-between" align="center"><Text strong>Giao diện tối</Text><Switch aria-label="Giao diện tối" checked={toi} onChange={datToi} /></Flex></div>
+    <Form.Item className="the" label="Giọng đọc mặc định" extra="Dùng cho video mới."><Giong value={x.giong} onChange={giong => sx({ ...x, giong })} /></Form.Item>
+    <Collapse ghost className="the gap" items={[{ key: 'kh', label: 'Khung kênh', children: <><Text type="secondary">Hiện trên mọi cảnh, kèm phụ đề chạy theo giọng. Để trống hết thì không dùng.</Text>
       <Form.Item label="Tên kênh" style={{ marginTop: 12 }}><Input aria-label="Tên kênh" maxLength={40} value={y.ten} onChange={e => sy({ ...y, ten: e.target.value })} /></Form.Item>
       <Form.Item label="Dòng chữ dưới đáy"><Input aria-label="Dòng chữ dưới đáy" maxLength={70} value={y.dong_duoi} onChange={e => sy({ ...y, dong_duoi: e.target.value })} /></Form.Item>
       <Form.Item label="Màu"><ColorPicker disabledAlpha disabledFormat format="hex" value={y.mau || '#e8622c'} onChange={(_, h) => sy({ ...y, mau: h })} /></Form.Item>
