@@ -53,7 +53,7 @@ class QwenGia:
 
     def __init__(self, hong=0):
         self.hong, self.hoi, self.dem = hong, [], {}
-        self.chot = self.chung = self.mach = self.y = self.loi = self.soat = self.canh = self.xem = self.chon = self.chia = lambda kq, lan, x: kq
+        self.chot = self.chung = self.mach = self.y = self.loi = self.soat = self.canh = self.xem = self.chon = self.chia = self.nen = lambda kq, lan, x: kq
         self.tim = lambda so, x: {"thay": "chữ", "loai": "khong", "ta": ""}
         self.mau = lambda so, x: {"canh": [{"so": s, "mau": "khong", "muc": [], "thieu_mau": ""} for s in so]}
         self.can = lambda so, x: {"canh": [{"so": s, "can": "Ảnh chụp quán"} for s in so]}
@@ -104,6 +104,9 @@ class QwenGia:
         if "chu_the" in truong:
             return "chot", {"the_loai": "Quảng cáo", "chu_the": "trà sữa", "nguoi_xem": "người trẻ", "giong_van": "gần gũi", "ket": "ghé quán",
                             "phai_co": [], "khong_co": ["ấm siêu tốc"], "thong_tin": []}
+        if "net_ve" in truong:
+            return "nen", {"nguoi_ten": "cô gái áo trắng", "nguoi_ta": "a young Vietnamese woman, white shirt", "boi_canh_ten": "quán cà phê", "boi_canh_ta": "a small Hanoi cafe",
+                           "san_pham_ten": "", "san_pham_ta": "", "net_ve": "realistic photo, warm light"}
         if "ten_vat" in truong:
             return "chung", {"ten": "Trà sữa Mây", "nhan_vat": "a young Vietnamese woman, white shirt", "boi_canh": "Hanoi cafe",
                              "san_pham": "milk tea in a clear plastic cup", "ten_vat": "milk tea", "phong_cach": "warm light",

@@ -280,7 +280,7 @@ def xem_anh_gui(d: DuAn) -> None:
     moi = [p for p in d.anh_tai_len() if p != d.logo() and p.name not in biet]
     if moi:
         d.luu(buoc="Xem ảnh bạn gửi")
-        d.luu(loai_anh={**biet, **{p.name: kiem_hinh.xem_anh_gui(p, d.dung) for p in moi}})
+        d.luu(loai_anh={**biet, **{p.name: kiem_hinh.xem_anh_gui(p, d.dung, d.da.get("anh_o", {}).get(p.name, "")) for p in moi}})
 
 
 VIET_THAY = "Kịch bản viết bằng"
@@ -593,8 +593,11 @@ def doi_hinh(d: DuAn, con: list[dict]) -> None:
     d.luu()
 
 
+TEN_TA = {"san_pham": "Sản phẩm", "nhan_vat": "Nhân vật", "boi_canh": "Bối cảnh"}
+
+
 def ta_lai(d: DuAn) -> None:
-    """Người dùng đổi sang sản phẩm khác kiểu dáng, hoặc người khác: tả lại theo ảnh mới, sửa phần tả hình. Lời đọc giữ nguyên.
+    """Người dùng đổi sang sản phẩm khác kiểu dáng, người khác, hoặc nơi khác: tả lại theo ảnh mới, sửa phần tả hình. Lời đọc giữ nguyên.
     Ghi lại từng cảnh đã sửa nên dừng giữa chừng thì lần sau làm nốt."""
     for k, x in list((d.da.get("ta_lai") or {}).items()):
         if not may.ollama_chay():
@@ -605,7 +608,7 @@ def ta_lai(d: DuAn) -> None:
             loai = {"nhan_vat": "nguoi"}.get(k, k)
             anh = [v["ta"] for ten, v in d.da.get("loai_anh", {}).items() if v["loai"] == loai and (d.goc / "anh" / ten).is_file()]
             if not anh:
-                raise LoiStudio(f"Máy không thấy {'sản phẩm' if k == 'san_pham' else 'người'} trong ảnh bạn gửi. Đổi ảnh khác rõ hơn rồi bấm Tiếp tục.")
+                raise LoiStudio(f"Máy không thấy {TEN_TA[k].lower()} trong ảnh bạn gửi. Đổi ảnh khác rõ hơn rồi bấm Tiếp tục.")
             d.luu(buoc="Tả lại theo ảnh mới", tien=[0, 0])
             may.bat_dau_viet()
             x["cu"], x["moi"] = d.da["chung"].get(k, ""), ke_hoach.ta_lai(d.da, k, anh, d.dung)
@@ -622,7 +625,8 @@ def ta_lai(d: DuAn) -> None:
             d.luu(buoc="Sửa hình theo ảnh mới", tien=[tong - len(x["canh"]), tong])
             c = d.lay_canh(x["canh"][0])
             if c["cong_cu"] == "wan":
-                ke_hoach.doi_hinh(d.da, c, d.dung, f"{'Sản phẩm' if k == 'san_pham' else 'Nhân vật'} đổi từ \"{x['cu']}\" sang \"{x['moi']}\". Bỏ mọi chi tiết ngoại hình cũ, bối cảnh và hành động giữ nguyên.")
+                ke_hoach.doi_hinh(d.da, c, d.dung, f"{TEN_TA[k]} đổi từ \"{x['cu']}\" sang \"{x['moi']}\". " +
+                                  ("Cảnh nào vốn ở nơi khác thì giữ nơi đó. Người, đồ vật và hành động giữ nguyên." if k == "boi_canh" else "Bỏ mọi chi tiết ngoại hình cũ, bối cảnh và hành động giữ nguyên."))
             x["canh"].pop(0)
             d.luu()
         d.da["ta_lai"].pop(k)

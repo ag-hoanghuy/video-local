@@ -4,7 +4,7 @@ import { Alert, Button, Checkbox, Collapse, Flex, Form, Segmented, Select, Space
 import { Dung, LamLai, Nghe, Sua, Tim, VietKhac } from './icon'
 import { layTieng, phatLoa, tatLoa, tep, useKho, useLoa } from './kho'
 import { cacCau, canhCua, clipCanh, doDai, LOAI, loiSai, so1 } from './canh'
-import { BaoDung, CanTai, ChuPhu, ChuY, Dai, DoiAnh, Giong, HangAnh, Hinh, NhacAnh, OChu, Phim, taiClip, That, VietLai } from './chung'
+import { AnhNenDuAn, BaoDung, CanTai, ChuPhu, ChuY, Dai, DoiAnh, Giong, HangAnh, Hinh, NhacAnh, OChu, Phim, taiClip, That, VietLai } from './chung'
 
 const { Title, Text, Paragraph } = Typography
 const HIEU = [['chu_the', 'Video nói về'], ['the_loai', 'Thể loại'], ['nguoi_xem', 'Người xem'], ['giong_van', 'Giọng văn'], ['ket', 'Cuối video kêu gọi'],
@@ -72,6 +72,7 @@ export function B2() {
         <Space wrap>{!d.da_tim && <Button icon={<Tim />} disabled={chay} onClick={() => da('/tim-anh')}>Tìm cảnh cần ảnh thật</Button>}<Button icon={bai ? <Dung /> : <Nghe />} loading={bai && dangTai} disabled={tat || chay || !cau.some(k => k.loi)} onClick={() => bai ? tatLoa() : ngheBai(0)}>{bai && !dangTai ? 'Dừng nghe' : 'Nghe cả bài'}</Button></Space></Flex>
         <Dai d={d} so={so} chon={chon} mau /></div>
         <Flex gap="12px 32px" wrap align="center" className="the"><div className="gi"><Giong value={d.giong} disabled={chay} onChange={g => da('/giong', 'PATCH', { giong: g })} /></div><HangAnh d={d} moDoi={() => sd(true)} /></Flex>
+        {d.anh_nen.length > 0 && <div className="the"><AnhNenDuAn khoa={chay} /></div>}
         {cau.map(k => { const s = loiSai(d, k); return <div className={'the cau' + (k.canh.includes(so) || khoa === 'bai:' + k.so || khoa === 'cau:' + k.so ? ' day' : '')} key={k.so}><button className="t" aria-label={`Xem cảnh của câu ${k.so}`} onClick={() => chon(k.canh[0])}><Hinh d={d} c={d.canh.find(x => x.so === k.canh[0])} mau /></button>
           <div className="noi"><CachLam d={d} k={k} chon={chon} />
             <OChu dong size="large" aria-label={'Lời đọc, ' + canhCua(k).toLowerCase()} giaTri={k.loi} status={s || doDai(d, k, k.loi).muc === 'do' ? 'error' : undefined} disabled={chay || viet === k.so} onFocus={() => { if (!k.canh.includes(so)) ss(k.canh[0]) }}

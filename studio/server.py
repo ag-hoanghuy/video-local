@@ -9,6 +9,7 @@ import logging
 import re
 import shutil
 import threading
+import time
 import webbrowser
 from pathlib import Path
 
@@ -22,7 +23,7 @@ from starlette.responses import FileResponse, JSONResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from studio import cai_dat, canh_chu, cau_doc, chon_mau, cong_cu, dieu_phoi, giong, khung_kenh, mau_dung, may, nhac, that
+from studio import anh_nen, cai_dat, canh_chu, cau_doc, chon_mau, cong_cu, dieu_phoi, giong, khung_kenh, mau_dung, may, nhac, that
 from studio import ke_hoach as ke_hoach_
 from studio.du_an import DANG_CHAY, DUOI_ANH, DUOI_VIDEO, DuAn
 from studio.cong_cu import code
@@ -54,6 +55,7 @@ def gon(d: DuAn) -> dict:
         it, nhieu = ke_hoach_.gioi_han(k, da["giong"] != "khong", ke_hoach_.toc(da))
         x = {**{t: k.get(t) for t in ("so", "canh", "giay", "loi", "noi")}, "it": it, "nhieu": nhieu}
         cau.update({s: x for s in k["canh"]})
+    ds["anh_nen"] = [] if chay else anh_nen.cua(d)
     ds.pop("moc_ban", None)
     ds.pop("cau", None)  # đã nằm trong từng cảnh
     ds["canh"] = [{**{k: v for k, v in c.items() if k != "xem_that"}, "tu": round(that.bat_dau(d, c), 3), "that_ds": [p.name for p in that.cac(d, c)],
@@ -69,6 +71,8 @@ def theo_anh(d: DuAn, loai: str) -> list[dict]:
     chung, ds = d.da["chung"], [c for c in d.da["canh"] if c["cong_cu"] in ("wan", "code") and not c.get("so_that")]
     if loai == "logo":
         return [c for c in ds if c["cong_cu"] == "code"]
+    if loai == "boi_canh":
+        return [c for c in ds if chung.get("boi_canh") and c["cong_cu"] == "wan"]
     if loai == "nguoi":
         return [c for c in ds if chung.get("nhan_vat") and (c.get("co_nguoi") if c["cong_cu"] == "wan" else any(v.get("la_nhan_vat") for v in canh_chu.da_ve(c, d)))]
     return [c for c in ds if chung.get("ten_vat") and (c.get("co_san_pham") if c["cong_cu"] == "wan" else code.dung_san_pham(c, d.da))]
@@ -222,9 +226,16 @@ async def xem(req):
 
 
 async def them_anh(req):
+    """`loai`: tải vào ô nào của "Ảnh nên có" (nguoi, boi_canh, san_pham): thay ảnh đang ở ô đó, có lời rồi thì đánh dấu luôn các cảnh dùng ảnh này."""
     d = lay_truoc_lap(req)
-    ten, _ = duoi(req, DUOI_ANH)
-    if len(d.anh_tai_len()) >= 5:
+    ten, d_ = duoi(req, DUOI_ANH)
+    loai = req.query_params.get("loai", "")
+    if loai and loai not in anh_nen.LOAI:
+        raise ValueError(loai)
+    cu = [t for t, k in d.da.get("anh_o", {}).items() if loai and k == loai]
+    if loai:
+        ten = f"{loai}-{time.time_ns() // 10**6}{d_}"  # tên mới mỗi lần để trình duyệt không hiện ảnh cũ
+    if len([p for p in d.anh_tai_len() if p.name not in cu]) >= 5:
         raise LoiStudio("Tối đa 5 ảnh.")
     dich = d.goc / "anh" / ten
     await nhan_file(req, dich, MAX_ANH)
@@ -237,7 +248,15 @@ async def them_anh(req):
         dich.unlink(missing_ok=True)
         raise LoiStudio("Không đọc được ảnh này.") from None
     d.da.get("loai_anh", {}).pop(ten, None)  # ảnh mới cùng tên thì phải xem lại
-    if d.da["chung"]:
+    if loai:
+        for t in cu:
+            (d.goc / "anh" / t).unlink(missing_ok=True)
+            d.da["anh_o"].pop(t, None)
+            d.da.get("loai_anh", {}).pop(t, None)
+        d.da.setdefault("anh_o", {})[ten] = loai
+        if d.da["chung"]:
+            ap_anh(d, theo_anh(d, loai), anh_nen.O_CHUNG[loai])
+    elif d.da["chung"]:
         d.da["anh_doi"] = True  # trang web hỏi ảnh mới là món nào, xem doi_anh
     d.luu()
     return gon(d)
@@ -248,11 +267,53 @@ async def bo_anh(req):
     for p in d.anh_tai_len():
         if p.name == req.query_params.get("ten"):
             p.unlink()
+            loai = d.da.get("anh_o", {}).pop(p.name, "")
             d.da.get("loai_anh", {}).pop(p.name, None)
-            if d.da["chung"]:
+            if loai and not d.anh_loai(loai) and not (d.da.get("ta_lai") or {}).get(o := anh_nen.O_CHUNG[loai], {}).get("moi"):
+                (d.da.get("ta_lai") or {}).pop(o, None)  # chưa kịp tả theo ảnh này thì thôi
+            if d.da["chung"] and loai == "boi_canh":
+                ap_anh(d, theo_anh(d, loai))
+            elif d.da["chung"]:
                 d.da["anh_doi"] = True
     d.luu()
     return gon(d)
+
+
+def ap_anh(d: DuAn, ds: list[dict], ta_lai: str = "", ve_lai: bool = True) -> None:
+    """Đánh dấu các cảnh làm lại theo ảnh mới, bấm làm video mới làm. `ta_lai`: phần tả hình phải viết lại theo ảnh."""
+    for c in ds:
+        ve = ve_lai and not code.bang_so(c)
+        c["cho_lam"] = "ve" if ve else c.get("cho_lam") or "chu"
+        d.danh_dau(c, "hinh" if ve else "chu")
+    if ta_lai and ds:
+        d.da.setdefault("ta_lai", {})[ta_lai] = {"canh": [c["so"] for c in ds]}
+
+
+async def goi_y_anh(req):
+    """Trước khi viết lời: video này nên có ảnh gì, kèm câu lệnh tạo ảnh."""
+    x = await req.json()
+    yc = str(x["yeu_cau"]).strip()[:3000]
+    if not yc:
+        raise LoiStudio("Ghi nội dung video trước.")
+
+    def hoi():
+        if any(d.dang_chay() for d in list(dp.mo.values())):
+            raise LoiStudio("Máy đang làm việc khác. Chờ xong rồi thử lại.")
+        if not may.ollama_chay():
+            raise LoiStudio("Chưa bật Ollama. Chạy start-studio.bat rồi thử lại.")
+        if not KHOA_RUT.acquire(blocking=False):
+            raise LoiStudio("Máy đang viết việc khác. Chờ chút rồi thử lại.")
+        try:
+            may.kiem_model()
+            may.nha_comfy()
+            may.bat_dau_viet()
+            return {"anh": anh_nen.goi_y(yc, bool(x.get("ngang")))}
+        except may.QwenHong as exc:
+            raise LoiStudio("Chưa gợi ý được ảnh. Bấm lại lần nữa.") from exc
+        finally:
+            KHOA_RUT.release()
+
+    return await run_in_threadpool(hoi)
 
 
 async def doi_anh(req):
@@ -270,12 +331,7 @@ async def doi_anh(req):
     ds = theo_anh(d, loai)
     if not ds:
         raise LoiStudio({"san_pham": "Không có cảnh nào vẽ sản phẩm.", "nguoi": "Không có cảnh nào vẽ người.", "logo": "Không có cảnh nào dùng logo."}[loai])
-    for c in ds:
-        ve = loai != "logo" and not code.bang_so(c)
-        c["cho_lam"] = "ve" if ve else c.get("cho_lam") or "chu"
-        d.danh_dau(c, "hinh" if ve else "chu")
-    if kieu in ("khac", "nguoi"):
-        d.da.setdefault("ta_lai", {})["nhan_vat" if kieu == "nguoi" else "san_pham"] = {"canh": [c["so"] for c in ds]}
+    ap_anh(d, ds, anh_nen.O_CHUNG[loai] if kieu in ("khac", "nguoi") else "", loai != "logo")
     d.da.pop("anh_doi", None)
     d.luu()
     return gon(d)
@@ -854,7 +910,7 @@ def _r(duong, ham, cach):
 DA = "/api/du-an/{ma}"
 app = Starlette(routes=[
     Route("/", trang), _r("/api/may", may_nay, "GET"), _r("/api/du-an", danh_sach, "GET"), _r("/api/du-an", moi, "PUT"),
-    _r("/api/cai-dat", xem_cai_dat, "GET"), _r("/api/cai-dat", sua_cai_dat, "PATCH"),
+    _r("/api/goi-y-anh", goi_y_anh, "POST"), _r("/api/cai-dat", xem_cai_dat, "GET"), _r("/api/cai-dat", sua_cai_dat, "PATCH"),
     _r("/api/giong", cac_giong, "GET"), Route("/api/giong/nghe", nghe_thu),
     _r("/api/nhac", cac_nhac, "GET"), _r("/api/nhac", them_nhac, "PUT"), _r("/api/nhac", bo_nhac, "DELETE"), _r("/api/nhac/tai", tai_nhac, "POST"),
     Route("/api/nhac/nghe", nghe_nhac), _r(DA + "/nhac", chon_nhac, "PATCH"), _r(DA + "/nhac/thu", thu_nhac, "POST"),

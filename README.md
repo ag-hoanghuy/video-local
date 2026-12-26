@@ -21,6 +21,7 @@ Bấm đúp `start-studio.bat`, trình duyệt tự mở. Bấm **Tạo video m�
 2. **Duyệt lời:** nghe từng câu hoặc cả bài, sửa thẳng vào ô, bấm **Viết câu khác** nếu chưa ưng. Đổi được giọng, ảnh và cách làm từng cảnh ở đây. Rồi bấm **Duyệt lời, làm video**.
 3. **Xem và sửa:** bấm cảnh nào thì xem và sửa ngay cảnh đó: lời, chữ, ghi muốn đổi hình thế nào. Sửa xong hết rồi bấm **Cập nhật video**, cảnh không sửa giữ nguyên. Tải MP4 hoặc mở thư mục cho CapCut.
 
+- **Ảnh nên có** (bước 1 và 2): ghi nội dung xong bấm **Gợi ý ảnh**, máy nói video cần ảnh nhân vật, bối cảnh hay sản phẩm nào, kèm prompt để chép sang công cụ tạo ảnh. Tạo xong bấm **Tải lên** ở đúng ô đó. Không có ảnh thì máy tự vẽ. Sản phẩm thật thì nên dùng ảnh chụp.
 - **Đổi ảnh, giữ lời:** bấm **Đổi ảnh** ở bước 2 hoặc 3, thay ảnh, chọn ảnh mới là món nào (sản phẩm cũ, khác màu hoặc kiểu, người khác, logo). Máy chỉ làm lại cảnh có thứ đó.
 - **Lời đọc** đi theo câu của video mẫu: mẫu nói một câu qua ba cảnh thì mình cũng một câu qua ba cảnh đó. Số cảnh và độ dài cảnh giữ nguyên. Báo thiếu thông tin thì viết thêm vào ô nội dung rồi viết lại lời.
 - **Cần bạn tải lên:** cảnh mẫu có ảnh chụp màn hình, ảnh hoặc clip thật thì Studio liệt kê ra. Bấm **Tải lên**, hoặc **Không cần** để máy vẽ thay. Máy làm các cảnh khác trước, tải xong thì bấm **Tiếp tục**.

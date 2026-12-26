@@ -138,8 +138,11 @@ class DuAn:
 
     def anh_loai(self, loai: str) -> list[Path]:
         """Ảnh người dùng gửi theo loại Qwen nhận ra (nguoi, san_pham, boi_canh); chưa nhận được thì coi như loại nào cũng hợp."""
-        biet = self.da.get("loai_anh", {})
-        return [p for p in self.anh_tai_len() if p != self.logo() and biet.get(p.name, {}).get("loai", loai) == loai]
+        return [p for p in self.anh_tai_len() if p != self.logo() and (self.loai_cua(p.name) or loai) == loai]
+
+    def loai_cua(self, ten: str) -> str:
+        """Loại của một ảnh: người dùng tải vào ô nào thì là loại đó, còn lại theo Qwen nhận ra; rỗng là chưa biết."""
+        return self.da.get("anh_o", {}).get(ten) or self.da.get("loai_anh", {}).get(ten, {}).get("loai", "")
 
     def logo(self) -> Path | None:
         return next((p for p in self.anh_tai_len() if "logo" in p.stem.lower()), None)

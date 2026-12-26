@@ -1,8 +1,8 @@
 // Các mảnh dùng ở nhiều màn hình.
 import { useEffect, useRef, useState } from 'react'
-import { Alert, Button, Checkbox, Flex, Input, Modal, Select, Space, Typography } from 'antd'
-import { Doi, Dong, Dung, IconAnh, Nghe, TaiLen, Them } from './icon'
-import { coLoi, layTieng, phatLoa, tatLoa, tep, tim, useKho, useLoa } from './kho'
+import { Alert, App, Button, Checkbox, Flex, Input, Modal, Select, Space, Typography } from 'antd'
+import { Chep, Doi, Dong, Dung, IconAnh, Nghe, TaiLen, Them } from './icon'
+import { coLoi, goi, layTieng, phatLoa, tatLoa, tep, tim, useKho, useLoa } from './kho'
 import { clipCanh, GON, hinhCanh, mauCanh, nhan, so1 } from './canh'
 
 const { Text, Paragraph } = Typography
@@ -111,6 +111,28 @@ export function AnhDuAn({ khoa }) {
   const { k: { d, da } } = useKho()
   return <Anh ds={d.anh_tai_len.map(ten => ({ ten, u: tep(d, 'anh/' + ten) }))} khoa={khoa} bo={ten => da('/anh?ten=' + ma(ten), 'DELETE')}
     them={async fs => { for (const f of fs) if (!await da('/anh?ten=' + ma(f.name), 'PUT', f)) break }} />
+}
+
+/** Ảnh nên có của video: mỗi món một câu lệnh tạo ảnh để chép và một ô tải lên. `ds` = [{loai, ten, prompt, u}], `lay` hỏi máy cần ảnh gì */
+export function AnhNen({ ds, tai, khoa, lay, choLay }) {
+  const { message, modal } = App.useApp(), [dang, sd] = useState(false)
+  const chep = m => navigator.clipboard.writeText(m.prompt).then(() => message.success('Đã chép prompt'), () => modal.info({ title: 'Chép prompt này', content: m.prompt, okText: 'Đóng' }))
+  return <div className="nen"><Flex justify="space-between" align="center" gap={12}><Text strong>Ảnh nên có</Text>
+    {lay && <Button loading={dang} disabled={khoa || !choLay} onClick={async () => { sd(true); await lay(); sd(false) }}>{ds ? 'Gợi ý lại' : 'Gợi ý ảnh'}</Button>}</Flex>
+    {ds?.map(m => <div className="mon" key={m.loai}>{m.u ? <img className="anhnho" src={m.u} alt={m.ten} /> : <span className="anhnho trong"><IconAnh /></span>}
+      <div><Text>{m.ten}</Text>{m.loai === 'san_pham' && <><br /><Text type="secondary">Nên dùng ảnh chụp thật, ảnh AI dễ sai kiểu dáng.</Text></>}</div>
+      <Button icon={<Chep />} onClick={() => chep(m)}>Chép prompt</Button>
+      <Button icon={m.u ? <Doi /> : <TaiLen />} disabled={khoa} onClick={async () => { const [f] = await chonTep(ANH); if (f) tai(m.loai, f) }}>{m.u ? 'Đổi ảnh' : 'Tải lên'}</Button></div>)}
+    <Text type="secondary">{!ds ? choLay ? 'Máy đọc nội dung rồi nói cần ảnh gì, kèm prompt để tạo ảnh.' : 'Ghi nội dung trước, máy sẽ nói cần ảnh gì.' : ds.length ? 'Không có ảnh thì máy tự vẽ.' : 'Video này không cần ảnh.'}</Text></div>
+}
+/** Như trên, của dự án đang mở: đã có lời thì lấy theo kịch bản, chưa có thì hỏi máy */
+export function AnhNenDuAn({ khoa, yc, truoc }) {
+  const { k: { d, da }, bao } = useKho(), [goiY, sg] = useState(null), loi = coLoi(d)
+  const anhCua = l => Object.keys(d.anh_o || {}).find(t => d.anh_o[t] === l && d.anh_tai_len.includes(t))
+  const ds = loi ? d.anh_nen : goiY?.map(m => ({ ...m, anh: anhCua(m.loai) }))
+  if (loi && !ds.length) return null
+  return <AnhNen ds={ds?.map(m => ({ ...m, u: m.anh && tep(d, 'anh/' + m.anh) }))} khoa={khoa} choLay={!!yc?.trim()} tai={(l, f) => da(`/anh?loai=${l}&ten=${ma(f.name)}`, 'PUT', f)}
+    lay={loi ? undefined : async () => { await truoc?.(); try { sg((await goi('goi-y-anh', 'POST', { yeu_cau: yc, ngang: d.rong > d.cao })).anh) } catch (e) { bao(e.message) } }} />
 }
 
 /** Câu báo có số cảnh: bấm vào số là mở cảnh đó */

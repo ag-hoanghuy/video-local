@@ -25,11 +25,12 @@ NHAC = {"vat": "The {vat} must be clearly visible, with its correct shape",
         "canh": "Follow the described action and place exactly"}
 
 
-def xem_anh_gui(p: Path, dung=lambda: False) -> dict:
-    """Ảnh người dùng gửi là người, sản phẩm, bối cảnh hay logo; và tả bằng tiếng Anh."""
-    return may.xem_qwen(HE_THONG, "Ảnh này chủ yếu cho thấy gì? loai: nguoi, san_pham, boi_canh hoặc logo. "
+def xem_anh_gui(p: Path, dung=lambda: False, loai: str = "") -> dict:
+    """Ảnh người dùng gửi là người, sản phẩm, bối cảnh hay logo; và tả bằng tiếng Anh. `loai`: người dùng đã nói là loại nào."""
+    d = may.xem_qwen(HE_THONG, "Ảnh này chủ yếu cho thấy gì? loai: nguoi, san_pham, boi_canh hoặc logo. " + (f"Người dùng nói đây là {loai}, chỉ tả thứ đó. " if loai else "") +
                                   "ta: tả thật cụ thể bằng tiếng Anh (hình dáng, màu, chất liệu; người thì tuổi, tóc, quần áo), tối đa 40 từ.",
                         KHUON_ANH, dung=dung, anh=[p], nong=0.1)
+    return {**d, "loai": loai or d["loai"]}
 
 
 def chon(hinh: list[Path], ta: str, dung=lambda: False) -> int:

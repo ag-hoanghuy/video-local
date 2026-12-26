@@ -1163,7 +1163,7 @@ loi: viết lại câu trên cho ngắn, tối đa {toi_da} tiếng, tiếng Vi�
 
 
 def ta_lai(da: dict, k: str, anh: list[str], dung=lambda: False) -> str:
-    """Người dùng đổi ảnh thật: tả lại sản phẩm (k="san_pham") hoặc nhân vật (k="nhan_vat") theo ảnh mới."""
+    """Người dùng đổi ảnh thật: tả lại sản phẩm (k="san_pham"), nhân vật (k="nhan_vat") hoặc bối cảnh (k="boi_canh") theo ảnh mới."""
     vat = da["chung"].get("ten_vat", "") if k == "san_pham" else ""
 
     def kiem(d):
@@ -1174,7 +1174,7 @@ def ta_lai(da: dict, k: str, anh: list[str], dung=lambda: False) -> str:
 {chr(10).join(f"- {t}" for t in anh)}
 Bản tả cũ, không còn đúng: {da["chung"].get(k, "")}
 
-- ta: {f"tả {vat} đúng theo ảnh mới: hình dáng, bộ phận, màu, chất liệu, bắt đầu bằng {vat}" if vat else "tả ngoại hình người trong ảnh mới: quốc tịch, tuổi, tóc, quần áo"}. Tiếng Anh, tối đa 40 từ. Chỉ lấy những gì ảnh cho thấy, không giữ chi tiết của bản cũ.""",
+- ta: {f"tả {vat} đúng theo ảnh mới: hình dáng, bộ phận, màu, chất liệu, bắt đầu bằng {vat}" if vat else "tả nơi chốn trong ảnh mới: đồ đạc, ánh sáng, giờ trong ngày, không tả người" if k == "boi_canh" else "tả ngoại hình người trong ảnh mới: quốc tịch, tuổi, tóc, quần áo"}. Tiếng Anh, tối đa 40 từ. Chỉ lấy những gì ảnh cho thấy, không giữ chi tiết của bản cũ.""",
                          khuon(ta=CHUOI), kiem, dung, nong=0.2)["ta"].strip()
 
 
