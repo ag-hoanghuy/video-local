@@ -120,7 +120,9 @@ class QwenGia:
             return "xem", {"thay": "a cup", "tay_cam": "", "dung_cach": True, "vat_chinh": "milk tea", "dung_vat": True, "giong_mau": True, "chu_doc_duoc": "", "tay_chan_sai": False,
                            "dung_canh": True, "ly_do": ""}
         if set(truong) == {"anh", "chuyen_dong"}:
-            return "anh", {"anh": "a cup on a table", "chuyen_dong": "steam rises"}
+            return "anh", {"anh": "a cup of milk tea on a table", "chuyen_dong": "steam rises"}
+        if set(truong) == {"ta"}:
+            return "anh", {"ta": "milk tea in a tall blue cup"}
         if "loai" in truong:
             return "anh", {"loai": "san_pham", "ta": "a red toothbrush"}
         if "bai" in truong:  # chia ý cả bài: mỗi câu một ý không trùng chữ
@@ -960,6 +962,115 @@ def test_anh_san_pham_that(moi_truong):
     anh = [json.dumps(w) for w in cf.prompts.values() if "SaveImage" in json.dumps(w)]
     assert len(anh) == 7 and "same object as in reference image 2" in anh[-1]
     assert web.delete(f"/api/du-an/{ma}/anh?ten=a.png").json()["loai_anh"] == {}
+
+
+def _doi_anh(web, tmp, ma, ten, mau="blue"):
+    from PIL import Image
+
+    for cu in web.get(f"/api/du-an/{ma}").json()["anh_tai_len"]:
+        web.delete(f"/api/du-an/{ma}/anh?ten={cu}")
+    Image.new("RGB", (64, 64), mau).save(tmp / ten)
+    return web.put(f"/api/du-an/{ma}/anh?ten={ten}", content=(tmp / ten).read_bytes()).json()
+
+
+def _loi_doc(d):
+    return [c["loi"] for c in d["canh"]], [c["cau"]["loi"] for c in d["canh"]]
+
+
+def test_doi_anh_giu_loi(moi_truong):
+    """Đổi ảnh cùng món: chỉ cảnh có sản phẩm làm lại theo ảnh mới, lời và phần tả hình giữ nguyên từng chữ."""
+    web, q, cf, tmp = moi_truong
+    d = den_ke_hoach(web, tmp)
+    ma, goc = d["ma"], f"/api/du-an/{d['ma']}"
+    assert not d.get("anh_doi") and d["theo_anh"]["san_pham"] == [1, 2, 3] and d["theo_anh"]["nguoi"] == [2, 3]
+    server.dp.lay(ma).da["canh"][2]["co_san_pham"] = False  # cảnh cuối là cảnh quay không có sản phẩm
+    web.post(goc + "/tao")
+    cu = cho(web, ma)
+    assert cu["trang_thai"] == "xong", cu["loi"]
+    d = _doi_anh(web, tmp, ma, "b.png")
+    assert d["anh_doi"] and d["theo_anh"]["san_pham"] == [1, 2]
+    d = web.post(goc + "/doi-anh", json={"kieu": "cu"}).json()
+    assert not d.get("anh_doi") and [c.get("cho_lam", "") for c in d["canh"]] == ["ve", "ve", ""] and d["chua_xuat"] and d["canh"][1]["co_clip"]
+    ve, clip3 = q.dem.get("anh", 0), d["canh"][2]["clip_luc"]
+    web.post(goc + "/tao")
+    d = cho(web, ma)
+    assert d["trang_thai"] == "xong" and d["ban_xuat"] == ["ban_01.mp4", "ban_02.mp4"], d["loi"]
+    assert _loi_doc(d) == _loi_doc(cu) and d["chung"]["san_pham"] == cu["chung"]["san_pham"] and d["canh"][1]["anh"] == cu["canh"][1]["anh"]
+    assert d["canh"][2]["clip_luc"] == clip3 and q.dem["anh"] == ve + 1  # chỉ thêm một lượt xem ảnh mới
+    assert any("same object as in reference" in json.dumps(w) for w in list(cf.prompts.values())[-8:])
+
+
+def test_doi_sang_san_pham_khac_kieu(moi_truong, monkeypatch):
+    """Khác kiểu dáng: tả lại sản phẩm theo ảnh mới, sửa phần tả hình; dừng giữa chừng thì lần sau làm nốt. Lời không đổi."""
+    web, q, _, tmp = moi_truong
+    cu = den_ke_hoach(web, tmp)
+    ma, goc = cu["ma"], f"/api/du-an/{cu['ma']}"
+    assert web.post(goc + "/doi-anh", json={"kieu": "khac"}).status_code == 409  # chưa có ảnh nào
+    assert web.post(goc + "/doi-anh", json={"kieu": "x"}).status_code == 400
+    _doi_anh(web, tmp, ma, "moi.png")
+    assert web.post(goc + "/doi-anh", json={"kieu": "khac"}).json()["ta_lai"] == {"san_pham": {"canh": [1, 2, 3]}}
+    ta, sua, that_ = [], [], ke_hoach.doi_hinh
+    monkeypatch.setattr(ke_hoach, "ta_lai", lambda da, k, anh, dung: ta.append(anh) or "milk tea in a tall blue cup")
+
+    def doi(da, c, dung, y=""):
+        sua.append((c["so"], y))
+        if len(sua) == 2:
+            raise may.QwenHong("đứt")
+        c["anh"] = "a blue milk tea on a table"
+    monkeypatch.setattr(ke_hoach, "doi_hinh", doi)
+    web.post(goc + "/tao")
+    d = cho(web, ma)
+    assert d["trang_thai"] == "loi" and d["ta_lai"]["san_pham"]["canh"] == [3], d["loi"]
+    assert all(c["cho_lam"] == "ve" for c in d["canh"])  # chưa tả lại xong thì chưa bỏ hình cũ
+    web.post(goc + "/tiep")
+    d = cho(web, ma)
+    assert d["trang_thai"] == "xong" and d["ta_lai"] == {} and d["chung"]["san_pham"] == "milk tea in a tall blue cup", d["loi"]
+    assert ta == [["a red toothbrush"]] and [s for s, _ in sua] == [2, 3, 3] and "tall blue cup" in sua[0][1]
+    assert _loi_doc(d) == _loi_doc(cu) and that_ is not doi
+
+
+def test_ta_lai_theo_anh_moi(moi_truong, monkeypatch):
+    """Câu hỏi thật gửi model: phải gọi đúng tên món, sai thì hỏi lại; phần tả hình phải còn nhắc món đó."""
+    hoi = []
+
+    def tra(ht, cau, khuon, kiem, dung=None, **k):
+        hoi.append(cau)
+        for d in ({"ta": "a red box"}, {"ta": "milk tea, blue cup"}) if "ta" in khuon["properties"] else (
+                {"anh": "a cat", "chuyen_dong": "walks"}, {"anh": "a blue milk tea", "chuyen_dong": "steam"}):
+            try:
+                kiem(d)
+                return d
+            except ValueError:
+                continue
+    monkeypatch.setattr(may, "viet_qwen", tra)
+    da = {"chung": {"ten_vat": "milk tea", "san_pham": "milk tea in a red cup"}}
+    assert ke_hoach.ta_lai(da, "san_pham", ["blue cup"]) == "milk tea, blue cup" and "blue cup" in hoi[0]
+    c = {"so": 1, "anh": "a red milk tea", "chuyen_dong": "x", "co_san_pham": True}
+    ke_hoach.doi_hinh(da, c, y="đổi sang xanh")
+    assert c["anh"] == "a blue milk tea" and "đổi sang xanh" in hoi[1]
+
+
+def test_gui_du_roi_moi_chay_thi_viet_loi_luon(moi_truong):
+    """Không bật tự động mà đã có yêu cầu: phân tích xong viết lời luôn rồi dừng cho duyệt."""
+    web, _, _, tmp = moi_truong
+    ma = web.put("/api/du-an?ten=a.mp4&tieng=vi&cho=1", content=video(tmp / "mau.mp4", 9).read_bytes()).json()["ma"]
+    x = web.patch(f"/api/du-an/{ma}/yeu-cau", json={"yeu_cau": "trà sữa", "giong": "khong", "giu_phong_cach": False, "giu_chuyen_dong": True}).json()
+    assert (x["giu_phong_cach"], x["giu_chuyen_dong"]) == (False, True)
+    web.post(f"/api/du-an/{ma}/tiep")
+    d = cho(web, ma)
+    assert d["trang_thai"] == "ke_hoach" and d["chung"] and not d["co_video"], d["loi"]
+
+
+def test_trang_web_da_dong_goi(moi_truong):
+    """Giao diện nằm sẵn trong repo, không lấy gì từ mạng."""
+    web = moi_truong[0]
+    trang = web.get("/").text
+    tep = re.findall(r'(?:src|href)="(/assets/[^"]+)"', trang)
+    assert len(tep) >= 2 and "http" not in re.sub(r'href="data:[^"]*"', "", trang)
+    for t in tep:
+        r = web.get(t)
+        assert r.status_code == 200 and len(r.content) > 500
+    assert "fonts.googleapis" not in web.get(tep[0]).text and web.get("/assets/%2e%2e/%2e%2e/server.py").status_code == 404
 
 
 # ------------------------------------------------------------------ dự án, giọng

@@ -19,7 +19,8 @@ from starlette.middleware import Middleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.requests import Request
 from starlette.responses import FileResponse, JSONResponse
-from starlette.routing import Route
+from starlette.routing import Mount, Route
+from starlette.staticfiles import StaticFiles
 
 from studio import cai_dat, canh_chu, cau_doc, chon_mau, cong_cu, dieu_phoi, giong, khung_kenh, mau_dung, may, nhac, that
 from studio import ke_hoach as ke_hoach_
@@ -59,7 +60,18 @@ def gon(d: DuAn) -> dict:
                    "thieu": c["so"] in thieu, "can_gi": that.can_gi(c) if c.get("can_tai") or c["so"] in thieu else "", "co_clip_rieng": bool(d.clip_rieng(c)), "co_clip": d.clip(c).is_file(),
                    "cau": cau[c["so"]], "bang_so": c["cong_cu"] == "code" and code.bang_so(c), "clip_luc": int(luc(d.clip(c))), "clip_moi": luc(d.clip(c)) > xuat > 0,
                    "co_anh": (d.thu_muc(c) / "anh.png").is_file()} for c in da["canh"]]
+    ds["theo_anh"] = {} if chay or not da["chung"] else {k: [c["so"] for c in theo_anh(d, k)] for k in ("san_pham", "nguoi", "logo")}
     return ds
+
+
+def theo_anh(d: DuAn, loai: str) -> list[dict]:
+    """Các cảnh máy vẽ theo ảnh thật loại này: đổi ảnh thì chỉ các cảnh đó phải làm lại."""
+    chung, ds = d.da["chung"], [c for c in d.da["canh"] if c["cong_cu"] in ("wan", "code") and not c.get("so_that")]
+    if loai == "logo":
+        return [c for c in ds if c["cong_cu"] == "code"]
+    if loai == "nguoi":
+        return [c for c in ds if chung.get("nhan_vat") and (c.get("co_nguoi") if c["cong_cu"] == "wan" else any(v.get("la_nhan_vat") for v in canh_chu.da_ve(c, d)))]
+    return [c for c in ds if chung.get("ten_vat") and (c.get("co_san_pham") if c["cong_cu"] == "wan" else code.dung_san_pham(c, d.da))]
 
 
 def rang_buoc(ham):
@@ -121,7 +133,7 @@ async def may_nay(req):
 async def danh_sach(req):
     def doc():
         return [{**{k: d.da[k] for k in ("ma", "ten", "trang_thai", "luc", "buoc", "tien")}, "ban": d.da.get("ban", 0),
-                 "dang_chay": d.dang_chay(), "so_canh": len(d.da["canh"]), "so_ban": len(d.ban_xuat()), "bia": d.anh_bia()}
+                 "loi": d.da["loi"], "dang_chay": d.dang_chay(), "so_canh": len(d.da["canh"]), "so_ban": len(d.ban_xuat()), "bia": d.anh_bia()}
                 for d in dp.tat_ca()]
     return await run_in_threadpool(doc)
 
@@ -174,7 +186,7 @@ async def sua_cai_dat(req):
 
 
 def lay_truoc_lap(req: Request) -> DuAn:
-    """Yêu cầu và ảnh sửa được cả lúc đang phân tích: chế độ tự động phân tích xong mới lấy ra lập kế hoạch."""
+    """Yêu cầu và ảnh sửa được cả lúc đang phân tích: chế độ tự động phân tích xong mới lấy ra viết lời."""
     d = lay(req, False)
     if d.dang_chay() and d.da["trang_thai"] != "phan_tich":
         raise LoiStudio("Đang chạy. Bấm Dừng trước.")
@@ -184,7 +196,7 @@ def lay_truoc_lap(req: Request) -> DuAn:
 async def yeu_cau(req):
     d, x = lay_truoc_lap(req), await req.json()
     d.luu(yeu_cau=str(x["yeu_cau"]).strip()[:3000])
-    d.luu(giong=await chon_giong(d.da["giong"], x))
+    d.luu(giong=await chon_giong(d.da["giong"], x), **{k: bool(x[k]) for k in ("giu_phong_cach", "giu_chuyen_dong") if k in x})
     return gon(d)
 
 
@@ -225,6 +237,8 @@ async def them_anh(req):
         dich.unlink(missing_ok=True)
         raise LoiStudio("Không đọc được ảnh này.") from None
     d.da.get("loai_anh", {}).pop(ten, None)  # ảnh mới cùng tên thì phải xem lại
+    if d.da["chung"]:
+        d.da["anh_doi"] = True  # trang web hỏi ảnh mới là món nào, xem doi_anh
     d.luu()
     return gon(d)
 
@@ -235,6 +249,34 @@ async def bo_anh(req):
         if p.name == req.query_params.get("ten"):
             p.unlink()
             d.da.get("loai_anh", {}).pop(p.name, None)
+            if d.da["chung"]:
+                d.da["anh_doi"] = True
+    d.luu()
+    return gon(d)
+
+
+async def doi_anh(req):
+    """Đã có kịch bản mà đổi ảnh thật: đánh dấu các cảnh vẽ theo ảnh đó, bấm Cập nhật video mới làm. Lời đọc giữ nguyên.
+    kieu: cu (vẫn món cũ, ảnh rõ hơn), khac (khác màu, kiểu dáng), nguoi (người khác), logo."""
+    d, x = lay(req), await req.json()
+    if not d.da["chung"]:
+        raise LoiStudio("Chưa có lời đọc.")
+    kieu = str(x["kieu"])
+    loai = {"cu": "san_pham", "khac": "san_pham", "nguoi": "nguoi", "logo": "logo"}.get(kieu)
+    if not loai:
+        raise ValueError(kieu)
+    if kieu in ("khac", "nguoi") and not d.anh_loai(loai):
+        raise LoiStudio("Thêm ảnh mới trước.")
+    ds = theo_anh(d, loai)
+    if not ds:
+        raise LoiStudio({"san_pham": "Không có cảnh nào vẽ sản phẩm.", "nguoi": "Không có cảnh nào vẽ người.", "logo": "Không có cảnh nào dùng logo."}[loai])
+    for c in ds:
+        ve = loai != "logo" and not code.bang_so(c)
+        c["cho_lam"] = "ve" if ve else c.get("cho_lam") or "chu"
+        d.danh_dau(c, "hinh" if ve else "chu")
+    if kieu in ("khac", "nguoi"):
+        d.da.setdefault("ta_lai", {})["nhan_vat" if kieu == "nguoi" else "san_pham"] = {"canh": [c["so"] for c in ds]}
+    d.da.pop("anh_doi", None)
     d.luu()
     return gon(d)
 
@@ -256,7 +298,7 @@ async def sua_chot(req):
     """Người dùng sửa phần "máy hiểu là"; bấm viết lại thì kịch bản theo bản này."""
     d, x = lay(req), await req.json()
     if not d.da.get("chot"):
-        raise LoiStudio("Chưa có kế hoạch.")
+        raise LoiStudio("Chưa viết lời.")
     chot = {**d.da["chot"], **{k: str(x[k]).strip()[:200] for k in CHOT_CHU if k in x},
             **{k: ke_hoach_.cat(x[k], 12) for k in CHOT_DS if k in x}}
     if not chot["chu_the"]:
@@ -564,7 +606,7 @@ async def sua_canh(req):
 
 
 async def sua_sau(req):
-    """Sửa một cảnh khi đã có video: chỉ ghi lại, bấm Xuất bản mới mới làm. Clip cũ còn nguyên để xem."""
+    """Sửa một cảnh khi đã có video: chỉ ghi lại, bấm Cập nhật video mới làm. Clip cũ còn nguyên để xem."""
     d, x = lay(req), await req.json()
     c = d.lay_canh(req.path_params["so"])
     if "loi" in x:
@@ -601,7 +643,7 @@ async def nghe_cau(req):
         d = lay(req)
         m = next((m for m in dieu_phoi.muc_doc(d) if req.path_params["so"] in m["canh"]), None)
         if d.da["giong"] == "khong":
-            raise LoiStudio("Đang tắt lời. Chọn giọng ở bước Sáng tạo trước.")
+            raise LoiStudio("Đang tắt lời. Chọn giọng trước.")
         if not m:
             raise LoiStudio("Cảnh này chưa có lời.")
         dieu_phoi.doc_cau(d, [m])
@@ -670,7 +712,7 @@ async def viet_lai(req):
     def viet():
         cu = cau_doc.tai(d.da, so)["loi"]
         if not d.da["chung"] or not d.da.get("chot"):
-            raise LoiStudio("Lập kế hoạch trước.")
+            raise LoiStudio("Chưa có lời đọc.")
         if any(x.dang_chay() for x in list(dp.mo.values())):
             raise LoiStudio("Máy đang làm việc khác. Chờ xong rồi thử lại.")
         if not may.ollama_chay():
@@ -736,7 +778,7 @@ async def clip_rieng(req):
 async def tao(req):
     d = lay(req)
     if not d.da["chung"]:
-        raise LoiStudio("Chưa có kế hoạch.")
+        raise LoiStudio("Chưa viết lời.")
     d.da["chi_lam"] = []
     dp.giao(d, "tao")
     return gon(d)
@@ -817,7 +859,7 @@ app = Starlette(routes=[
     _r("/api/nhac", cac_nhac, "GET"), _r("/api/nhac", them_nhac, "PUT"), _r("/api/nhac", bo_nhac, "DELETE"), _r("/api/nhac/tai", tai_nhac, "POST"),
     Route("/api/nhac/nghe", nghe_nhac), _r(DA + "/nhac", chon_nhac, "PATCH"), _r(DA + "/nhac/thu", thu_nhac, "POST"),
     _r(DA, doi_ten, "PATCH"), _r(DA, xoa, "DELETE"), _r(DA + "/nhan-ban", nhan_ban, "POST"),
-    _r(DA, xem, "GET"), _r(DA + "/anh", them_anh, "PUT"), _r(DA + "/anh", bo_anh, "DELETE"),
+    _r(DA, xem, "GET"), _r(DA + "/anh", them_anh, "PUT"), _r(DA + "/anh", bo_anh, "DELETE"), _r(DA + "/doi-anh", doi_anh, "POST"),
     _r(DA + "/ke-hoach", ke_hoach, "POST"), _r(DA + "/chot", sua_chot, "PATCH"), _r(DA + "/yeu-cau", yeu_cau, "PATCH"), _r(DA + "/giong", dat_giong, "PATCH"), _r(DA + "/tao", tao, "POST"),
     _r(DA + "/tiep", tiep, "POST"), _r(DA + "/dung", dung, "POST"), _r(DA + "/capcut", capcut, "POST"),
     _r(DA + "/canh/{so:int}", sua_canh, "PATCH"), _r(DA + "/canh/{so:int}/sua", sua_sau, "PATCH"),
@@ -826,6 +868,7 @@ app = Starlette(routes=[
     _r(DA + "/tim-anh", tim_anh, "POST"), _r(DA + "/khung", bat_khung, "PATCH"), _r("/api/mau", cac_mau, "GET"),
     _r("/api/khung", xem_khung, "GET"), _r("/api/khung", sua_khung, "PATCH"), _r("/api/khung/anh", anh_khung, "PUT"), _r("/api/khung/anh", bo_anh_khung, "DELETE"),
     Route("/api/khung/anh", tep_khung), _r(DA + "/lam-lai", lam_lai, "POST"), _r(DA + "/canh/{so:int}/van-dung", van_dung, "POST"), Route(DA + "/tep/{duong:path}", tep),
+    Mount("/assets", StaticFiles(directory=WEB / "assets", check_dir=False)),
 ], middleware=[Middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"]), Middleware(CungTrang)])
 
 

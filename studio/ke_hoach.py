@@ -390,7 +390,7 @@ def loi_loi(k: dict, loi: str, da: dict, biet: str, chi_truoc: bool = False) -> 
     if trung:
         ra.append(f"lời lặp lại cảnh {trung}{f' (cụm: {chep})' if chep else ''}, nói ý khác")
     if not loi.strip():
-        return ["máy chưa viết được câu này, bạn tự viết hoặc lập lại"]
+        return ["máy chưa viết được câu này, bạn tự viết hoặc bấm Viết câu khác"]
     if x := doc_lenh(loi, da):
         ra.append(f"đọc cả câu lệnh hoặc địa chỉ web ({x}), chỉ nói là có một câu lệnh hoặc xem trên màn hình")
     if x := chi_dan(loi, da):
@@ -1162,9 +1162,28 @@ loi: viết lại câu trên cho ngắn, tối đa {toi_da} tiếng, tiếng Vi�
                                   khuon(loi=CHUOI), kiem, dung, nong=0.3)["loi"].split())
 
 
-def doi_hinh(da: dict, c: dict, dung=lambda: False) -> None:
-    """Người dùng ghi muốn đổi hình thế nào: sửa phần tả hình của cảnh quay theo ý đó."""
+def ta_lai(da: dict, k: str, anh: list[str], dung=lambda: False) -> str:
+    """Người dùng đổi ảnh thật: tả lại sản phẩm (k="san_pham") hoặc nhân vật (k="nhan_vat") theo ảnh mới."""
+    vat = da["chung"].get("ten_vat", "") if k == "san_pham" else ""
+
     def kiem(d):
+        _can(d["ta"].strip() and not CO_DAU.search(d["ta"]), "ta phải bằng tiếng Anh")
+        _can(co_vat(d["ta"], vat), f"ta phải gọi đúng tên {vat}")
+
+    return may.viet_qwen(HE_THONG, f"""Ảnh thật mới:
+{chr(10).join(f"- {t}" for t in anh)}
+Bản tả cũ, không còn đúng: {da["chung"].get(k, "")}
+
+- ta: {f"tả {vat} đúng theo ảnh mới: hình dáng, bộ phận, màu, chất liệu, bắt đầu bằng {vat}" if vat else "tả ngoại hình người trong ảnh mới: quốc tịch, tuổi, tóc, quần áo"}. Tiếng Anh, tối đa 40 từ. Chỉ lấy những gì ảnh cho thấy, không giữ chi tiết của bản cũ.""",
+                         khuon(ta=CHUOI), kiem, dung, nong=0.2)["ta"].strip()
+
+
+def doi_hinh(da: dict, c: dict, dung=lambda: False, y: str = "") -> None:
+    """Người dùng ghi muốn đổi hình thế nào: sửa phần tả hình của cảnh quay theo ý đó. `y`: ý khác với ý người dùng ghi ở cảnh."""
+    vat = da["chung"].get("ten_vat", "") if y and c.get("co_san_pham") else ""
+
+    def kiem(d):
+        _can(co_vat(d["anh"], vat), f"anh phải nhắc đúng {vat}")
         for k in ("anh", "chuyen_dong"):
             _can(d[k].strip() and not CO_DAU.search(d[k]), f"{k} phải bằng tiếng Anh")
         _can(not CO_CHU.search(d["anh"]), "mô tả hình không được có chữ viết trong hình")
@@ -1172,7 +1191,7 @@ def doi_hinh(da: dict, c: dict, dung=lambda: False) -> None:
     d = may.viet_qwen(HE_THONG, f"""Hình chung: {json.dumps({k: da['chung'].get(k, '') for k in CHUNG[1:]}, ensure_ascii=False)}
 Lời đang đọc lúc cảnh hiện ra: {c.get('loi', '')}
 Hình hiện tại: {json.dumps({'anh': c.get('anh', ''), 'chuyen_dong': c.get('chuyen_dong', '')}, ensure_ascii=False)}
-Người dùng đã xem và muốn đổi: {c['muon']}
+Người dùng đã xem và muốn đổi: {y or c['muon']}
 
 Sửa hình đúng ý người dùng, chỗ họ không nhắc thì giữ:
 - anh: tả khung hình đầu bằng tiếng Anh, chỉ thứ mắt nhìn thấy, không có chữ viết trong hình.

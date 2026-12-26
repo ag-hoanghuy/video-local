@@ -303,7 +303,7 @@ def test_nghe_thu_khong_chong_nhac_cu(moi_truong, monkeypatch):
     assert web.post(g + "/nhac/thu", json={"ban": "../x.mp4"}).status_code == 409
     dd = server.dp.lay(ma)
     dd.luu(moc_ban={})  # bản có nhạc xuất từ trước khi có phần nghe thử
-    assert "Xuất bản mới một lần" in web.post(g + "/nhac/thu", json={"ban": "ban_02.mp4"}).json()["loi"]
+    assert "Cập nhật video một lần" in web.post(g + "/nhac/thu", json={"ban": "ban_02.mp4"}).json()["loi"]
 
 
 def test_nghe_thu_video_khong_loi(moi_truong):

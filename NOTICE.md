@@ -34,6 +34,13 @@ Những chỗ video-local đã thay đổi (theo Apache-2.0 mục 4b):
   - Chỉ dùng phần mã nguồn mở chạy trên máy. Không dùng các phần trả phí của HeyGen (Studio, reverse-any-video, render trên cloud, avatar, giọng đọc). Thống kê sử dụng luôn tắt.
 - Cảnh dựng bằng code nạp GSAP (https://gsap.com, giấy phép GSAP "Standard No Charge", dùng thương mại được) và font Google Fonts từ mạng khi render.
 
+## Giao diện Studio
+
+- `studio/web/assets` là bản đóng gói từ `studio/giao_dien`, có kèm:
+  - React `19.3.1` (https://react.dev), MIT.
+  - Ant Design `6.7.5` và `@ant-design/icons` `6.3.4` (https://ant.design), MIT.
+  - Font Be Vietnam Pro (https://github.com/bettergui/BeVietnamPro, lấy qua `@fontsource/be-vietnam-pro`), SIL Open Font License 1.1.
+
 ## Tải về khi chạy setup (không nằm trong repo)
 
 - Nhạc nền (20 bài trong `studio/nhac.yaml`): Kevin MacLeod, https://incompetech.com, CC BY 4.0. Dùng thương mại được, khi đăng video phải ghi nguồn; Studio có sẵn dòng để sao chép.

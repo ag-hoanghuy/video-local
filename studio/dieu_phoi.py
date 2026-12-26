@@ -16,7 +16,7 @@ import time
 import traceback
 from pathlib import Path
 
-from studio import cai_dat, cau_doc, chon_mau, cong_cu, ke_hoach, khung_kenh, kiem_hinh, kiem_tra, may, nhac, that
+from studio import cai_dat, canh_chu, cau_doc, chon_mau, cong_cu, ke_hoach, khung_kenh, kiem_hinh, kiem_tra, may, nhac, that
 from studio.cong_cu import code, wan
 from studio import giong as giong_doc
 from studio.du_an import DuAn, kho
@@ -96,7 +96,7 @@ class DieuPhoi:
                 viec = self._mot_buoc(d, viec)
 
     def _mot_buoc(self, d: DuAn, viec: str) -> str:
-        """Làm một bước, trả bước kế tiếp nếu chế độ tự động làm luôn được, không thì rỗng."""
+        """Làm một bước, trả bước kế tiếp nếu làm luôn được, không thì rỗng."""
         t0 = time.time()
         try:
             may.kiem_model()
@@ -114,7 +114,7 @@ class DieuPhoi:
                     if lan == QWEN_THU_LAI or not cai_dat.doc()["tu_dong"]:
                         raise
                     ghi(d, f"tự chạy lại bước {viec}: {exc}")
-            sau = buoc_sau(d, viec) if cai_dat.doc()["tu_dong"] else ""
+            sau = buoc_sau(d, viec)
             if sau:  # không qua trạng thái nghỉ, để trang web vẫn theo dõi tiếp và nút Dừng vẫn dừng được
                 d.luu(trang_thai=sau, viec=sau, chi_lam=[], buoc="Đang chờ", tien=[0, 0], mat=round(time.time() - t0))
             else:
@@ -134,7 +134,7 @@ class DieuPhoi:
 
 
 def buoc_sau(d: DuAn, viec: str) -> str:
-    """Viết xong kịch bản thì luôn dừng cho người dùng duyệt lời, kể cả chế độ tự động: sửa lời lúc này nhanh hơn sửa khi đã có video."""
+    """Phân tích xong mà đã có yêu cầu thì viết lời luôn. Viết xong thì luôn dừng cho người dùng duyệt, kể cả chế độ tự động: sửa lời lúc này nhanh hơn sửa khi đã có video."""
     return "lap" if viec == "phan_tich" and d.da["yeu_cau"].strip() else ""
 
 
@@ -335,11 +335,13 @@ def lap(d: DuAn) -> None:
     chu_y = [x for x in d.da["chu_y"] if not x.startswith((VIET_THAY, THIEU_Y))]
     thieu = nhap.pop("thieu_y", [])
     if thieu:
-        chu_y.append(f"{THIEU_Y} cho cảnh {', '.join(thieu)} nên lời bị lặp ý hoặc nói quá. Viết thêm thông tin vào ô yêu cầu rồi lập lại, hoặc sửa thẳng câu đó.")
+        chu_y.append(f"{THIEU_Y} cho cảnh {', '.join(thieu)} nên lời bị lặp ý hoặc nói quá. Viết thêm thông tin ở bước Chuẩn bị rồi viết lại lời, hoặc sửa thẳng câu đó.")
     if viet_hong:
         chu_y.append(f"{VIET_THAY} {may.model_qwen()} vì {viet_hong}.")
     if d.da.get("nhac", {}).get("may"):  # bài máy chọn cho kịch bản cũ; bài người dùng chọn thì giữ
         d.da.pop("nhac")
+    for k in ("anh_doi", "ta_lai"):  # kịch bản mới đã viết theo ảnh hiện có
+        d.da.pop(k, None)
     d.luu(canh=nhap["canh"], cau=nhap["cau"], chua_xuat="kich_ban", chung=nhap["chung"], chot=nhap["chot"], giu_chot=False, chu_y=chu_y, nhac_goi_y=goi_y,
           **({} if d.da.get("ten_rieng") else {"ten": nhap["ten"]}))
     for c in d.da["canh"]:
@@ -543,7 +545,7 @@ def dien_mau(d: DuAn, con: list[dict]) -> None:
 
 
 def ap_sua(d: DuAn) -> None:
-    """Chỗ người dùng sửa ở bước Xuất bản: đến lúc làm bản mới mới bỏ clip cũ, trước đó vẫn xem được."""
+    """Chỗ người dùng sửa ở bước Xem và sửa: đến lúc làm bản mới mới bỏ clip cũ, trước đó vẫn xem được."""
     for c in d.da["canh"]:
         viec = c.pop("cho_lam", "")
         if viec == "ve":
@@ -574,8 +576,46 @@ def doi_hinh(d: DuAn, con: list[dict]) -> None:
     d.luu()
 
 
+def ta_lai(d: DuAn) -> None:
+    """Người dùng đổi sang sản phẩm khác kiểu dáng, hoặc người khác: tả lại theo ảnh mới, sửa phần tả hình. Lời đọc giữ nguyên.
+    Ghi lại từng cảnh đã sửa nên dừng giữa chừng thì lần sau làm nốt."""
+    for k, x in list((d.da.get("ta_lai") or {}).items()):
+        if not may.ollama_chay():
+            raise LoiStudio("Chưa bật Ollama. Chạy start-studio.bat rồi bấm Tiếp tục.")
+        may.nha_comfy()
+        if not x.get("moi"):
+            xem_anh_gui(d)
+            loai = {"nhan_vat": "nguoi"}.get(k, k)
+            anh = [v["ta"] for ten, v in d.da.get("loai_anh", {}).items() if v["loai"] == loai and (d.goc / "anh" / ten).is_file()]
+            if not anh:
+                raise LoiStudio(f"Máy không thấy {'sản phẩm' if k == 'san_pham' else 'người'} trong ảnh bạn gửi. Đổi ảnh khác rõ hơn rồi bấm Tiếp tục.")
+            d.luu(buoc="Tả lại theo ảnh mới", tien=[0, 0])
+            may.bat_dau_viet()
+            x["cu"], x["moi"] = d.da["chung"].get(k, ""), ke_hoach.ta_lai(d.da, k, anh, d.dung)
+            khac = [(c, canh_chu.de_bai(c, d.da)) for c in d.da["canh"] if c["cong_cu"] == "code" and c["so"] not in x["canh"]]
+            d.da["chung"][k] = x["moi"]
+            for c, de in khac:  # cảnh chữ không dính tới ảnh này: hình đã vẽ vẫn dùng
+                canh_chu.giu_hinh(c, d, de)
+            d.da["chung"]["goc_dat"] = [t for t in d.da["chung"].get("goc_dat", []) if t != k]
+            (d.goc / f"{k}.png").unlink(missing_ok=True)
+            d.luu()
+        may.bat_dau_viet()
+        tong = len(x["canh"])
+        while x["canh"]:
+            d.luu(buoc="Sửa hình theo ảnh mới", tien=[tong - len(x["canh"]), tong])
+            c = d.lay_canh(x["canh"][0])
+            if c["cong_cu"] == "wan":
+                ke_hoach.doi_hinh(d.da, c, d.dung, f"{'Sản phẩm' if k == 'san_pham' else 'Nhân vật'} đổi từ \"{x['cu']}\" sang \"{x['moi']}\". Bỏ mọi chi tiết ngoại hình cũ, bối cảnh và hành động giữ nguyên.")
+            x["canh"].pop(0)
+            d.luu()
+        d.da["ta_lai"].pop(k)
+        may.nha_ollama()
+        d.luu()
+
+
 def tao(d: DuAn) -> None:
     """Máy làm phần của máy trước. Cảnh còn thiếu ảnh, clip thì để cuối; người dùng tải lên trong lúc chạy thì làm luôn."""
+    ta_lai(d)  # trước ap_sua: tả lại chưa được thì hình cũ còn nguyên
     ap_sua(d)
     while True:
         cho = [c["so"] for c in d.da["canh"] if that.thieu(d, c)]
@@ -644,7 +684,7 @@ def tao_luot(d: DuAn, cho: list[int]) -> None:
             cau.append(f"Cảnh {', '.join(map(str, may_loi))} chưa làm được. Bấm Tiếp tục để thử lại, hoặc đổi cách làm.")
         if chua_dat:
             goi_y = " Thêm ảnh thật của sản phẩm sẽ dễ đúng hơn." if d.da["chung"].get("ten_vat") and not d.anh_loai("san_pham") else ""
-            cau.append(f"Cảnh {', '.join(map(str, chua_dat))} chưa đúng yêu cầu. Bấm Vẫn dùng nếu thấy ổn, hoặc chọn Làm lại. Bấm Tiếp tục là làm lại hết cảnh đỏ.{goi_y}")
+            cau.append(f"Cảnh {', '.join(map(str, chua_dat))} chưa đúng yêu cầu. Bấm Vẫn dùng nếu thấy ổn, hoặc ghi chỗ muốn đổi. Bấm Tiếp tục là làm lại hết cảnh lỗi.{goi_y}")
         raise LoiStudio(" ".join(cau))
     if cho:
         return
@@ -656,16 +696,16 @@ def tao_luot(d: DuAn, cho: list[int]) -> None:
         d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(thieu_mau)}: lời đọc không đủ dữ liệu cho mẫu đã chọn nên máy vẽ hình thay."])
     mau = [str(c["so"]) for c in d.da["canh"] if c.get("du_phong")]
     if mau:
-        d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(mau)} chưa vẽ được hình nên chỉ có chữ. Chọn Làm lại để vẽ lần nữa."])
+        d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(mau)} chưa vẽ được hình nên chỉ có chữ. Bấm Vẽ lại hình để vẽ lần nữa."])
     xau = [str(c["so"]) for c in d.da["canh"] if c.get("hinh_xau")]
     if xau:
-        d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(xau)}: hình minh họa vẽ mấy lần vẫn còn lỗi. Chưa ưng thì chọn Làm lại."])
+        d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(xau)}: hình minh họa vẽ mấy lần vẫn còn lỗi. Chưa ưng thì bấm Vẽ lại hình."])
     chua = [str(c["so"]) for c in d.da["canh"] if c.get("chua_kiem")]
     if chua:
         d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(chua)}: Qwen chưa kiểm được hình, tự xem lại."])
     tam = [str(c["so"]) for c in d.da["canh"] if c.get("tu_nhan")]
     if tam:
-        d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(tam)} làm mãi chưa đúng hẳn, máy dùng tạm bản tốt nhất. Chưa ưng thì chọn Làm lại."])
+        d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(tam)} làm mãi chưa đúng hẳn, máy dùng tạm bản tốt nhất. Chưa ưng thì bấm Vẽ lại hình."])
     if cai_dat.doc()["tu_dong"]:
         d.luu(chu_y=[*d.da["chu_y"], *kich_ban_chua_dat(d.da["canh"])])
 
@@ -677,7 +717,7 @@ def kich_ban_chua_dat(canh: list[dict]) -> list[str]:
         for x in filter(None, re.split(r"(?:; |^)Xem lại(?: lời)?: ", c.get("canh_bao", ""))):
             ly_do.setdefault(x, []).append(str(c["so"]))
     ds = [f"Cảnh {', '.join(so)}: {x}." for x, so in ly_do.items()]
-    return ds[:BAO_NHIEU] + ([f"Còn {len(ds) - BAO_NHIEU} chỗ nữa, xem chữ đỏ ở bước Sáng tạo."] if len(ds) > BAO_NHIEU else [])
+    return ds[:BAO_NHIEU] + ([f"Còn {len(ds) - BAO_NHIEU} chỗ nữa, xem chữ đỏ ở bước Duyệt lời."] if len(ds) > BAO_NHIEU else [])
 
 
 def thu(d: DuAn, c: dict, viec) -> None:

@@ -127,9 +127,11 @@ def _cot(dong: list[str], e) -> str:
 
 def anh_san_pham(canh: dict, nc) -> Path | None:
     """Ảnh sản phẩm đặt lên bảng chữ: ảnh thật người dùng gửi, không có thì ảnh chuẩn máy vẽ. Cảnh kết luôn có."""
-    if not nc.da["chung"].get("ten_vat") or canh.get("neu_van_de") or not (canh.get("co_san_pham") or _cuoi(canh, nc.da)):
-        return None
-    return next(iter(wan.anh_chuan(nc, "san_pham")), None)
+    return next(iter(wan.anh_chuan(nc, "san_pham")), None) if dung_san_pham(canh, nc.da) else None
+
+
+def dung_san_pham(canh: dict, da: dict) -> bool:
+    return bool(da["chung"].get("ten_vat") and not canh.get("neu_van_de") and (canh.get("co_san_pham") or _cuoi(canh, da)))
 
 
 def _cuoi(canh: dict, da: dict) -> bool:

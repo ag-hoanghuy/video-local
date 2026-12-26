@@ -278,7 +278,7 @@ def nghe_thu(d, ban: str) -> Path:
     bai, moc, loi = tep(ma) if ma else None, d.da.get("moc_ban", {}).get(ban), tep_loi(goc)
     co_nhac = ban in d.da.get("nhac_ban", {})
     if co_nhac and moc is None:
-        raise LoiStudio("Bản này xuất trước khi có phần nghe thử nên nhạc cũ còn dính trong tiếng. Bấm Xuất bản mới một lần, từ bản đó là nghe thử được.")
+        raise LoiStudio("Bản này xuất trước khi có phần nghe thử nên nhạc cũ còn dính trong tiếng. Bấm Cập nhật video một lần, từ bản đó là nghe thử được.")
     khoa = hashlib.sha1(repr([ban, goc.stat().st_mtime_ns, ma, to, bai and bai.stat().st_mtime_ns]).encode()).hexdigest()[:12]
     ra = goc.parent / "nghe_thu" / f"{khoa}.mp4"
     with _khoa_thu:

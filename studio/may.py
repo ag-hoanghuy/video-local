@@ -393,4 +393,4 @@ def hoi_qwen(he_thong: str, cau: str, khuon: dict, kiem=lambda d: None, dung=lam
             loi = "câu trả lời bị đứt vì quá dài, viết ngắn lại" if tra.get("done_reason") == "length" else str(exc)[:200] or exc.__class__.__name__
     if dut:
         raise QwenHong(f"Qwen trả lời bị đứt giữa chừng sau {lan} lần, không phải do yêu cầu của bạn. Bấm Tiếp tục để chạy lại từ đoạn này.", chu)
-    raise QwenHong(f"Qwen viết chưa đạt sau {lan} lần ({loi}). Bấm Tiếp tục để thử lại, hoặc sửa yêu cầu rồi lập lại.")
+    raise QwenHong(f"Qwen viết chưa đạt sau {lan} lần ({loi}). Bấm Tiếp tục để thử lại, hoặc sửa yêu cầu rồi viết lại lời.")
