@@ -1,7 +1,7 @@
 // Danh sách video.
 import { useEffect, useRef, useState } from 'react'
 import { App, Button, Dropdown, Empty, Flex, Progress, Typography } from 'antd'
-import { CopyOutlined, DeleteOutlined, MoreOutlined, PlusOutlined } from '@ant-design/icons'
+import { Chep, Khac, Them, Xoa } from './icon'
 import { goi, useKho } from './kho'
 import { laAnh } from './chung'
 
@@ -27,15 +27,15 @@ export function Nha() {
   const lam = (duong, cach) => goi(duong, cach).catch(e => bao(e.message)).then(tai)
   const xoa = x => modal.confirm({ title: `Xóa hẳn "${x.ten}"?`, content: 'Clip và video của dự án này sẽ mất, không lấy lại được.', okText: 'Xóa', okButtonProps: { danger: true }, cancelText: 'Giữ lại', onOk: () => lam('du-an/' + x.ma, 'DELETE') })
   if (!ds) return null
-  if (!ds.length) return <Empty style={{ margin: 'auto' }} description="Chưa có video nào. Gửi một video mẫu để bắt đầu."><Button type="primary" size="large" icon={<PlusOutlined />} onClick={() => di('moi')}>Tạo video mới</Button></Empty>
+  if (!ds.length) return <Empty style={{ margin: 'auto' }} description="Chưa có video nào. Gửi một video mẫu để bắt đầu."><Button type="primary" size="large" icon={<Them />} onClick={() => di('moi')}>Tạo video mới</Button></Empty>
   return <div className="da">{ds.map(x => {
     const u = x.bia && `/api/du-an/${x.ma}/tep/${encodeURI(x.bia)}?v=${x.ban}`, [mau, cau, nut] = trangThai(x), [a, n] = x.tien, chinh = mau && !x.dang_chay
     return <article key={x.ma} className="the">
       <button className="bia" onClick={() => di(x.ma)} aria-label={'Mở ' + x.ten}>{u && (laAnh(x.bia) ? <img src={u} alt="" loading="lazy" /> : <video src={u + '#t=0.5'} muted preload="metadata" tabIndex={-1} />)}
         {x.dang_chay && <div className="phu"><Progress percent={n ? a / n * 100 : 0} showInfo={false} size="small" strokeColor="#fff" railColor="#fff5" /></div>}</button>
       <Flex justify="space-between" align="center" style={{ marginTop: 10 }}><Text strong ellipsis={{ tooltip: x.ten }} style={{ fontSize: 16 }}>{x.ten}</Text>
-        <Dropdown trigger={['click']} menu={{ items: [{ key: 'nb', icon: <CopyOutlined />, label: 'Nhân bản', disabled: x.dang_chay }, { key: 'xoa', icon: <DeleteOutlined />, label: 'Xóa', danger: true, disabled: x.dang_chay }],
-          onClick: e => e.key === 'xoa' ? xoa(x) : lam(`du-an/${x.ma}/nhan-ban`, 'POST') }}><Button type="text" size="small" icon={<MoreOutlined />} aria-label={'Thêm cho ' + x.ten} /></Dropdown></Flex>
+        <Dropdown trigger={['click']} menu={{ items: [{ key: 'nb', icon: <Chep />, label: 'Nhân bản', disabled: x.dang_chay }, { key: 'xoa', icon: <Xoa />, label: 'Xóa', danger: true, disabled: x.dang_chay }],
+          onClick: e => e.key === 'xoa' ? xoa(x) : lam(`du-an/${x.ma}/nhan-ban`, 'POST') }}><Button type="text" size="small" icon={<Khac />} aria-label={'Thêm cho ' + x.ten} /></Dropdown></Flex>
       <div style={{ margin: '2px 0 10px' }}><Text ellipsis title={x.loi || cau} type={mau === 'danger' ? 'danger' : mau ? undefined : 'secondary'} className={mau === 'vang' ? 'vang' : ''}>{cau}</Text></div>
       <Button block type={chinh ? 'primary' : 'default'} onClick={() => di(x.ma)}>{nut}</Button></article>
   })}</div>

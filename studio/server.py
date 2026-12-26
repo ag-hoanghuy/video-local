@@ -202,7 +202,7 @@ async def yeu_cau(req):
 
 async def moi(req):
     ten, d_ = duoi(req, DUOI_VIDEO)
-    d = DuAn.moi(ten, "vi" if req.query_params.get("tieng") == "vi" else "auto", cai_dat.doc()["giong"], khung_kenh.co())
+    d = DuAn.moi(ten, "vi" if req.query_params.get("tieng") == "vi" else "auto", cai_dat.doc()["giong"])
     try:
         await nhan_file(req, d.goc / f"mau{d_}", MAX_VIDEO)
         await run_in_threadpool(may.thong_tin, d.mau)

@@ -25,8 +25,7 @@ Bấm đúp `start-studio.bat`, trình duyệt tự mở. Bấm **Tạo video m�
 - **Lời đọc** đi theo câu của video mẫu: mẫu nói một câu qua ba cảnh thì mình cũng một câu qua ba cảnh đó. Số cảnh và độ dài cảnh giữ nguyên. Báo thiếu thông tin thì viết thêm vào ô nội dung rồi viết lại lời.
 - **Cần bạn tải lên:** cảnh mẫu có ảnh chụp màn hình, ảnh hoặc clip thật thì Studio liệt kê ra. Bấm **Tải lên**, hoặc **Không cần** để máy vẽ thay. Máy làm các cảnh khác trước, tải xong thì bấm **Tiếp tục**.
 - Bấm vào cảnh để xem đúng đoạn đó trong video mẫu, so với bản mới, tải ảnh thật, hoặc đổi **Kiểu dựng** (các bước, dòng thời gian, số lớn, hỏi đáp, danh sách, sơ đồ, lệnh, so sánh...).
-- **Khung kênh:** điền tên kênh, dòng chữ dưới đáy, ảnh người dẫn trong Cài đặt, mọi cảnh sẽ có khung và phụ đề chạy theo giọng.
-- **Cài đặt** (góc phải trên): bật **Tự làm đến khi ra video** thì duyệt lời xong máy chạy đến hết. Cảnh nào làm mãi chưa đúng thì dùng tạm bản tốt nhất và báo ở cuối.
+- **Cài đặt** (góc phải trên): bật **Tự làm đến khi ra video** thì ở bước 1 bấm **Làm video**, máy chạy một mạch tới khi ra video, không dừng cho duyệt lời. Cảnh nào làm mãi chưa đúng thì dùng tạm bản tốt nhất, cảnh cần ảnh thật mà bạn chưa gửi thì máy tự làm hình thay, đều báo ở cuối.
 - Kịch bản sai (dài, ngắn, số lạ, chữ chung chung) thì máy tự sửa từng câu, từng cảnh, tối đa 5 lần mới báo đỏ.
 - Thêm ảnh nhân vật, sản phẩm để giữ đúng mặt và đồ. File tên có chữ `logo` thì được đặt vào cảnh logo.
 - Mỗi cảnh AI vẽ 3 ảnh (đổi được trong Cài đặt) rồi tự chọn ảnh tốt nhất. Studio tự xem lại từng ảnh, từng clip. Sai yêu cầu thì tự làm lại, vẫn sai thì báo đỏ kèm lý do: bấm **Vẫn dùng**, hoặc bấm vào cảnh, ghi muốn đổi gì rồi **Cập nhật video**.
@@ -37,7 +36,7 @@ Bấm đúp `start-studio.bat`, trình duyệt tự mở. Bấm **Tạo video m�
 - Bấm Ctrl+C ở cửa sổ đen để tắt. Tắt giữa chừng thì mở lại, chọn dự án, bấm **Tiếp tục**.
 - Mỗi dự án nằm ở `out\studio\<mã>`. Lỗi thì xem `nhat_ky.txt` trong đó.
 - So FLUX với Qwen Image Edit trên cùng một cảnh: `capsule-cinema\.venv\Scripts\python.exe tools\so_sanh_ve.py <mã> <số cảnh>`.
-- **Nhạc nền** (bước Xem và sửa): chọn trong 20 bài có sẵn hoặc thêm nhạc của bạn, bấm **Cả video** để nghe thử, ưng thì bấm **Cập nhật video**. Nhạc tự nhỏ khi có lời, các cảnh giữ nguyên. Máy gợi ý 3 bài hợp nội dung, chế độ tự động dùng luôn bài đầu. Chưa có nhạc thì bấm nút tải ngay cạnh đó (130MB). Nhạc có sẵn của Kevin MacLeod (CC BY 4.0): khi đăng phải dán dòng ghi nguồn Studio đưa sẵn.
+- **Nhạc nền** (bước Xem và sửa): chọn trong 20 bài có sẵn hoặc thêm nhạc của bạn, bấm **Cả video** để nghe thử, ưng thì bấm **Cập nhật video**. Nhạc tự nhỏ khi có lời, các cảnh giữ nguyên. Máy gợi ý 3 bài hợp nội dung, chế độ tự động dùng luôn bài đầu. Chưa có nhạc thì bấm nút tải ngay cạnh đó (130MB). Nhạc có sẵn của Kevin MacLeod (CC BY 4.0): khi đăng bấm **Chép nguồn nhạc** rồi dán vào phần mô tả.
 - Giao diện nằm ở `studio/giao_dien` (React, Ant Design), bản đóng gói sẵn ở `studio/web` nên chỉ cần kéo code về. Sửa giao diện thì chạy `npm install` rồi `npm run build` trong thư mục đó.
 - Chưa có: khớp miệng, bắt chước động tác, quay web, 3D.
 

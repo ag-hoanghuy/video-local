@@ -1,7 +1,7 @@
 // Bước 2: đọc lại lời trước khi làm video.
 import { useRef, useState } from 'react'
 import { Alert, Button, Checkbox, Collapse, Flex, Form, Segmented, Select, Space, Typography } from 'antd'
-import { EditOutlined, PauseOutlined, RedoOutlined, SearchOutlined, SoundOutlined } from '@ant-design/icons'
+import { Dung, LamLai, Nghe, Sua, Tim, VietKhac } from './icon'
 import { layTieng, phatLoa, tatLoa, tep, useKho, useLoa } from './kho'
 import { cacCau, canhCua, clipCanh, doDai, LOAI, loiSai, so1 } from './canh'
 import { BaoDung, CanTai, ChuPhu, ChuY, Dai, DoiAnh, Giong, HangAnh, Hinh, NhacAnh, OChu, Phim, taiClip, That, VietLai } from './chung'
@@ -18,7 +18,7 @@ export function DoDai({ d, k, v }) {
 /** Nút nghe một câu, dùng ở bước 2 và 3 */
 export function NgheCau({ d, k, size }) {
   const { bao, k: { da, xepHang } } = useKho(), { khoa, dangTai } = useLoa(), key = 'cau:' + k.so, dang = khoa === key
-  return <Button size={size} disabled={!k.loi || d.giong === 'khong' || d.dang_chay} loading={dang && dangTai} icon={dang ? <PauseOutlined /> : <SoundOutlined />} aria-label={(dang ? 'Dừng câu ' : 'Nghe câu ') + k.so}
+  return <Button size={size} disabled={!k.loi || d.giong === 'khong' || d.dang_chay} loading={dang && dangTai} icon={dang ? <Dung /> : <Nghe />} aria-label={(dang ? 'Dừng câu ' : 'Nghe câu ') + k.so}
     onClick={() => phatLoa(key, async () => { await xepHang.current; const u = await layTieng(`du-an/${d.ma}/canh/${k.so}/nghe`); da('', 'GET'); return u }).catch(e => bao(e.message))}>{dang && !dangTai ? 'Dừng' : 'Nghe'}</Button>
 }
 
@@ -44,7 +44,7 @@ function CachLam({ d, k, chon }) {
   return <><div className="cach">{ds.map(c => <div key={c.so}><button type="button" className="ten" onClick={() => chon(c.so)}>Cảnh {c.so}</button>
     <Select aria-label={'Cách dựng cảnh ' + c.so} value={c.cong_cu} onChange={v => da('/canh/' + c.so, 'PATCH', { cong_cu: v })}
       options={(may?.cong_cu || []).map(t => ({ value: t.id, label: LOAI[t.id] || t.ten, disabled: !t.co }))} />
-    <Button icon={<EditOutlined />} type={mo === c.so ? 'primary' : 'default'} ghost={mo === c.so} aria-expanded={mo === c.so} aria-label={'Sửa kỹ cảnh ' + c.so} title="Sửa kỹ cảnh này" onClick={() => { sm(mo === c.so ? 0 : c.so); chon(c.so) }} /></div>)}</div>
+    <Button icon={<Sua />} type={mo === c.so ? 'primary' : 'default'} ghost={mo === c.so} aria-expanded={mo === c.so} aria-label={'Sửa kỹ cảnh ' + c.so} title="Sửa kỹ cảnh này" onClick={() => { sm(mo === c.so ? 0 : c.so); chon(c.so) }} /></div>)}</div>
     {nhac.map(([loai, t]) => <div key={t} className="nhac1"><Text type={loai}>{t}</Text></div>)}
     {c && <div className="chitiet"><Text strong>Cảnh {c.so}{c.ten && `: ${c.ten}`}</Text><br /><Text type="secondary">{[so1(c.giay) + ' giây', c.vai].filter(Boolean).join(', ')}</Text><ChiTiet d={d} c={c} /></div>}</>
 }
@@ -69,20 +69,20 @@ export function B2() {
       {c.co_clip && <Flex justify="center"><Segmented value={moi} onChange={sm} options={[{ value: false, label: 'Video mẫu' }, { value: true, label: 'Bản mới' }]} /></Flex>}</div>
       <div className="cot"><div className="the"><Flex justify="space-between" align="center" gap={12} wrap style={{ marginBottom: 12 }}><div><Title level={2} style={{ margin: 0 }}>Đọc lại lời trước khi làm video</Title>
         <Text type="secondary">Sửa thẳng vào ô, máy tự lưu.</Text>{sai > 0 && <Text type="danger"> {sai} câu cần xem lại.</Text>}</div>
-        <Space wrap>{!d.da_tim && <Button icon={<SearchOutlined />} disabled={chay} onClick={() => da('/tim-anh')}>Tìm cảnh cần ảnh thật</Button>}<Button icon={bai ? <PauseOutlined /> : <SoundOutlined />} loading={bai && dangTai} disabled={tat || chay || !cau.some(k => k.loi)} onClick={() => bai ? tatLoa() : ngheBai(0)}>{bai && !dangTai ? 'Dừng nghe' : 'Nghe cả bài'}</Button></Space></Flex>
+        <Space wrap>{!d.da_tim && <Button icon={<Tim />} disabled={chay} onClick={() => da('/tim-anh')}>Tìm cảnh cần ảnh thật</Button>}<Button icon={bai ? <Dung /> : <Nghe />} loading={bai && dangTai} disabled={tat || chay || !cau.some(k => k.loi)} onClick={() => bai ? tatLoa() : ngheBai(0)}>{bai && !dangTai ? 'Dừng nghe' : 'Nghe cả bài'}</Button></Space></Flex>
         <Dai d={d} so={so} chon={chon} mau /></div>
         <Flex gap="12px 32px" wrap align="center" className="the"><div className="gi"><Giong value={d.giong} disabled={chay} onChange={g => da('/giong', 'PATCH', { giong: g })} /></div><HangAnh d={d} moDoi={() => sd(true)} /></Flex>
         {cau.map(k => { const s = loiSai(d, k); return <div className={'the cau' + (k.canh.includes(so) || khoa === 'bai:' + k.so || khoa === 'cau:' + k.so ? ' day' : '')} key={k.so}><button className="t" aria-label={`Xem cảnh của câu ${k.so}`} onClick={() => chon(k.canh[0])}><Hinh d={d} c={d.canh.find(x => x.so === k.canh[0])} mau /></button>
           <div className="noi"><CachLam d={d} k={k} chon={chon} />
             <OChu dong size="large" aria-label={'Lời đọc, ' + canhCua(k).toLowerCase()} giaTri={k.loi} status={s || doDai(d, k, k.loi).muc === 'do' ? 'error' : undefined} disabled={chay || viet === k.so} onFocus={() => { if (!k.canh.includes(so)) ss(k.canh[0]) }}
               luu={v => da('/canh/' + k.so, 'PATCH', { loi: v })} phu={v => <div className="duoicau"><div><DoDai d={d} k={k} v={v} />{s && <div><Text type="danger">{s}</Text></div>}</div>
-                {!tat && <NgheCau d={d} k={k} />}<Button icon={<EditOutlined />} loading={viet === k.so} disabled={chay || !!viet} onClick={() => vietLai(k)}>Viết câu khác</Button></div>} /></div></div> })}
+                {!tat && <NgheCau d={d} k={k} />}<Button icon={<VietKhac />} loading={viet === k.so} disabled={chay || !!viet} onClick={() => vietLai(k)}>Viết câu khác</Button></div>} /></div></div> })}
         <Collapse ghost className="the gap" items={[
           ...(d.chot ? [{ key: 'hieu', label: 'Máy hiểu yêu cầu thế nào', children: <Form layout="vertical" style={{ maxWidth: 560 }}>
             {HIEU.map(([f, t]) => { const ds = Array.isArray(d.chot[f]); return <Form.Item key={f} label={t}><OChu dong={ds} aria-label={t} giaTri={ds ? d.chot[f].join('\n') : d.chot[f] || ''} luu={v => da('/chot', 'PATCH', { [f]: ds ? v.split('\n') : v })} /></Form.Item> })}
             {d.chung.san_pham && <Paragraph type="secondary">Máy sẽ vẽ: {d.chung.san_pham}</Paragraph>}
-            <Button icon={<RedoOutlined />} onClick={() => sh('hieu')}>Viết lại lời theo đây</Button></Form> }] : []),
-          { key: 'lai', label: 'Chưa ưng cả bài?', children: <Button icon={<RedoOutlined />} onClick={() => sh('bai')}>Viết lại toàn bộ lời</Button> }]} /></div></div>
+            <Button icon={<LamLai />} onClick={() => sh('hieu')}>Viết lại lời theo đây</Button></Form> }] : []),
+          { key: 'lai', label: 'Chưa ưng cả bài?', children: <Button icon={<LamLai />} onClick={() => sh('bai')}>Viết lại toàn bộ lời</Button> }]} /></div></div>
     <div className="chan"><Text type="secondary">{du ? 'Video đã làm đúng theo lời này.' : d.co_video && d.chua_xuat !== 'kich_ban' ? 'Máy chỉ làm lại những cảnh đã đổi.' : cd.tu_dong ? `Máy sẽ làm ${d.canh.length} cảnh và tự làm tới khi ra video.` : `Máy sẽ làm ${d.canh.length} cảnh, đọc lời và ghép thành video.`}</Text>
       <Button type="primary" size="large" disabled={chay || !!viet || du} onClick={() => { tatLoa(); da('/tao') }}>{d.co_video && d.chua_xuat !== 'kich_ban' ? 'Cập nhật video' : 'Duyệt lời, làm video'}</Button></div>
     <VietLai mo={!!hoi} giuHieu dong={() => sh('')} /><DoiAnh mo={doi} dong={() => sd(false)} />

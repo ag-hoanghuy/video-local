@@ -134,8 +134,21 @@ class DieuPhoi:
 
 
 def buoc_sau(d: DuAn, viec: str) -> str:
-    """Phân tích xong mà đã có yêu cầu thì viết lời luôn. Viết xong thì luôn dừng cho người dùng duyệt, kể cả chế độ tự động: sửa lời lúc này nhanh hơn sửa khi đã có video."""
-    return "lap" if viec == "phan_tich" and d.da["yeu_cau"].strip() else ""
+    """Phân tích xong mà đã có yêu cầu thì viết lời luôn. Viết xong thì dừng cho người dùng duyệt; chế độ tự động thì làm video luôn."""
+    if viec == "phan_tich" and d.da["yeu_cau"].strip():
+        return "lap"
+    return "tao" if viec == "lap" and cai_dat.doc()["tu_dong"] else ""
+
+
+def tu_lam_thay(d: DuAn) -> None:
+    """Chế độ tự động không dừng chờ ảnh thật: cảnh máy tự nhận ra là cần ảnh mà chưa có thì máy vẽ thay, báo ở cuối. Cảnh người dùng tự chọn thì vẫn chờ."""
+    if not cai_dat.doc()["tu_dong"]:
+        return
+    for c in d.da["canh"]:
+        if c.get("can_tai") and not c.get("can_tai_tay") and not c.get("cho_that") and that.thieu(d, c):
+            c.update(can_tai=False, tu_thay=True)
+            d.bo_dung(c)
+    d.luu()
 
 
 def ghi(d: DuAn, cau: str) -> None:
@@ -229,7 +242,7 @@ def phan_tich(d: DuAn) -> None:
     chu_y += [thay] if thay else []
     if [(c["so"], c["khung"]) for c in d.da["canh"]] == [(c["so"], c["khung"]) for c in kq["canh"]]:  # đọc lại phân tích cũ: giữ phần đã nhận ra
         for c, cu in zip(kq["canh"], d.da["canh"]):
-            c.update({k: cu[k] for k in ("that", "can_tai", "can_tai_tay", "can_gi") if k in cu})
+            c.update({k: cu[k] for k in ("that", "can_tai", "can_tai_tay", "can_gi", "cho_that", "tu_thay") if k in cu})
             if c.get("can_tai"):
                 that.dat_can(c, True)
     d.luu(**kq, chu_y=chu_y)
@@ -245,8 +258,11 @@ def tim(d: DuAn) -> None:
     may.nha_comfy()
     for c in d.da["canh"]:
         c.pop("that", None)
+        c.pop("tu_thay", None)
     cu = {c["so"]: c["cong_cu"] for c in d.da["canh"]}
     that.tim(d)
+    for c in d.da["canh"]:
+        c["cho_that"] = bool(c.get("can_tai"))  # người dùng tự bấm tìm là muốn dùng ảnh thật: chế độ tự động cũng chờ
     if d.da["chung"]:
         may.bat_dau_viet()
         chon_mau.viet_can(d.da, d.dung, lambda cau: ghi(d, cau))
@@ -314,6 +330,7 @@ def lap(d: DuAn) -> None:
     if not d.da.get("da_tim") and may.ollama_chay():  # dự án phân tích từ bản cũ: chỉ xem thêm phần này
         that.tim(d)
     that.dem(d)
+    tu_lam_thay(d)  # trước khi viết, để máy viết luôn phần hình cho các cảnh đó
 
     def tien(x, n, b="Viết cảnh"):
         d.luu(buoc=b, tien=[x, n])
@@ -617,6 +634,9 @@ def tao(d: DuAn) -> None:
     """Máy làm phần của máy trước. Cảnh còn thiếu ảnh, clip thì để cuối; người dùng tải lên trong lúc chạy thì làm luôn."""
     ta_lai(d)  # trước ap_sua: tả lại chưa được thì hình cũ còn nguyên
     ap_sua(d)
+    tu_lam_thay(d)
+    # lúc ghép danh sách chú ý được làm mới; tự động thì người dùng chưa kịp thấy phần báo lúc viết lời
+    bao = [x for x in d.da["chu_y"] if x.startswith((VIET_THAY, THIEU_Y))] if cai_dat.doc()["tu_dong"] and d.da.get("chua_xuat") == "kich_ban" else []
     while True:
         cho = [c["so"] for c in d.da["canh"] if that.thieu(d, c)]
         d.luu(dang_cho=cho)
@@ -625,6 +645,7 @@ def tao(d: DuAn) -> None:
         finally:
             d.luu(dang_cho=[])
         if not cho:
+            d.luu(chu_y=[*d.da["chu_y"], *(x for x in bao if x not in d.da["chu_y"])])
             return
         if all(that.thieu(d, d.lay_canh(so)) for so in cho):
             may.nha_comfy()
@@ -706,6 +727,9 @@ def tao_luot(d: DuAn, cho: list[int]) -> None:
     tam = [str(c["so"]) for c in d.da["canh"] if c.get("tu_nhan")]
     if tam:
         d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(tam)} làm mãi chưa đúng hẳn, máy dùng tạm bản tốt nhất. Chưa ưng thì bấm Vẽ lại hình."])
+    thay = [str(c["so"]) for c in d.da["canh"] if c.get("tu_thay") and c["cong_cu"] == "code" and not c.get("so_that")]
+    if thay:
+        d.luu(chu_y=[*d.da["chu_y"], f"Cảnh {', '.join(thay)}: video mẫu dùng ảnh hoặc clip thật, bạn chưa gửi nên máy tự làm hình thay. Muốn dùng đồ thật thì mở cảnh đó rồi tải lên."])
     if cai_dat.doc()["tu_dong"]:
         d.luu(chu_y=[*d.da["chu_y"], *kich_ban_chua_dat(d.da["canh"])])
 

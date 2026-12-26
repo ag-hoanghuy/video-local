@@ -1140,14 +1140,6 @@ def test_file_khong_phai_video(moi_truong):
 
 
 # ------------------------------------------------------------------ cài đặt, chế độ tự động
-def duyet_loi(web, ma):
-    """Viết xong kịch bản thì tự động cũng dừng; người dùng xem lời rồi bấm Tạo video."""
-    d = cho(web, ma, 90)
-    assert d["trang_thai"] == "ke_hoach" and not d["co_video"], d["loi"]
-    web.post(f"/api/du-an/{ma}/tao")
-    return cho(web, ma, 90)
-
-
 def bat_tu_dong(web, **them):
     assert web.patch("/api/cai-dat", json={"tu_dong": True, **them}).status_code == 200
 
@@ -1185,7 +1177,7 @@ def test_tu_dong_tu_dau_den_cuoi(moi_truong, monkeypatch):
     r = web.patch(f"/api/du-an/{ma}/yeu-cau", json={"yeu_cau": "quảng cáo trà sữa", "giong": "khong"})  # viết trong lúc đang phân tích
     assert r.status_code == 200, r.text
     cham.set()
-    d = duyet_loi(web, ma)  # chỉ nghỉ một lần, lúc chờ duyệt lời
+    d = cho(web, ma, 120)  # một mạch, không nghỉ lần nào
     assert d["trang_thai"] == "xong" and d["co_video"] and d["yeu_cau"] == "quảng cáo trà sữa", d["loi"]
 
 
@@ -1208,7 +1200,7 @@ def test_tu_dong_gui_anh_truoc_khi_chay(moi_truong, monkeypatch):
     assert web.put(f"/api/du-an/{ma}/anh?ten=pin2.png", content=PNG).status_code == 200  # đang phân tích vẫn thêm, bỏ được
     assert web.delete(f"/api/du-an/{ma}/anh?ten=pin2.png").json()["anh_tai_len"] == ["pin.png"]
     cham.set()
-    d = duyet_loi(web, ma)
+    d = cho(web, ma, 120)
     assert d["trang_thai"] == "xong" and d["anh_tai_len"] == ["pin.png"], d["loi"]
     assert list(server.dp.lay(ma).da["loai_anh"]) == ["pin.png"]  # Qwen đã xem ảnh trước khi viết
     assert [p.name for p in wan.anh_chuan(server.dp.lay(ma), "san_pham")] == ["pin.png"] and cf.uploads  # hình vẽ theo ảnh này, không tự vẽ sản phẩm
@@ -1229,7 +1221,7 @@ def test_tu_dong_chua_co_yeu_cau_thi_cho(moi_truong):
     ma = gui_mau(web, tmp)["ma"]
     assert cho(web, ma)["trang_thai"] == "cho_yeu_cau"
     web.post(f"/api/du-an/{ma}/ke-hoach", json={"yeu_cau": "trà sữa", "giong": "khong", "giu_phong_cach": True, "giu_chuyen_dong": True})
-    assert duyet_loi(web, ma)["trang_thai"] == "xong"
+    assert cho(web, ma, 120)["trang_thai"] == "xong"
 
 
 def test_tu_dong_van_dung_duoc(moi_truong, monkeypatch):
@@ -1245,7 +1237,7 @@ def test_tu_dong_van_dung_duoc(moi_truong, monkeypatch):
     assert d["trang_thai"] == "dung" and not d["co_video"]
     monkeypatch.setattr(dieu_phoi, "lap", goc)
     web.post(f"/api/du-an/{ma}/tiep")
-    assert duyet_loi(web, ma)["trang_thai"] == "xong"
+    assert cho(web, ma, 120)["trang_thai"] == "xong"
 
 
 def test_tu_dong_canh_chua_dat_thi_dung_ban_tot(moi_truong):
@@ -1294,7 +1286,7 @@ def test_tu_dong_qwen_hong_thi_tu_chay_tiep(moi_truong):
     q.canh = lambda kq, lan, x: {} if lan <= 3 else kq
     bat_tu_dong(web)
     web.post(f"/api/du-an/{d['ma']}/ke-hoach", json={"yeu_cau": "trà sữa mới", "giong": "khong", "giu_phong_cach": True, "giu_chuyen_dong": True})
-    d = duyet_loi(web, d["ma"])
+    d = cho(web, d["ma"], 120)
     assert d["trang_thai"] == "xong" and q.dem["y"] == 1, d["loi"]
 
 

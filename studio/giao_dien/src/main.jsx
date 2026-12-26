@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Alert, App, Button, ConfigProvider, Layout, Space, Steps, theme, Typography } from 'antd'
-import { ArrowLeftOutlined, PlusOutlined, SettingOutlined } from '@ant-design/icons'
+import { CaiDatIcon, Them, VeTruoc } from './icon'
 import viVN from 'antd/locale/vi_VN'
 import '@fontsource/be-vietnam-pro/vietnamese-400.css'
 import '@fontsource/be-vietnam-pro/latin-400.css'
@@ -22,20 +22,20 @@ function Dau({ nha, moCd }) {
   const { k: { d, da, buoc, datBuoc }, di } = kho.current
   const mo = [true, d && (coLoi(d) || d.dang_chay && d.viec !== 'tao'), d && (d.viec === 'tao' || d.co_video) && coLoi(d)]
   return <header className={'dau' + (nha ? ' nha' : '')}>{nha ? <Title level={1} style={{ margin: 0, fontSize: 20 }}>Video của bạn</Title>
-    : <Space className="ten"><Button type="text" icon={<ArrowLeftOutlined />} onClick={() => di('')} aria-label="Về danh sách" />
+    : <Space className="ten"><Button type="text" icon={<VeTruoc />} onClick={() => di('')} aria-label="Về danh sách" />
       {d ? <Text strong style={{ fontSize: 16 }} className="tenda" editable={{ maxLength: 80, tooltip: 'Đổi tên', text: d.ten, onChange: ten => ten.trim() && ten !== d.ten && da('', 'PATCH', { ten }) }}><span title={d.ten}>{d.ten}</span></Text> : <Text strong style={{ fontSize: 16 }}>Video mới</Text>}</Space>}
     {!nha && <div className="buoc"><Steps size="small" responsive={false} current={d ? buoc : 0} onChange={i => { tatLoa(); datBuoc(i) }} items={['Chuẩn bị', 'Duyệt lời', 'Xem và sửa'].map((title, i) => ({ title, disabled: !mo[i] }))} /></div>}
-    <Space>{nha && <Button type="primary" icon={<PlusOutlined />} onClick={() => di('moi')}>Tạo video mới</Button>}<Button type="text" icon={<SettingOutlined />} onClick={moCd} aria-label="Cài đặt">{nha ? 'Cài đặt' : ''}</Button></Space></header>
+    <Space>{nha && <Button type="primary" icon={<Them />} onClick={() => di('moi')}>Tạo video mới</Button>}<Button type="text" icon={<CaiDatIcon />} onClick={moCd} aria-label="Cài đặt">{nha ? 'Cài đặt' : ''}</Button></Space></header>
 }
 
 const kho = { current: null }
 function Studio({ toi, datToi }) {
   const { notification } = App.useApp(), bao = useMemo(() => t => notification.error({ key: t, title: t, duration: 12, placement: 'top' }), [notification])
   const k = useDuAn(bao), [duong, sd] = useState(location.hash.slice(1)), [san, ss] = useState(false), [hong, sh] = useState(''), [mo, sm] = useState(false)
-  const [may, datMay] = useState(null), [cd, datCd] = useState({}), [kh, datKh] = useState({}), [mauDs, datMau] = useState([]), [giong, sg] = useState(null), [loiGiong, slg] = useState(''), dangG = useRef(null)
+  const [may, datMay] = useState(null), [cd, datCd] = useState({}), [mauDs, datMau] = useState([]), [giong, sg] = useState(null), [loiGiong, slg] = useState(''), dangG = useRef(null)
   const di = x => { if (location.hash.slice(1) !== x) location.hash = x }
   const layGiong = () => giong ? Promise.resolve() : dangG.current ||= goi('giong').then(x => { sg(x); slg('') }, e => slg(e.message)).finally(() => { dangG.current = null })
-  const nap = () => Promise.all([goi('may'), goi('cai-dat'), goi('khung'), goi('mau')]).then(([a, b, c, m]) => { datMay(a); datCd(b); datKh(c); datMau(m); sh(''); ss(true) }, e => sh(e.message))
+  const nap = () => Promise.all([goi('may'), goi('cai-dat'), goi('mau')]).then(([a, b, m]) => { datMay(a); datCd(b); datMau(m); sh(''); ss(true) }, e => sh(e.message))
   useEffect(() => { nap(); const doi = () => sd(location.hash.slice(1)); addEventListener('hashchange', doi); return () => removeEventListener('hashchange', doi) }, []) // eslint-disable-line
   useEffect(() => { // #: danh sách, #moi: video mới, #<mã>: mở dự án
     tatLoa(); scrollTo(0, 0)
@@ -49,7 +49,7 @@ function Studio({ toi, datToi }) {
   const d = k.d, nha = !duong, chay = d?.dang_chay, viecChay = d?.viec === 'tao' ? 2 : 1
   useEffect(() => { document.title = d ? `${d.ten} | AI Video Studio` : 'AI Video Studio' }, [d?.ten])
   useEffect(() => { scrollTo(0, 0) }, [k.buoc, chay])
-  kho.current = { k, bao, di, may, cd, datCd, kh, datKh, mauDs, giong, layGiong, loiGiong }
+  kho.current = { k, bao, di, may, cd, datCd, mauDs, giong, layGiong, loiGiong }
   const noiDung = !san ? hong && <Alert type="error" showIcon title={hong} action={<Button onClick={nap}>Thử lại</Button>} /> : nha ? <Nha /> : duong !== 'moi' && !d ? null
     : !d || k.buoc === 0 ? <B1 /> : chay && k.buoc === viecChay ? <Chay /> : k.buoc === 1 && coLoi(d) ? <B2 /> : k.buoc === 2 && coLoi(d) ? <B3 /> : <B1 />
   return <Kho.Provider value={kho.current}><Layout style={{ minHeight: '100vh' }}><Dau nha={nha} moCd={() => sm(true)} />

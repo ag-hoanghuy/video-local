@@ -40,7 +40,10 @@ body{margin:0}
 /* câu đọc */
 .cau{display:grid;grid-template-columns:88px minmax(0,1fr);gap:16px;align-items:start}.cau.day{background:var(--ant-color-info-bg);border-color:var(--ant-color-primary)}
 .cach{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px 16px}.cach>div{display:grid;grid-template-columns:64px minmax(0,1fr) 32px;gap:8px;align-items:center;height:32px}
-.cach .ten{font:inherit;font-weight:600;color:inherit;text-align:left;white-space:nowrap;background:none;border:0;padding:0;cursor:pointer}.nhac1{margin-top:6px}
+.cach .ten{font:inherit;font-weight:600;color:inherit;text-align:left;white-space:nowrap;background:none;border:0;padding:0;cursor:pointer}/* icon: một cỡ 16px, cách chữ 8px */
+.anticon{flex:none}.ant-btn.ant-btn .anticon,.muc .anticon,.ant-dropdown-menu .anticon.anticon,.dau .tenda .anticon,.ant-select-suffix .anticon.anticon,.ant-collapse .ant-collapse-header .anticon.anticon{font-size:16px}.muc,.muc strong{display:inline-flex;align-items:center;gap:8px}
+.ant-collapse .ant-collapse-header .ant-collapse-expand-icon.ant-collapse-expand-icon{margin-inline-end:8px}.ant-space-item:has(>.muc){display:flex}.ant-modal-close .anticon.anticon,.ant-drawer-close .anticon.anticon{font-size:16px}
+.nhac1{margin-top:6px}
 .duoicau{display:grid;grid-template-columns:minmax(0,1fr) 112px 160px;gap:8px;align-items:start}.duoicau>div{padding-top:5px;grid-column:1}.duoicau>:last-child{grid-column:3}
 .gi+* .anhnho{width:32px;height:32px}
 .chitiet{margin-top:10px;padding:14px 16px;border-radius:8px;background:var(--ant-color-fill-quaternary)}

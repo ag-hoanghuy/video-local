@@ -71,6 +71,24 @@ def test_khong_can_thi_may_ve(moi_truong):
     assert d["trang_thai"] == "ke_hoach" and not d["canh"][0]["thieu"]
 
 
+def test_tu_dong_thi_may_lam_thay(moi_truong):
+    """Tự động: cảnh cần ảnh thật mà chưa gửi thì máy vẽ thay và báo ở cuối; người dùng tự bấm tìm thì vẫn chờ."""
+    web, q, _, tmp = moi_truong
+    can_canh_1(q)
+    assert web.patch("/api/cai-dat", json={"tu_dong": True}).status_code == 200
+    ma = web.put("/api/du-an?ten=a.mp4&tieng=vi&cho=1", content=video(tmp / "mau.mp4", 9).read_bytes()).json()["ma"]
+    web.patch(f"/api/du-an/{ma}/yeu-cau", json={"yeu_cau": "quảng cáo trà sữa", "giong": "khong"})
+    web.post(f"/api/du-an/{ma}/tiep")
+    d = cho(web, ma, 120)
+    assert d["trang_thai"] == "xong" and d["co_video"], d["loi"]
+    assert not d["canh"][0]["thieu"] and any("Cảnh 1: video mẫu dùng ảnh" in x for x in d["chu_y"]), d["chu_y"]
+    can_canh_1(q)
+    web.post(f"/api/du-an/{ma}/tim-anh")
+    assert cho(web, ma)["canh"][0]["thieu"]
+    web.post(f"/api/du-an/{ma}/tao")
+    assert cho(web, ma, 120)["trang_thai"] == "cho_tai"
+
+
 def test_tai_len_khi_dang_lam(moi_truong, monkeypatch):
     """Đang làm cảnh khác thì vẫn tải ảnh cho cảnh đang chờ được, máy làm luôn; cảnh máy đang làm thì không cho đụng."""
     web, q, _, tmp = moi_truong
@@ -240,6 +258,7 @@ def test_khung_kenh_luu_va_bat_tat(moi_truong):
     x = web.patch(f"/api/du-an/{ma}/khung", json={"khung": True}).json()
     assert x["khung"] and [c["xong"] for c in x["canh"]] == [False, True, True]  # chỉ dựng lại cảnh chữ
     assert khung_kenh.vung(d.da)[1] > 0
+    assert khung_kenh.co() and not den_ke_hoach(web, tmp)["khung"]  # máy còn lưu tên kênh, video mới vẫn không có khung
 
 
 def test_phu_de_du_chu_dung_gio():

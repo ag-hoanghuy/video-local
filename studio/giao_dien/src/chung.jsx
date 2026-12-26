@@ -1,7 +1,7 @@
 // Các mảnh dùng ở nhiều màn hình.
 import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Checkbox, Flex, Input, Modal, Select, Space, Typography } from 'antd'
-import { CloseOutlined, EditOutlined, PauseOutlined, PlusOutlined, SoundOutlined, UploadOutlined } from '@ant-design/icons'
+import { Doi, Dong, Dung, IconAnh, Nghe, TaiLen, Them } from './icon'
 import { coLoi, layTieng, phatLoa, tatLoa, tep, tim, useKho, useLoa } from './kho'
 import { clipCanh, GON, hinhCanh, mauCanh, nhan, so1 } from './canh'
 
@@ -92,7 +92,7 @@ export function Giong({ value, onChange, disabled }) {
   return <Space.Compact style={{ width: '100%' }}>
     <Select aria-label="Giọng đọc" style={{ width: '100%' }} value={value} onChange={onChange} disabled={disabled} loading={!giong && !loiGiong} onOpenChange={m => m && layGiong()}
       showSearch={{ filterOption: (q, o) => tim(o.label, q) }} options={[...ds, { value: 'khong', label: 'Tắt lời đọc' }]} notFoundContent={loiGiong || 'Không có giọng này'} />
-    <Button disabled={!value || value === 'khong'} loading={khoa === k && dangTai} icon={khoa === k ? <PauseOutlined /> : <SoundOutlined />}
+    <Button disabled={!value || value === 'khong'} loading={khoa === k && dangTai} icon={khoa === k ? <Dung /> : <Nghe />}
       onClick={() => phatLoa(k, () => layTieng('giong/nghe?ten=' + ma(value))).catch(e => bao(e.message))}>{khoa === k && !dangTai ? 'Dừng' : 'Nghe thử'}</Button>
   </Space.Compact>
 }
@@ -101,9 +101,9 @@ export function Giong({ value, onChange, disabled }) {
 export function Anh({ ds, them, bo, khoa, toiDa = 5 }) {
   return <div className="anhs">
     {ds.map(a => <div key={a.ten}><img src={a.u} alt={a.ten} title={a.ten} />
-      <Button className="bo" size="small" shape="circle" icon={<CloseOutlined />} aria-label={'Bỏ ' + a.ten} disabled={khoa} onClick={() => bo(a.ten)} /></div>)}
+      <Button className="bo" size="small" shape="circle" icon={<Dong />} aria-label={'Bỏ ' + a.ten} disabled={khoa} onClick={() => bo(a.ten)} /></div>)}
     {ds.length < toiDa && <Button type="dashed" className="them" disabled={khoa} onClick={async () => them(await chonTep(ANH, true))}>
-      <PlusOutlined /><span>Thêm</span></Button>}
+      <Them /><span>Thêm</span></Button>}
   </div>
 }
 /** Ảnh thật của dự án đang mở, thêm bỏ là lưu ngay */
@@ -141,20 +141,21 @@ export function CanTai({ d }) {
   return <Alert type="warning" className="bao" title={`Cần bạn tải lên ở ${ds.length} cảnh`} description={<div className="can">
     {ds.map(c => <Flex key={c.so} gap={12} align="center" justify="space-between" wrap>
       <span style={{ flex: '1 1 220px' }}><Text strong>Cảnh {c.so}: </Text>{c.cong_cu === 'tai_len' ? 'clip của bạn' : c.can_gi}</span>
-      <Space><Button type="primary" icon={<UploadOutlined />} disabled={!canhMo(d, c)} onClick={() => (c.cong_cu === 'tai_len' ? taiClip : taiThat)(da, c)}>Tải lên</Button>
+      <Space><Button type="primary" icon={<TaiLen />} disabled={!canhMo(d, c)} onClick={() => (c.cong_cu === 'tai_len' ? taiClip : taiThat)(da, c)}>Tải lên</Button>
         <Button disabled={!canhMo(d, c)} title="Để máy tự vẽ" onClick={() => da(`/canh/${c.so}/can`, 'PATCH', { can: false })}>Không cần</Button></Space></Flex>)}
     {con > 0 && <Text type="secondary">Máy tự làm {con} cảnh còn lại.</Text>}</div>} />
 }
 
 /** Hỏi trước khi viết lại toàn bộ lời. giuHieu: giữ phần "Máy hiểu yêu cầu thế nào" */
 export function VietLai({ mo, dong, giuHieu, noiDung }) {
-  const { k: { d, da } } = useKho()
+  const { cd, k: { d, da } } = useKho()
   return <Modal open={mo} title="Viết lại toàn bộ lời?" okText="Viết lại toàn bộ" cancelText="Giữ lời này" onCancel={dong} onOk={() => {
     dong(); tatLoa()
     da('/ke-hoach', 'POST', { yeu_cau: noiDung ?? d.yeu_cau, giong: d.giong, giu_phong_cach: d.giu_phong_cach, giu_chuyen_dong: d.giu_chuyen_dong, ...(giuHieu && { giu_chot: true }) })
   }}>
     <Paragraph><Text strong>Sẽ mất:</Text> lời đang có, kể cả câu bạn đã sửa, và các cảnh đã làm.</Paragraph>
-    <Paragraph style={{ marginBottom: 0 }}><Text strong>Vẫn giữ:</Text> video mẫu, ảnh, giọng đọc và các bản video đã có.</Paragraph></Modal>
+    <Paragraph style={{ marginBottom: 0 }}><Text strong>Vẫn giữ:</Text> video mẫu, ảnh, giọng đọc và các bản video đã có.</Paragraph>
+    {cd.tu_dong && <Paragraph style={{ margin: '14px 0 0' }}>Đang bật tự động nên viết xong máy làm video luôn.</Paragraph>}</Modal>
 }
 
 /** Đổi ảnh khi đã có lời: thay ảnh, rồi chọn ảnh mới là món nào. Lời đọc không đổi. */
@@ -177,8 +178,8 @@ export function DoiAnh({ mo, dong }) {
 }
 /** Hàng ảnh đang dùng kèm nút đổi, và lời nhắc khi đã đổi ảnh mà chưa chọn áp vào đâu */
 export function HangAnh({ d, moDoi }) {
-  return <Space wrap><Text strong>Ảnh thật</Text>{d.anh_tai_len.slice(0, 5).map(t => <img key={t} className="anhnho" src={tep(d, 'anh/' + t)} alt={t} />)}
-    {!d.anh_tai_len.length && <Text type="secondary">chưa có</Text>}<Button onClick={moDoi} icon={<EditOutlined />}>Đổi ảnh</Button></Space>
+  return <Space wrap><Text strong className="muc"><IconAnh />Ảnh thật</Text>{d.anh_tai_len.slice(0, 5).map(t => <img key={t} className="anhnho" src={tep(d, 'anh/' + t)} alt={t} />)}
+    {!d.anh_tai_len.length && <Text type="secondary">chưa có</Text>}<Button onClick={moDoi} icon={<Doi />}>Đổi ảnh</Button></Space>
 }
 export const NhacAnh = ({ d, moDoi }) => d.anh_doi && coLoi(d) && !d.dang_chay && <Alert className="bao" type="warning" showIcon
   title="Bạn đã đổi ảnh nhưng chưa chọn vẽ lại cảnh nào." action={<Button type="primary" onClick={moDoi}>Chọn cảnh vẽ lại</Button>} />
@@ -191,9 +192,9 @@ export function That({ d, c, tai = true }) {
   return <Flex vertical gap={12}>
     {code && c.can_tai && !n && <Text type="secondary">Cần: {c.can_gi}</Text>}
     {(n > 0 || tai) && <Space wrap>
-      {c.that_ds.map(a => <span key={a} className="tepthat">{laAnh(a) ? 'Ảnh' : 'Clip'} {parseInt(a)}<Button type="text" size="small" icon={<CloseOutlined />} aria-label={'Bỏ file ' + a}
+      {c.that_ds.map(a => <span key={a} className="tepthat">{laAnh(a) ? 'Ảnh' : 'Clip'} {parseInt(a)}<Button type="text" size="small" icon={<Dong />} aria-label={'Bỏ file ' + a}
         disabled={!canhMo(d, c)} onClick={() => da(`/canh/${c.so}/that?ten=${ma(a)}`, 'DELETE')} /></span>)}
-      {tai && <Button icon={<UploadOutlined />} disabled={!canhMo(d, c)} onClick={() => taiThat(da, c)}>{n ? 'Thêm ảnh, clip' : 'Dùng ảnh, clip của tôi'}</Button>}
+      {tai && <Button icon={<TaiLen />} disabled={!canhMo(d, c)} onClick={() => taiThat(da, c)}>{n ? 'Thêm ảnh, clip' : 'Dùng ảnh, clip của tôi'}</Button>}
       {code && c.can_tai && !n && <Button disabled={!canhMo(d, c)} onClick={() => da(`/canh/${c.so}/can`, 'PATCH', { can: false })}>Không cần</Button>}</Space>}
     {n > 0 && <Checkbox checked={c.khoanh !== false} onChange={e => dat({ khoanh: e.target.checked })}>Khoanh chỗ được nhắc tới</Checkbox>}
     {code && mauDs.length > 0 && <label className="o1"><span>Kiểu dựng</span><Select aria-label="Kiểu dựng" value={x.tay ? x.mau : ''} onChange={v => dat({ dung: { mau: v } })}
