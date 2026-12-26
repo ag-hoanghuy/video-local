@@ -15,7 +15,7 @@ from pathlib import Path
 
 import yaml
 
-from studio import cau_doc, cong_cu, doan, may
+from studio import cau_doc, cong_cu, doan, may, ve_codex
 
 import dung_code  # noqa: E402  (studio.may đã thêm tools/ vào sys.path)
 import make_voice  # noqa: E402
@@ -1042,7 +1042,7 @@ def lap(da: dict, dung=lambda: False, tien=lambda x, n, b="Viết cảnh": None,
     for c in canh:  # loại cảnh theo đúng video mẫu; chỉ người dùng mới được đổi (trên web, hoặc ghi rõ "toàn chữ")
         c.setdefault("cc_goc", c["cong_cu"])
         if not c.get("cc_tay") and c["cong_cu"] != "tai_len":
-            c["cong_cu"] = "code" if toan_chu else c["cc_goc"] if c["cc_goc"] != "tai_len" and (c["cc_goc"] != "code" or co_code) else "wan"
+            c["cong_cu"] = "code" if toan_chu or co_code and ve_codex.nen_code(c, da) else c["cc_goc"] if c["cc_goc"] != "tai_len" and (c["cc_goc"] != "code" or co_code) else "wan"
         for k in ("loi", "muon", "muon_xong", "cho_lam", "sua"):  # lời và các chỗ sửa của kịch bản cũ
             c.pop(k, None)
     da["doan"] = doan.chia(da)

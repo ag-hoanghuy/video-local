@@ -1,8 +1,8 @@
 # video-local
 
-Làm lại video quảng cáo chạy hết trên máy, không cần API key.
+Làm lại video quảng cáo trên máy của bạn, không cần API key.
 
-Luồng: **video mẫu → Qwen viết kịch bản → FLUX vẽ ảnh → Wan làm clip → ghép lại**.
+Luồng: **video mẫu → Codex xem hình, viết kịch bản, viết code cảnh 2D → FLUX, Qwen Image Edit vẽ ảnh → Wan làm clip → ghép lại**. Không có Codex thì Qwen trên máy làm thay.
 
 ## Cài (một lần)
 
@@ -12,6 +12,24 @@ Bấm đúp `setup.bat` rồi chờ. Lỗi mạng giữa chừng thì chạy l�
 
 - `setup.bat full`: tải thêm Wan 14B (31GB, chuyển động đẹp hơn), Qwen 35B (23GB, để viết kịch bản, xem hình thì bật trong Cài đặt) và Qwen Image Edit (30GB, giữ đúng nhân vật, sản phẩm theo ảnh mẫu). Có rồi thì Studio tự dùng, đổi được trong Cài đặt.
 - `setup.bat edit`: chỉ tải thêm Qwen Image Edit.
+
+### Codex (nên có)
+
+Dùng gói ChatGPT của bạn, không cần API key. Làm một lần trong PowerShell:
+
+```
+npm i -g @openai/codex
+codex login
+```
+
+- Codex xem hình, viết kịch bản, chấm ảnh và viết code cho cảnh 2D. Người, sản phẩm và clip vẫn do AI trên máy làm.
+- Cảnh nào cũng là 2D thì **dựng liền**: Codex viết một bộ code cho cả video, hình canh theo giọng. Có cảnh quay hoặc clip tải lên thì dựng từng cảnh rồi ghép. Bước Duyệt lời ghi rõ video đang theo cách nào.
+- Ảnh bạn gửi được đặt nguyên vào video 2D. Ảnh người thì Qwen Image Edit làm thêm vài dáng theo ảnh đó; không chạy được thì dùng ảnh gốc. Ảnh PNG nền trong suốt đẹp nhất.
+- **Cài đặt** trong Studio chọn được model và effort cho từng việc, hoặc đổi hẳn sang Qwen.
+- Yêu cầu ghi "hoạt hình 2D" thì cảnh có người cũng dựng bằng code, không cần Wan.
+- Hết lượt, mất mạng hay chưa đăng nhập thì Qwen làm tiếp, có báo ở cuối.
+- Khung hình video mẫu, ảnh bạn tải lên, ảnh máy vẽ và nội dung được gửi tới OpenAI. Không muốn gửi thì chọn Qwen trong Cài đặt.
+- Codex chỉ trả chữ về, không được sửa file hay chạy lệnh trên máy.
 
 ## Studio (dễ nhất)
 

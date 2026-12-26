@@ -1157,7 +1157,7 @@ def test_cai_dat(moi_truong, monkeypatch):
     web, _, cf, tmp = moi_truong
     assert web.get("/api/cai-dat").json() == cai_dat.MAC_DINH and not cai_dat.MAC_DINH["tu_dong"]
     monkeypatch.setattr(giong, "_ds", [giong.tach("Đức Trí — Nam · Nam · x")])
-    moi = {"tu_dong": False, "sua_kich_ban": 3, "so_anh": 1, "wan": "5b", "ve": "flux", "qwen_viet": "8b", "qwen_xem": "35b", "giong": "Đức Trí"}
+    moi = {**cai_dat.MAC_DINH, "tu_dong": False, "sua_kich_ban": 3, "so_anh": 1, "wan": "5b", "ve": "flux", "qwen_viet": "8b", "qwen_xem": "35b", "giong": "Đức Trí"}
     assert web.patch("/api/cai-dat", json=moi).json() == moi == cai_dat.doc()
     for sai_ in ({"so_anh": 99}, {"so_anh": True}, {"tu_dong": 1}, {"sua_kich_ban": "5"}, {"wan": "99b"}, {"qwen_viet": "7b"}, {"qwen_xem": "7b"}):
         assert web.patch("/api/cai-dat", json=sai_).status_code == 400

@@ -23,7 +23,7 @@ from starlette.responses import FileResponse, JSONResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
-from studio import anh_nen, cai_dat, canh_chu, cau_doc, chon_mau, cong_cu, dieu_phoi, giong, khung_kenh, mau_dung, may, nhac, that
+from studio import anh_nen, cai_dat, canh_chu, cau_doc, chon_mau, codex, cong_cu, dieu_phoi, dung_lien, giong, khung_kenh, mau_dung, may, nhac, that, ve_codex
 from studio import ke_hoach as ke_hoach_
 from studio.du_an import DANG_CHAY, DUOI_ANH, DUOI_VIDEO, DuAn
 from studio.cong_cu import code
@@ -62,6 +62,7 @@ def gon(d: DuAn) -> dict:
                    "thieu": c["so"] in thieu, "can_gi": that.can_gi(c) if c.get("can_tai") or c["so"] in thieu else "", "co_clip_rieng": bool(d.clip_rieng(c)), "co_clip": d.clip(c).is_file(),
                    "cau": cau[c["so"]], "bang_so": c["cong_cu"] == "code" and code.bang_so(c), "clip_luc": int(luc(d.clip(c))), "clip_moi": luc(d.clip(c)) > xuat > 0,
                    "co_anh": (d.thu_muc(c) / "anh.png").is_file()} for c in da["canh"]]
+    ds["cach_dung"] = dung_lien.cach(d) if da["chung"] and may.chon_codex() else None
     ds["theo_anh"] = {} if chay or not da["chung"] else {k: [c["so"] for c in theo_anh(d, k)] for k in ("san_pham", "nguoi", "logo")}
     return ds
 
@@ -74,7 +75,7 @@ def theo_anh(d: DuAn, loai: str) -> list[dict]:
     if loai == "boi_canh":
         return [c for c in ds if chung.get("boi_canh") and c["cong_cu"] == "wan"]
     if loai == "nguoi":
-        return [c for c in ds if chung.get("nhan_vat") and (c.get("co_nguoi") if c["cong_cu"] == "wan" else any(v.get("la_nhan_vat") for v in canh_chu.da_ve(c, d)))]
+        return [c for c in ds if chung.get("nhan_vat") and (c.get("co_nguoi") if c["cong_cu"] == "wan" else (any(v.get("la_nhan_vat") for v in canh_chu.da_ve(c, d)) or ve_codex.da_ve(c, d) or dung_lien.da_co(d)))]
     return [c for c in ds if chung.get("ten_vat") and (c.get("co_san_pham") if c["cong_cu"] == "wan" else code.dung_san_pham(c, d.da))]
 
 
@@ -179,6 +180,10 @@ async def chon_giong(dang_dung: str, x: dict) -> str:
 
 async def xem_cai_dat(req):
     return cai_dat.doc()
+
+
+async def xem_codex(req):
+    return await run_in_threadpool(codex.trang_thai, "moi" in req.query_params)
 
 
 async def sua_cai_dat(req):
@@ -299,13 +304,13 @@ async def goi_y_anh(req):
     def hoi():
         if any(d.dang_chay() for d in list(dp.mo.values())):
             raise LoiStudio("Máy đang làm việc khác. Chờ xong rồi thử lại.")
-        if not may.ollama_chay():
-            raise LoiStudio("Chưa bật Ollama. Chạy start-studio.bat rồi thử lại.")
+        may.bat_dau_codex()
+        may.can_hoi("thử lại")
         if not KHOA_RUT.acquire(blocking=False):
             raise LoiStudio("Máy đang viết việc khác. Chờ chút rồi thử lại.")
         try:
             may.kiem_model()
-            may.nha_comfy()
+            may.nhuong_card()
             may.bat_dau_viet()
             return {"anh": anh_nen.goi_y(yc, bool(x.get("ngang")))}
         except may.QwenHong as exc:
@@ -738,13 +743,13 @@ async def rut_gon(req):
             raise LoiStudio("Lời đã vừa cảnh, không cần rút.")
         if any(x.dang_chay() for x in list(dp.mo.values())):
             raise LoiStudio("Máy đang làm dự án khác. Chờ xong rồi thử lại.")
-        if not may.ollama_chay():
-            raise LoiStudio("Chưa bật Ollama. Chạy start-studio.bat rồi thử lại.")
+        may.bat_dau_codex()
+        may.can_hoi("thử lại")
         if not KHOA_RUT.acquire(blocking=False):
             raise LoiStudio("Máy đang viết một câu khác. Chờ chút rồi thử lại.")
         try:
             may.kiem_model()
-            may.nha_comfy()
+            may.nhuong_card()
             may.bat_dau_viet()
             loi = ke_hoach_.rut_gon(d.da, k, max(2, nhieu))
         except may.QwenHong as exc:
@@ -771,14 +776,14 @@ async def viet_lai(req):
             raise LoiStudio("Chưa có lời đọc.")
         if any(x.dang_chay() for x in list(dp.mo.values())):
             raise LoiStudio("Máy đang làm việc khác. Chờ xong rồi thử lại.")
-        if not may.ollama_chay():
-            raise LoiStudio("Chưa bật Ollama. Chạy start-studio.bat rồi thử lại.")
+        may.bat_dau_codex()
+        may.can_hoi("thử lại")
         if not KHOA_RUT.acquire(blocking=False):
             raise LoiStudio("Máy đang viết một câu khác. Chờ chút rồi thử lại.")
         nhap = copy.deepcopy(d.da)
         try:
             may.kiem_model()
-            may.nha_comfy()
+            may.nhuong_card()
             d.da["toc_do"] = nhap["toc_do"] = dieu_phoi.do_toc(nhap)
             may.bat_dau_viet()
             doi = {c["so"] for c in ke_hoach_.viet_lai_cau(nhap, so, sua_lai=cai_dat.doc()["sua_kich_ban"], doc=lambda da: dieu_phoi.doc_thu(d, da))}
@@ -910,7 +915,7 @@ def _r(duong, ham, cach):
 DA = "/api/du-an/{ma}"
 app = Starlette(routes=[
     Route("/", trang), _r("/api/may", may_nay, "GET"), _r("/api/du-an", danh_sach, "GET"), _r("/api/du-an", moi, "PUT"),
-    _r("/api/goi-y-anh", goi_y_anh, "POST"), _r("/api/cai-dat", xem_cai_dat, "GET"), _r("/api/cai-dat", sua_cai_dat, "PATCH"),
+    _r("/api/codex", xem_codex, "GET"), _r("/api/goi-y-anh", goi_y_anh, "POST"), _r("/api/cai-dat", xem_cai_dat, "GET"), _r("/api/cai-dat", sua_cai_dat, "PATCH"),
     _r("/api/giong", cac_giong, "GET"), Route("/api/giong/nghe", nghe_thu),
     _r("/api/nhac", cac_nhac, "GET"), _r("/api/nhac", them_nhac, "PUT"), _r("/api/nhac", bo_nhac, "DELETE"), _r("/api/nhac/tai", tai_nhac, "POST"),
     Route("/api/nhac/nghe", nghe_nhac), _r(DA + "/nhac", chon_nhac, "PATCH"), _r(DA + "/nhac/thu", thu_nhac, "POST"),

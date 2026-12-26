@@ -5,6 +5,7 @@ Mỗi bước ghi kết quả ra đĩa rồi mới qua bước sau, nên dừng 
 
 from __future__ import annotations
 
+import contextlib
 import copy
 import json
 import os
@@ -16,7 +17,7 @@ import time
 import traceback
 from pathlib import Path
 
-from studio import cai_dat, canh_chu, cau_doc, chon_mau, cong_cu, ke_hoach, khung_kenh, kiem_hinh, kiem_tra, may, nhac, that
+from studio import cai_dat, canh_chu, cau_doc, cau_noi, chon_mau, codex, cong_cu, dung_lien, ke_hoach, khung_kenh, kiem_hinh, kiem_tra, may, nhac, that
 from studio.cong_cu import code, wan
 from studio import giong as giong_doc
 from studio.du_an import DuAn, kho
@@ -99,8 +100,10 @@ class DieuPhoi:
         """Làm một bước, trả bước kế tiếp nếu làm luôn được, không thì rỗng."""
         t0 = time.time()
         try:
+            may.bat_dau_codex()
             may.kiem_model()
             may.bat_dau_xem()
+            truoc = dict(codex.da_dung)
             for lan in range(QWEN_THU_LAI + 1):
                 if d.dung():
                     raise DaDung
@@ -109,6 +112,7 @@ class DieuPhoi:
                         {"phan_tich": phan_tich, "tim": tim, "lap": lap, "tao": tao}[viec](d)
                     finally:
                         bao_xem(d)
+                        bao_codex(d, viec, truoc)
                     break
                 except QwenHong as exc:
                     if lan == QWEN_THU_LAI or not cai_dat.doc()["tu_dong"]:
@@ -169,6 +173,30 @@ def bao_xem(d: DuAn) -> None:
         d.luu(chu_y=cu)
 
 
+QWEN_THAY = "Qwen làm thay Codex ở phần"
+MODEL_THAY = "Gói ChatGPT không dùng được"
+TEN_VIEC = {"phan_tich": "xem video mẫu", "tim": "tìm cảnh cần ảnh", "lap": "viết lời", "tao": "làm video"}
+
+
+def bao_codex(d: DuAn, viec: str, truoc: dict) -> None:
+    """Ghi số lượt đã hỏi Codex. Bước nào Codex hỏng, Qwen làm tiếp thì báo trên trang, giữ tới khi bước đó chạy lại."""
+    dung = {k: codex.da_dung[k] - truoc[k] for k in truoc}
+    if dung["luot"]:
+        ghi(d, f"Codex, {TEN_VIEC[viec]}: {dung['luot']} lượt hỏi, {dung['gui']} token gửi, {dung['nhan']} token nhận")
+    truoc.update(codex.da_dung)
+    thay = {k: v for k, v in (d.da.get("codex_thay") or {}).items() if k != viec}
+    if may.codex_hong():
+        thay[viec] = may.codex_hong()
+    ly_do: dict[str, list[str]] = {}
+    for k in TEN_VIEC:
+        if k in thay:
+            ly_do.setdefault(thay[k], []).append(TEN_VIEC[k])
+    doi = [f"{MODEL_THAY} {m}, dùng model mặc định của Codex. Chọn lại trong Cài đặt." for m in sorted(codex.model_hong)] if may.dung_codex() else []
+    cu = [x for x in d.da["chu_y"] if not x.startswith((QWEN_THAY, MODEL_THAY))] + doi + [f"{QWEN_THAY} {', '.join(v)} vì {k}." for k, v in ly_do.items()]
+    if cu != d.da["chu_y"] or thay != (d.da.get("codex_thay") or {}):
+        d.luu(chu_y=cu, codex_thay=thay)
+
+
 # ------------------------------------------------------------------ 1. phân tích
 def lenh_rea() -> list:
     exe = GOC / "rea-video" / ".venv" / "Scripts" / "rea-video.exe"
@@ -186,12 +214,15 @@ def chua_xem_hinh(pt: Path) -> bool:
     return not ((b.get("analysis") or {}).get("vlm") or {}).get("used")
 
 
-def xem_bang(d: DuAn, b: dict) -> str:
+def xem_bang(d: DuAn, b: dict, co_codex: bool = False) -> str:
     """Ghi model nào đã xem các cảnh. Trả câu báo khi model lớn được chọn mà model nhỏ phải xem thay."""
     ten = [str(v["_model"]) for s in b["shots"] if (v := s.get("vlm") or {}).get("_model")]
     if not ten:
         return ""
     ghi(d, "phân tích bằng " + ", ".join(f"{t} ({ten.count(t)} cảnh)" for t in dict.fromkeys(ten)))
+    if co_codex:  # Codex hỏng hẳn thì bao_codex báo
+        sot = 0 if may.codex_hong() else len(ten) - ten.count("codex")
+        return f"Phân tích: {sot}/{len(ten)} cảnh xem bằng Qwen vì Codex trả lời chưa đạt." if sot else ""
     lon, nho = may.model_xem(), may.model_qwen()
     if lon not in ten:
         may.thoi_xem(f"{lon} lỗi khi phân tích")  # khỏi chờ nó hỏng thêm lần nữa ở phần sau của bước này
@@ -199,13 +230,12 @@ def xem_bang(d: DuAn, b: dict) -> str:
 
 
 def phan_tich(d: DuAn) -> None:
-    pt, lon = d.goc / "phan_tich", False
+    pt, lon, co_codex = d.goc / "phan_tich", False, False
     if chua_xem_hinh(pt):
         (pt / "breakdown.json").unlink()
     if not (pt / "breakdown.json").is_file():
-        if not may.ollama_chay():
-            raise LoiStudio("Chưa bật Ollama. Chạy start-studio.bat rồi bấm Tiếp tục.")
-        may.nha_comfy()
+        may.can_hoi()
+        may.nhuong_card()
 
         def nhip():
             try:
@@ -218,26 +248,33 @@ def phan_tich(d: DuAn) -> None:
 
         d.luu(buoc="Tìm cảnh")
         # "ollama" chỉ là chữ giữ chỗ, không phải key
-        lon = may.model_xem() != may.model_qwen()
+        co_codex = may.dung_codex()
+        ten = [*(["codex"] if co_codex else []), *([may.model_xem(), may.model_qwen()] if not co_codex or may.ollama_chay() else [])]
+        lon = len(set(ten)) > 1
         qwen = {"REA_VLM_BASE_URL": may.ollama_url() + "/v1", "REA_VLM_API_KEY": "ollama",
-                "REA_VLM_MODEL": ",".join(dict.fromkeys([may.model_xem(), may.model_qwen()])),  # tên sau thay khi tên trước lỗi
+                "REA_VLM_MODEL": ",".join(dict.fromkeys(ten)),  # tên sau thay khi tên trước lỗi
                 "REA_VLM_MEDIA": "frames",
-                "REA_VLM_OLLAMA_CTX": str(may.NHO), "REA_VLM_TIMEOUT": str(CHO_QWEN_LON if lon else CHO_QWEN), "REA_VLM_MAX_TOKENS": "8000"}
+                "REA_VLM_OLLAMA_CTX": str(may.NHO), "REA_VLM_TIMEOUT": str(CHO_QWEN_LON if lon or co_codex else CHO_QWEN), "REA_VLM_MAX_TOKENS": "8000"}
         lenh = [*lenh_rea(), "decompose", d.mau, "-o", pt, "--vlm", "--lang", "en", "--workers", "1",  # một card: hỏi dồn thì câu sau hết giờ chờ
                 "--no-whole", "--no-moments"]  # hai lượt xem thêm mà Studio không dùng đến
         if d.da["tieng"] == "vi":
             lenh += ["--asr-lang", "vi"]
-        if may.chay(lenh, d.nhat_ky, d.dung, cwd=GOC / "rea-video", nhip=nhip, env=qwen) != 0 or not (pt / "breakdown.json").is_file():
+        with cau_noi.mo(d.goc, d.dung) if co_codex else contextlib.nullcontext("") as cau:
+            if cau:
+                qwen["REA_VLM_BASE_URL"] = cau + "/v1"
+            ma = may.chay(lenh, d.nhat_ky, d.dung, cwd=GOC / "rea-video", nhip=nhip, env=qwen)
+        if ma != 0 or not (pt / "breakdown.json").is_file():
             raise LoiStudio("Phân tích lỗi. Xem nhat_ky.txt trong thư mục dự án.")
     b = json.loads((pt / "breakdown.json").read_text(encoding="utf-8"))
     vlm = (b.get("analysis") or {}).get("vlm") or {}
     if not vlm.get("used"):
         with d.nhat_ky.open("a", encoding="utf-8") as fh:
             fh.write(f"Qwen không xem được cảnh nào: {vlm.get('errors') or vlm.get('status')}\n")
-        raise LoiStudio("Qwen không xem được cảnh nào nên chưa biết loại cảnh. Bấm Tiếp tục để xem lại. Vẫn lỗi thì gửi file nhat_ky.txt.")
+        ly_do = f" (Codex: {may.codex_hong()})" if may.codex_hong() else ""
+        raise LoiStudio(f"Máy không xem được cảnh nào nên chưa biết loại cảnh{ly_do}. Bấm Tiếp tục để xem lại. Vẫn lỗi thì gửi file nhat_ky.txt.")
     kq = ke_hoach.doc_phan_tich(b)
     sot = [str(c["so"]) for c in kq["canh"] if c.pop("chua_xem")]
-    thay = xem_bang(d, b) if lon else ""
+    thay = xem_bang(d, b, co_codex) if lon or co_codex else ""
     chu_y = [f"Cảnh {', '.join(sot)}: Qwen chưa xem được, loại cảnh chỉ là đoán."] if sot and vlm.get("status") == "partial" else []
     chu_y += [thay] if thay else []
     if [(c["so"], c["khung"]) for c in d.da["canh"]] == [(c["so"], c["khung"]) for c in kq["canh"]]:  # đọc lại phân tích cũ: giữ phần đã nhận ra
@@ -247,15 +284,14 @@ def phan_tich(d: DuAn) -> None:
                 that.dat_can(c, True)
     d.luu(**kq, chu_y=chu_y)
     that.dem(d)
-    if may.ollama_chay():
+    if may.hoi_duoc():
         that.tim(d)
 
 
 def tim(d: DuAn) -> None:
     """Chỉ tìm lại cảnh cần ảnh, clip thật; không phân tích lại video, không đụng kịch bản."""
-    if not may.ollama_chay():
-        raise LoiStudio("Chưa bật Ollama. Chạy start-studio.bat rồi thử lại.")
-    may.nha_comfy()
+    may.can_hoi("thử lại")
+    may.nhuong_card()
     for c in d.da["canh"]:
         c.pop("that", None)
         c.pop("tu_thay", None)
@@ -325,9 +361,9 @@ def lap(d: DuAn) -> None:
     pt = d.goc / "phan_tich"
     if (chua_xem_hinh(pt) or not (pt / "breakdown.json").is_file()) and not any(c.get("cc_tay") or c["cong_cu"] == "tai_len" for c in d.da["canh"]):
         phan_tich(d)  # dự án làm từ bản cũ: tự xem lại hình, khỏi phải tạo dự án mới
-    may.nha_comfy()
+    may.nhuong_card()
     xem_anh_gui(d)
-    if not d.da.get("da_tim") and may.ollama_chay():  # dự án phân tích từ bản cũ: chỉ xem thêm phần này
+    if not d.da.get("da_tim") and may.hoi_duoc():  # dự án phân tích từ bản cũ: chỉ xem thêm phần này
         that.tim(d)
     that.dem(d)
     tu_lam_thay(d)  # trước khi viết, để máy viết luôn phần hình cho các cảnh đó
@@ -344,7 +380,7 @@ def lap(d: DuAn) -> None:
         ke_hoach.lap(nhap, d.dung, tien, bool(d.da.get("giu_chot")), cai_dat.doc()["sua_kich_ban"], loi_goc(d), lambda da: doc_thu(d, da))
         chon_mau.viet_can(nhap, d.dung, lambda cau: ghi(d, cau))
         chon_mau.chon(nhap, d.dung, lambda x, n: tien(x, n, "Chọn mẫu cảnh chữ"), lambda cau: ghi(d, cau))
-    ghi(d, f"kịch bản viết bằng {may.model_viet()}" + (f" ({may.viet_hong()})" if may.viet_hong() else ""))
+    ghi(d, f"kịch bản viết bằng {codex.ten('viet') if may.dung_codex() else may.model_viet()}" + (f" ({may.viet_hong()})" if may.viet_hong() else ""))
     viet_hong = may.viet_hong()
     d.luu(buoc="Chọn nhạc nền", tien=[0, 0])
     goi_y = nhac.goi_y(nhap, d.dung)
@@ -357,6 +393,8 @@ def lap(d: DuAn) -> None:
         chu_y.append(f"{VIET_THAY} {may.model_qwen()} vì {viet_hong}.")
     if d.da.get("nhac", {}).get("may"):  # bài máy chọn cho kịch bản cũ; bài người dùng chọn thì giữ
         d.da.pop("nhac")
+    d.da.pop("lien_hong", None)
+    shutil.rmtree(d.goc / "lien", ignore_errors=True)
     for k in ("anh_doi", "ta_lai"):  # kịch bản mới đã viết theo ảnh hiện có
         d.da.pop(k, None)
     d.luu(canh=nhap["canh"], cau=nhap["cau"], chua_xuat="kich_ban", chung=nhap["chung"], chot=nhap["chot"], giu_chot=False, chu_y=chu_y, nhac_goi_y=goi_y,
@@ -474,7 +512,7 @@ def ve_goc(d: DuAn, kiem: bool) -> None:
                 thu_goc(d, t, nhac.get(t, ""))
         if not (can and kiem):
             return
-        may.nha_comfy()
+        may.nhuong_card()
         d.luu(buoc="Kiểm ảnh")
         for t in [t for t in can if (d.goc / f"{t}.png").is_file()]:
             vat = d.da["chung"]["ten_vat"] if t == "san_pham" else ""
@@ -507,7 +545,7 @@ def ve_anh(d: DuAn, can: list[dict], ds: dict, kiem: bool) -> None:
         can = [c for c in can if not c["loi_bao"]]
         if not (can and kiem):
             return
-        may.nha_comfy()
+        may.nhuong_card()
         for i, c in enumerate(can):
             d.luu(buoc="Chọn ảnh", tien=[i, len(can)])
             c["anh_dat"] = chon_anh(d, c)
@@ -534,7 +572,7 @@ def lam_clip(d: DuAn, can: list[dict], ds: dict, kiem: bool) -> None:
         can = [c for c in can if da_lam(d, c) and c.get("clip_dat") is False]
         if not (can and kiem):
             return
-        may.nha_comfy()
+        may.nhuong_card()
         for i, c in enumerate(can):
             d.luu(buoc="Kiểm clip", tien=[i, len(can)])
             c["clip_dat"] = ghi_cham(d, c, *xem_hinh(d, c, kiem_tra.khung_xem(d.clip(c), d.thu_muc(c), d.giay_canh(c))), True)
@@ -550,9 +588,8 @@ def dien_mau(d: DuAn, con: list[dict]) -> None:
     can = [c for c in con if c["cong_cu"] == "code" and (c.get("dung") or {}).get("can_dien") and not c.get("so_that")]
     if not can:
         return
-    if not may.ollama_chay():
-        raise LoiStudio("Chưa bật Ollama. Chạy start-studio.bat rồi bấm Tiếp tục.")
-    may.nha_comfy()
+    may.can_hoi()
+    may.nhuong_card()
     may.bat_dau_viet()
     for i, c in enumerate(can):
         d.luu(buoc="Điền chữ vào mẫu", tien=[i, len(can)])
@@ -570,7 +607,7 @@ def ap_sua(d: DuAn) -> None:
             if c.get("muon") and c["cong_cu"] == "code" and not x.get("tay") and x.get("mau", "khong") != "khong":
                 c["dung"] = {"mau": "khong", "muc": [], "tay": True, "can_dien": False, "may": {k: x[k] for k in ("mau", "muc") if k in x}}  # muốn đổi hình thì phải có hình
             d.xoa_clip(c)
-            c["nhac"] = nhac
+            c.update(nhac=nhac, ve_lai=True)
         elif viec:
             d.bo_dung(c)
     d.luu()
@@ -581,9 +618,8 @@ def doi_hinh(d: DuAn, con: list[dict]) -> None:
     can = [c for c in con if c["cong_cu"] == "wan" and c.get("muon") and c.get("muon_xong") != c["muon"]]
     if not can:
         return
-    if not may.ollama_chay():
-        raise LoiStudio("Chưa bật Ollama. Chạy start-studio.bat rồi bấm Tiếp tục.")
-    may.nha_comfy()
+    may.can_hoi()
+    may.nhuong_card()
     may.bat_dau_viet()
     for i, c in enumerate(can):
         d.luu(buoc="Sửa hình theo ý bạn", tien=[i, len(can)])
@@ -600,9 +636,8 @@ def ta_lai(d: DuAn) -> None:
     """Người dùng đổi sang sản phẩm khác kiểu dáng, người khác, hoặc nơi khác: tả lại theo ảnh mới, sửa phần tả hình. Lời đọc giữ nguyên.
     Ghi lại từng cảnh đã sửa nên dừng giữa chừng thì lần sau làm nốt."""
     for k, x in list((d.da.get("ta_lai") or {}).items()):
-        if not may.ollama_chay():
-            raise LoiStudio("Chưa bật Ollama. Chạy start-studio.bat rồi bấm Tiếp tục.")
-        may.nha_comfy()
+        may.can_hoi()
+        may.nhuong_card()
         if not x.get("moi"):
             xem_anh_gui(d)
             loai = {"nhan_vat": "nguoi"}.get(k, k)
@@ -667,11 +702,20 @@ def tao_luot(d: DuAn, cho: list[int]) -> None:
         c.pop("hong", None)
     doi_hinh(d, con)
     dien_mau(d, con)
+    co_code = any(c["cong_cu"] == "code" for c in con)
+    if (con or dung_lien.da_co(d)) and dung_lien.hop_le(d):
+        if cho:  # dựng liền cần đủ ảnh của mọi cảnh
+            return
+        if con and may.hoi_duoc():
+            xem_anh_gui(d)
+        d.luu(buoc="Đọc giọng", tien=[0, 0])
+        dung_lien.lam(d, giong(d, sum(d.giay_canh(c) for c in d.da["canh"])))
+        con = [c for c in con if not da_lam(d, c)]
     for c in con:
         if not cong_cu.co(ds[c["cong_cu"]]):
             raise LoiStudio(f"Cảnh {c['so']}: công cụ này chưa có trên máy.")
     ai = [c for c in con if hasattr(cong_cu.nap(ds[c["cong_cu"]]), "chuan_bi")]
-    kiem = bool(ai) and may.ollama_chay()
+    kiem = bool(ai) and may.hoi_duoc()
     if ai:
         if not may.comfy_chay():
             raise LoiStudio("Chưa bật ComfyUI. Chạy start-studio.bat rồi bấm Tiếp tục.")
@@ -713,7 +757,9 @@ def tao_luot(d: DuAn, cho: list[int]) -> None:
         raise LoiStudio(" ".join(cau))
     if cho:
         return
-    if ai or any(c["cong_cu"] == "code" for c in con):
+    for c in d.da["canh"]:
+        c.pop("ve_lai", None)
+    if ai or co_code:
         may.nha_comfy()
     ghep(d)
     thieu_mau = [str(c["so"]) for c in d.da["canh"] if c["cong_cu"] == "code" and (c.get("dung") or {}).get("tay") and (c.get("dung") or {}).get("loi") and not c.get("so_that")]

@@ -68,7 +68,7 @@ export function B2() {
       <Paragraph type="secondary" className="duoi">Cảnh {c.so} {clip ? 'bản mới, chưa ghép lời' : 'trong video mẫu'}</Paragraph>
       {c.co_clip && <Flex justify="center"><Segmented value={moi} onChange={sm} options={[{ value: false, label: 'Video mẫu' }, { value: true, label: 'Bản mới' }]} /></Flex>}</div>
       <div className="cot"><div className="the"><Flex justify="space-between" align="center" gap={12} wrap style={{ marginBottom: 12 }}><div><Title level={2} style={{ margin: 0 }}>Đọc lại lời trước khi làm video</Title>
-        <Text type="secondary">Sửa thẳng vào ô, máy tự lưu.</Text>{sai > 0 && <Text type="danger"> {sai} câu cần xem lại.</Text>}</div>
+        <Text type="secondary">Sửa thẳng vào ô, máy tự lưu.</Text>{d.cach_dung && <><br /><Text type="secondary">{d.cach_dung.lien ? 'Video này sẽ dựng liền: Codex làm cả video trong một lần.' : `Video này dựng từng cảnh rồi ghép, vì ${d.cach_dung.vi}.`}</Text></>}{sai > 0 && <Text type="danger"> {sai} câu cần xem lại.</Text>}</div>
         <Space wrap>{!d.da_tim && <Button icon={<Tim />} disabled={chay} onClick={() => da('/tim-anh')}>Tìm cảnh cần ảnh thật</Button>}<Button icon={bai ? <Dung /> : <Nghe />} loading={bai && dangTai} disabled={tat || chay || !cau.some(k => k.loi)} onClick={() => bai ? tatLoa() : ngheBai(0)}>{bai && !dangTai ? 'Dừng nghe' : 'Nghe cả bài'}</Button></Space></Flex>
         <Dai d={d} so={so} chon={chon} mau /></div>
         <Flex gap="12px 32px" wrap align="center" className="the"><div className="gi"><Giong value={d.giong} disabled={chay} onChange={g => da('/giong', 'PATCH', { giong: g })} /></div><HangAnh d={d} moDoi={() => sd(true)} /></Flex>

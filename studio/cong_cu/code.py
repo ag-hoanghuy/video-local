@@ -9,7 +9,7 @@ import re
 import shutil
 from pathlib import Path
 
-from studio import bo_trang, canh_chu, khung_kenh, kiem_hinh, mau_dung, may, that
+from studio import bo_trang, canh_chu, khung_kenh, kiem_hinh, mau_dung, may, that, ve_codex
 from studio.cong_cu import wan
 from studio.may import GOC, LoiStudio
 
@@ -192,11 +192,11 @@ def ghi_loi(nc, c, loi):
 def chuan_bi_hinh(ds: list[dict], nc) -> None:
     """Chọn hình cho mọi cảnh chữ bằng Qwen, vẽ hết, rồi cho Qwen kiểm hết: mỗi lượt card chỉ đổi model một lần."""
     xem_anh_that(ds, nc)
-    ds = [c for c in ds if not bang_so(c) and canh_chu.can_ve(c, nc) and not (canh_chu.da_ve(c, nc) and canh_chu.da_kiem(c, nc))]
+    ve_codex.lam_het(ds, nc)
+    ds = [c for c in ds if not ve_codex.da_ve(c, nc) and not bang_so(c) and canh_chu.can_ve(c, nc) and not (canh_chu.da_ve(c, nc) and canh_chu.da_kiem(c, nc))]
     if not ds:
         return
-    if not may.ollama_chay():
-        raise LoiStudio("Chưa bật Ollama. Chạy start-studio.bat rồi bấm Tiếp tục.")
+    may.can_hoi()
     if not may.comfy_chay():
         raise LoiStudio("Chưa bật ComfyUI. Chạy start-studio.bat rồi bấm Tiếp tục.")
     can = {c["so"]: c for c in ds if not canh_chu.da_ve(c, nc)}
@@ -217,9 +217,9 @@ def chuan_bi_hinh(ds: list[dict], nc) -> None:
 def xem_anh_that(ds: list[dict], nc) -> None:
     """Qwen xem ảnh, clip thật để biết đặt vào nhịp nào. Ollama chưa bật thì rải đều theo thứ tự."""
     can = [c for c in ds if c.get("so_that") and that.can_xem(nc, c, canh_chu.tach_nhip(c))]
-    if not can or not may.ollama_chay():
+    if not can or not may.hoi_duoc():
         return
-    may.nha_comfy()
+    may.nhuong_card()
     for i, c in enumerate(can):
         nc.luu(buoc="Xem ảnh bạn tải lên", tien=[i, len(can)])
         that.xem(nc, c, canh_chu.tach_nhip(c))
@@ -243,7 +243,7 @@ def _ve_theo_anh_chuan(chon: list, nc) -> None:
 
 
 def _chon_hinh(can: dict[int, dict], nc) -> list[tuple[dict, list[dict]]]:
-    may.nha_comfy()
+    may.nhuong_card()
     may.bat_dau_viet()
     chon, cu, nguoi = [], [], []  # cu: mọi hình trước đó theo thứ tự video; nguoi: từng hình có nhân vật chính không
     chung = nc.da["chung"]
@@ -285,7 +285,7 @@ def _kiem_hinh(ds: list[dict], nc) -> None:
     for lan in range(KIEM_LAI + 1):
         if not cho:
             break
-        may.nha_comfy()
+        may.nhuong_card()
         for i, (c, v, moi) in enumerate(cho):
             if nc.dung():
                 raise may.DaDung
@@ -331,6 +331,10 @@ def lam(canh: dict, nc) -> None:
         raise LoiStudio("Chưa cài HyperFrames. Chạy lại setup.bat.")
     if nc.dung():
         raise may.DaDung
+    if clip := ve_codex.da_ve(canh, nc):
+        canh.pop("du_phong", None)
+        canh.pop("chua_kiem", None)
+        return nc.chuan_hoa([clip], canh)
     tm = nc.thu_muc(canh) / "html"
     shutil.rmtree(tm, ignore_errors=True)
     tm.mkdir(parents=True)
