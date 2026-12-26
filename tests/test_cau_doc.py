@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from studio import canh_chu, cau_doc, dieu_phoi, ke_hoach, khung_kenh, may, server
+from studio import canh_chu, cau_doc, dieu_phoi, giong, ke_hoach, khung_kenh, may, server
 from studio.du_an import DuAn
 from test_studio import cho, den_ke_hoach, moi_truong  # noqa: F401
 
@@ -274,7 +274,7 @@ def test_tra_loi_sai_thi_khong_doi_model(monkeypatch):
 
 def test_mot_cau_khong_viet_duoc_thi_cac_cau_khac_van_con(monkeypatch):
     da = bai(1, 3, 5, doan=[])
-    viet = lambda da, nhom, truoc, dung, sua=None: (_ for _ in ()).throw(may.QwenHong("hỏng")) if any(k["so"] == 3 for k in nhom) else {k["so"]: f"Lời riêng của câu số {'một hai ba bốn năm'.split()[k['so'] - 1]}." for k in nhom}
+    viet = lambda da, nhom, truoc, dung, *a: (_ for _ in ()).throw(may.QwenHong("hỏng")) if any(k["so"] == 3 for k in nhom) else {k["so"]: f"Lời riêng của câu số {'một hai ba bốn năm'.split()[k['so'] - 1]}." for k in nhom}
     monkeypatch.setattr(ke_hoach, "viet_loi", viet)
     monkeypatch.setattr(ke_hoach, "sua_loi", lambda da, k, loi, *a: (loi, [] if loi else ke_hoach.loi_loi(k, loi, da, "")))
     monkeypatch.setattr(ke_hoach, "soat", lambda da, dung: {})
@@ -432,3 +432,97 @@ def test_viet_lai_mot_cau(moi_truong):  # noqa: F811
     r = web.post(f"/api/du-an/{ma}/canh/{chu['so']}/viet-lai")
     assert r.status_code == 409 and "Bấm lại" in r.json()["loi"]
     assert web.get(f"/api/du-an/{ma}").json()["canh"][chu["so"] - 1]["cau"]["loi"] == moi[chu["so"] - 1]["cau"]["loi"]  # hỏng thì giữ nguyên
+
+
+# ------------------------------------------------------------------ lời vừa giọng thật, liền mạch, có chỗ nghỉ
+def test_gioi_han_theo_toc_do_giong_va_nhip():
+    k = {"giay": 4.6}
+    assert ke_hoach.gioi_han(k, True) == (15, 18)  # chưa đo thì như cũ
+    vua, gap, cham = (ke_hoach.gioi_han({**k, "nhip": n}, True, 5.0) for n in ("vua", "gap", "cham"))
+    assert vua[0] >= 18 and vua[1] >= 21 and cham[0] < vua[0] < gap[0] and cham[1] < vua[1] <= gap[1] <= 23
+    assert 5.0 * 12 - ke_hoach.gioi_han({"giay": 12, "nhip": "cham"}, True, 5.0)[0] <= 5.0 * ke_hoach.NGHI_LAU + 1  # câu dài cũng không im quá lâu
+    da = bai(1, 3, toc_do={"giong": "x", "tieng": 5.0})
+    assert ke_hoach.toc(da) == 5.0 and ke_hoach.toc({**da, "giong": "khác"}) is None
+
+
+@pytest.mark.parametrize("loi, chu_the, dinh", [
+    ("Nhìn thẳng vào camera, bạn cũng có thể cảm nhận sự dễ chịu này.", "đèn ngủ", True), ("Cận cảnh chiếc đèn nhỏ xinh.", "đèn ngủ", True),
+    ("Nhìn vào camera rồi mỉm cười nhé.", "camera an ninh", False), ("Nhìn vào là thấy ấm cúng hẳn.", "đèn ngủ", False), ("Cảnh quê yên bình ghê.", "đèn ngủ", False)])
+def test_khong_doc_chi_dan_quay(loi, chu_the, dinh):
+    da = bai(1, 3)
+    da["chot"]["chu_the"] = chu_the
+    assert any("chỉ dẫn quay" in x for x in ke_hoach.loi_loi(da["cau"][0], loi, da, "")) is dinh
+
+
+def test_nhip_cham_chi_o_giua_va_khong_qua_hai(monkeypatch):
+    da = bai(1, 3, 5, 7, 9)
+    y = ["mở bài hỏi chuyện", "đèn nhỏ xinh lắm", "tối đọc sách êm", "nằm nghỉ thật lâu", "mời xem thử ngay"]
+    monkeypatch.setattr(may, "viet_qwen", lambda *a, **k: {"bai": [{"so": i, "y": t, "nhip": "cham"} for i, t in enumerate(y, 1)]})
+    ke_hoach.chia_y(da, None)
+    assert [k["nhip"] for k in da["cau"]] == ["vua", "cham", "cham", "vua", "vua"]
+
+
+def test_viet_ca_bai_mot_luot(monkeypatch):
+    da, hoi = bai(*range(1, 17, 2), doan=[]), []  # tám câu: trước đây chia thành hai lần viết
+    da["cau"][-1]["loi"] = ""
+    chu = [f"{a} {b} {c} {a}{b} {c}{a} {b}{c} x{a} y{b} z{c} t{a} u{b} v{c} m{a} n{b}" for a, b, c in zip("bcdghklm", "nprstvxq", "aeiouyăâ")]
+
+    def qwen(he, cau, khuon, kiem, dung, **k):
+        hoi.append((cau, list(khuon["properties"])))
+        d = {"ca_bai": "...", "cau": [{"so": i, "loi": x} for i, x in enumerate(chu, 1)]}
+        kiem(d)
+        return d
+
+    monkeypatch.setattr(may, "viet_qwen", qwen)
+    monkeypatch.setattr(ke_hoach, "soat", lambda *a: {})
+    ke_hoach.viet_bai(da, "", lambda: False, lambda *a: None, 0)
+    assert len(hoi) == 1 and hoi[0][1] == ["ca_bai", "cau"] and "viết trước cả bài" in hoi[0][0] and [k["loi"] for k in da["cau"]] == chu
+
+
+def test_viet_ca_bai_hong_thi_viet_tung_nhom(monkeypatch):
+    da, lan = bai(1, 3, doan=[]), []
+
+    def viet(da, nhom, truoc, dung, sua=None, lien=False):
+        lan.append(lien)
+        if lien:
+            raise may.QwenHong("hỏng")
+        return {1: "Tối nào cũng loay hoay tìm công tắc đèn.", 3: "Chạm nhẹ một cái, căn phòng sáng dịu liền."}
+
+    monkeypatch.setattr(ke_hoach, "viet_loi", viet)
+    monkeypatch.setattr(ke_hoach, "soat", lambda *a: {})
+    ke_hoach.viet_bai(da, "", lambda: False, lambda *a: None, 0)
+    assert lan == [True, False] and all(k["loi"] for k in da["cau"])
+
+
+def test_doc_het_som_thi_viet_them(monkeypatch):
+    da, sua = bai(1, 3, doan=[], toc_do={"giong": "x", "tieng": 5.0}), []
+    dau = {1: "Khuya rồi mà đèn trần vẫn chói vào mắt, nằm mãi mà chẳng tài nào ngủ nổi.", 3: "Tựa lưng vào gối, thả lỏng."}
+    dai = "Tựa lưng vào gối, thả lỏng một chút, bao nhiêu mệt mỏi cả ngày cũng dần vơi đi hết."
+
+    def viet(da, nhom, truoc, dung, cu=None, lien=False):
+        if cu:
+            sua.append(cu)
+        return {k["so"]: dai if cu else dau[k["so"]] for k in nhom}
+
+    monkeypatch.setattr(ke_hoach, "viet_loi", viet)
+    monkeypatch.setattr(ke_hoach, "viet_them", lambda *a: (_ for _ in ()).throw(may.QwenHong("hỏng")))
+    monkeypatch.setattr(ke_hoach, "soat", lambda *a: {})
+    ke_hoach.viet_bai(da, "", lambda: False, lambda *a: None, 0, lambda da: {k["so"]: (ke_hoach.so_tieng(k["loi"]) / 5, 3.85) for k in da["cau"]})
+    assert da["cau"][1]["loi"] == dai and len(sua) == 1 and "còn im lâu" in sua[0][3][1][0]
+    assert ke_hoach.can_them({"loi": dai, "giay": 4.6, "nhip": "cham"}, 3.3, 4.45) == 0  # nhịp chậm thì nghỉ hơn một giây vẫn ổn
+
+
+def test_do_toc_do_giong_mot_lan(tmp_path, monkeypatch):
+    monkeypatch.setenv("STUDIO_OUT", str(tmp_path))
+    monkeypatch.setattr(giong.make_voice, "vieneu_python", lambda: tmp_path)
+    monkeypatch.setattr(giong, "_python", lambda: "py")
+    monkeypatch.setattr(giong.make_voice, "vieneu_python", lambda: type("P", (), {"is_file": lambda s: True})())
+    monkeypatch.setattr(giong.make_voice, "trim_silence", lambda p: p)
+    monkeypatch.setattr(giong.make_voice, "duration", lambda p: 3.0)
+    lan, ma = [], [0]
+    monkeypatch.setattr(giong.may, "chay", lambda lenh, *a, **k: lan.append(lenh) or ma[0])
+    so = sum(ke_hoach.so_tieng(c) for c in giong.CAU_DO)
+    assert giong.toc_do("Trúc Ly") == giong.toc_do("Trúc Ly") == round(so / 9, 2) and len(lan) == 1
+    ma[0] = 1
+    assert giong.toc_do("Hải Đăng") is None and giong.toc_do("khong") is None
+    assert [p.name for p in (tmp_path / "nghe_thu").iterdir()] == ["toc_do.json"]

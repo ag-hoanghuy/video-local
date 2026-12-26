@@ -92,6 +92,8 @@ class QwenGia:
                 gia.dem[loai] = gia.dem.get(loai, 0) + 1
                 if loai != "anh":
                     kq = getattr(gia, loai)(kq, gia.dem[loai], x)
+                if "ca_bai" in x["format"]["properties"]:  # lượt viết cả bài một mạch
+                    kq.setdefault("ca_bai", "cả bài")
                 self.tra({"message": {"content": json.dumps(kq)}})
 
         self.sv = ThreadingHTTPServer(("127.0.0.1", 0), H)
@@ -122,7 +124,7 @@ class QwenGia:
         if "loai" in truong:
             return "anh", {"loai": "san_pham", "ta": "a red toothbrush"}
         if "bai" in truong:  # chia ý cả bài: mỗi câu một ý không trùng chữ
-            return "chia", {"bai": [{"so": s, "y": " ".join(random.Random(s).choices(self.LOI.split(), k=2)) + f" {chr(96 + s)}a {chr(96 + s)}b {chr(96 + s)}c {chr(96 + s)}d"} for s in so]}
+            return "chia", {"bai": [{"so": s, "y": " ".join(random.Random(s).choices(self.LOI.split(), k=2)) + f" {chr(96 + s)}a {chr(96 + s)}b {chr(96 + s)}c {chr(96 + s)}d", "nhip": "vua"} for s in so]}
         if "cau_sai" in truong:
             return "soat", {"cau_sai": []}
         if "cau" in truong:  # lời vừa đủ theo giới hạn của từng câu
@@ -148,6 +150,7 @@ def moi_truong(tmp_path, monkeypatch):
     rea.write_text("import sys,pathlib,json\np=pathlib.Path(sys.argv[sys.argv.index('-o')+1]);p.mkdir(parents=True,exist_ok=True)\n"
                    f"(p/'breakdown.json').write_text({json.dumps(json.dumps(BREAKDOWN))},encoding='utf-8')\n", encoding="utf-8")
     monkeypatch.setattr(dieu_phoi, "lenh_rea", lambda: [sys.executable, rea])
+    monkeypatch.setattr(giong, "toc_do", lambda *a: None)  # máy có VieNeu thật thì test cũng không đọc thật
     monkeypatch.setattr(may, "co_hyperframes", lambda: True)
     monkeypatch.setattr(code, "lam", lambda c, nc: nc.chuan_hoa([video(nc.thu_muc(c) / "render.mp4", c["giay"] + 0.2)], c))
     monkeypatch.setattr(code, "chuan_bi_hinh", lambda ds, nc: None)  # vẽ hình cảnh chữ: xem test_canh_chu.py

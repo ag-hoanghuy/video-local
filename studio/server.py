@@ -50,7 +50,7 @@ def gon(d: DuAn) -> dict:
     thieu = {c["so"] for c in da["canh"] if that.thieu(d, c)}
     cau, xuat = {}, max((luc(d.goc / "xuat" / b) for b in ds["ban_xuat"]), default=0)
     for k in cau_doc.cua(da):
-        it, nhieu = ke_hoach_.gioi_han(k, da["giong"] != "khong")
+        it, nhieu = ke_hoach_.gioi_han(k, da["giong"] != "khong", ke_hoach_.toc(da))
         x = {**{t: k.get(t) for t in ("so", "canh", "giay", "loi", "noi")}, "it": it, "nhieu": nhieu}
         cau.update({s: x for s in k["canh"]})
     ds.pop("moc_ban", None)
@@ -633,7 +633,7 @@ async def rut_gon(req):
         m = next((m for m in dieu_phoi.muc_doc(d) if m["so"] == k["so"]), None)
         if not m:
             raise LoiStudio("Cảnh này chưa có lời.")
-        n, nhieu = ke_hoach_.so_tieng(k["loi"]), ke_hoach_.gioi_han(k, True)[1]
+        n, nhieu = ke_hoach_.so_tieng(k["loi"]), ke_hoach_.gioi_han(k, True, ke_hoach_.toc(d.da))[1]
         if k.get("noi"):  # đã đọc thử thì tính theo giọng thật
             nhieu = int(n * (m["end"] - m["start"]) / k["noi"])
         if n <= nhieu:
@@ -681,6 +681,7 @@ async def viet_lai(req):
         try:
             may.kiem_model()
             may.nha_comfy()
+            d.da["toc_do"] = nhap["toc_do"] = dieu_phoi.do_toc(nhap)
             may.bat_dau_viet()
             doi = {c["so"] for c in ke_hoach_.viet_lai_cau(nhap, so, sua_lai=cai_dat.doc()["sua_kich_ban"], doc=lambda da: dieu_phoi.doc_thu(d, da))}
             if doi:

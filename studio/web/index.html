@@ -241,7 +241,7 @@ const tieng=t=>(t.match(/[\p{L}\p{N}_]+/gu)||[]).reduce((a,w)=>a+(/^\d/.test(w)?
 const cho=k=>k.giay-Math.min(.15,k.giay/10),banXem=()=>d.xem||d.ban_xuat.at(-1),tenBan=b=>d.ban_xuat.indexOf(b)+1;
 /** [câu nói về độ dài lời, có đỏ không, có dài quá không] */
 function doDai(k,chu){if(d.giong=='khong')return['Đang tắt lời',0,0];const n=tieng(chu);if(!n)return['Không đọc gì',0,0];
- if(k.noi&&chu==k.loi){const x=k.noi/cho(k),t=`Đọc mất ${so1(k.noi)} giây, có ${so1(cho(k))} giây: `;return x>1.35?[t+'dài quá, sẽ lấn sang câu sau',1,1]:x>1.05?[t+'sẽ phải đọc nhanh hơn',0,1]:[t+'vừa',0,0]}
+ if(k.noi&&chu==k.loi){const x=k.noi/cho(k),t=`Đọc mất ${so1(k.noi)} giây, có ${so1(cho(k))} giây: `;return x>1.35?[t+'dài quá, sẽ lấn sang câu sau',1,1]:x>1.05?[t+'sẽ phải đọc nhanh hơn',0,1]:x<.7&&cho(k)-k.noi>1.2?[t+'hơi ngắn, cảnh sẽ im một lúc',0,0]:[t+'vừa',0,0]}
  const t=`${n}/${k.nhieu} tiếng, `;return n>k.nhieu*1.15?[t+'sẽ bị đọc vội hoặc lấn sang câu sau',1,1]:n>k.nhieu?[t+'hơi dài, có thể phải đọc nhanh hơn',0,1]:n<k.it*.9?[t+'hơi ngắn, cảnh sẽ im một lúc',0,0]:[t+'vừa cảnh',0,0]}
 const daSua=c=>(c.sua||[]).length>0,loiDung=c=>!hong(c)&&!c.thieu&&(c.hong||!c.co_clip&&!daSua(c)&&d.chua_xuat!='kich_ban');
 function tinhTrang(c){if(d.dang_chay)return c.xong?['Xong','']:['Đang chờ',''];if(c.thieu)return['Chờ ảnh','do'];if(hong(c))return['Chưa đạt','do'];if(loiDung(c))return['Lỗi dựng','do'];

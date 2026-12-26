@@ -18,6 +18,7 @@ from pathlib import Path
 
 from studio import cai_dat, cau_doc, chon_mau, cong_cu, ke_hoach, khung_kenh, kiem_hinh, kiem_tra, may, nhac, that
 from studio.cong_cu import code, wan
+from studio import giong as giong_doc
 from studio.du_an import DuAn, kho
 from studio.may import GOC, DaDung, LoiStudio, QwenHong
 
@@ -296,6 +297,14 @@ def doc_thu(d: DuAn, da: dict) -> dict[int, tuple[float, float]]:
         return {}
 
 
+def do_toc(da: dict, dung=lambda: False) -> dict:
+    """{giong, tieng}: giọng của dự án đọc mấy tiếng mỗi giây, để viết lời vừa cảnh. Không đo được thì {} và dùng mức chung."""
+    if ke_hoach.toc(da):
+        return da["toc_do"]
+    tieng = giong_doc.toc_do(da["giong"], dung)
+    return {"giong": da["giong"], "tieng": tieng} if tieng else {}
+
+
 def lap(d: DuAn) -> None:
     pt = d.goc / "phan_tich"
     if (chua_xem_hinh(pt) or not (pt / "breakdown.json").is_file()) and not any(c.get("cc_tay") or c["cong_cu"] == "tai_len" for c in d.da["canh"]):
@@ -309,6 +318,8 @@ def lap(d: DuAn) -> None:
     def tien(x, n, b="Viết cảnh"):
         d.luu(buoc=b, tien=[x, n])
 
+    d.luu(buoc="Đo tốc độ giọng đọc")
+    d.luu(toc_do=do_toc(d.da, d.dung))
     d.luu(buoc="Hiểu yêu cầu")
     may.bat_dau_viet()
     nhap = copy.deepcopy(d.da)  # viết xong hết mới thay kế hoạch cũ, lỗi giữa chừng thì không để lại kế hoạch dở
