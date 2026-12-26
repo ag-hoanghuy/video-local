@@ -60,3 +60,4 @@ export function nguon(d, c, ban, u) {
   return c.co_anh ? { anh: hinhCanh(d, c) } : {}
 }
 export const LOAI = { wan: 'AI vẽ', code: 'Chữ và đồ họa', tai_len: 'Clip của bạn' }
+export const GON = { wan: 'AI vẽ', code: 'Đồ họa', tai_len: 'Clip' } // bản ngắn cho ô nhỏ trên dải cảnh

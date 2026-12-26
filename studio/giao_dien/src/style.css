@@ -35,10 +35,14 @@ body{margin:0}
 .dai button.c.day{background:var(--ant-color-primary-bg);color:var(--ant-color-text);font-weight:600}
 .dai button:focus-visible,.bia:focus-visible,.t:focus-visible{outline:3px solid var(--ant-color-primary);outline-offset:2px}
 /* câu đọc */
-.cau{display:grid;grid-template-columns:88px minmax(0,1fr) 148px;gap:16px;padding:16px 0;border-bottom:1px solid var(--ant-color-border-secondary);align-items:start}
-.cau textarea{margin:2px 0 4px}.cau.doc{background:var(--ant-color-primary-bg);box-shadow:-10px 0 0 var(--ant-color-primary-bg),10px 0 0 var(--ant-color-primary-bg)}
+.cau{display:grid;grid-template-columns:88px minmax(0,1fr);gap:16px;padding:16px 0;border-bottom:1px solid var(--ant-color-border-secondary);align-items:start}
+.cach{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px 16px}.cach>div{display:grid;grid-template-columns:64px minmax(0,1fr) 32px;gap:8px;align-items:center;height:32px}
+.cach .ten{font:inherit;font-weight:600;color:inherit;text-align:left;white-space:nowrap;background:none;border:0;padding:0;cursor:pointer}.nhac1{margin-top:6px}
+.duoicau{display:grid;grid-template-columns:minmax(0,1fr) 112px 160px;gap:8px;align-items:start}.duoicau>div{padding-top:5px;grid-column:1}.duoicau>:last-child{grid-column:3}
+.gi+* .anhnho{width:32px;height:32px}
+.chitiet{margin-top:10px;padding:14px 16px;border-radius:8px;background:var(--ant-color-fill-quaternary)}
+.noi>textarea{margin:8px 0;display:block}.cau.doc{background:var(--ant-color-primary-bg);box-shadow:-10px 0 0 var(--ant-color-primary-bg),10px 0 0 var(--ant-color-primary-bg)}
 .t{width:88px;height:88px;border-radius:8px;overflow:hidden;border:0;padding:0;cursor:pointer;background:#3a4442}.gi{flex:0 1 380px}
-.hangc{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:14px;align-items:center;padding:8px}.hangc.day{background:var(--ant-color-fill-quaternary);border-radius:8px}.hangc .t{width:44px;height:56px;border-radius:6px}.chitiet{grid-column:2/-1;padding-bottom:8px}
 .o1{display:block}.o1>span:first-child{display:block;margin-bottom:4px}.o1 .ant-select{width:100%}
 .can{display:grid;gap:10px;margin-top:4px}
 .tepthat{display:inline-flex;align-items:center;gap:4px;padding:3px 4px 3px 10px;border-radius:6px;background:var(--ant-color-fill-tertiary);font-size:14px}
@@ -48,5 +52,5 @@ body{margin:0}
 /* thanh dưới: nói đang thiếu gì và một việc chính */
 .chan{position:sticky;bottom:0;z-index:10;margin:auto -24px -32px;box-shadow:0 0 0 100vmax var(--ant-color-bg-container);clip-path:inset(-1px -100vmax 0);padding:14px 24px;background:var(--ant-color-bg-container);border-top:1px solid var(--ant-color-border-secondary);display:flex;gap:16px;align-items:center;justify-content:space-between;min-height:40px}
 @media(max-width:820px){.dau{grid-template-columns:minmax(0,1fr) auto;padding:10px 16px;gap:10px}.dau>.buoc{grid-row:2;grid-column:1/-1}.than{padding:20px 16px 24px}.haicot{grid-template-columns:minmax(0,1fr);gap:24px}.dinh{position:static}.dt,.b3 .dt{height:min(44vh,360px)}.tha .ant-upload-drag{height:180px!important}.dai>div{min-width:640px}
-.cau{grid-template-columns:64px minmax(0,1fr)}.cau .t{width:64px;height:64px}.cau>:last-child{grid-column:2;flex-direction:row!important;flex-wrap:wrap}.chan{margin:auto -16px -24px;padding:12px 16px;flex-wrap:wrap}.chan>.ant-btn{flex:1}.da{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 12px}.hangc{grid-template-columns:44px minmax(0,1fr)}.hangc>:nth-child(3){grid-column:2}.chitiet{grid-column:1/-1}.gi{flex:1 1 100%}.ant-alert{flex-wrap:wrap}}
+.cau{grid-template-columns:64px minmax(0,1fr)}.cau .t{width:64px;height:64px}.cach{grid-template-columns:minmax(0,1fr)}.duoicau{grid-template-columns:repeat(2,minmax(0,1fr))}.duoicau>div{grid-column:1/-1}.duoicau>:last-child{grid-column:2}.chan{margin:auto -16px -24px;padding:12px 16px;flex-wrap:wrap}.chan>.ant-btn{flex:1}.da{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 12px}.gi{flex:1 1 100%}.ant-alert{flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}

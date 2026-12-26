@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Alert, Button, Checkbox, Flex, Input, Modal, Select, Space, Typography } from 'antd'
 import { CloseOutlined, EditOutlined, PauseOutlined, PlusOutlined, SoundOutlined, UploadOutlined } from '@ant-design/icons'
 import { coLoi, layTieng, phatLoa, tatLoa, tep, tim, useKho, useLoa } from './kho'
-import { clipCanh, hinhCanh, mauCanh, nhan, so1 } from './canh'
+import { clipCanh, GON, hinhCanh, mauCanh, nhan, so1 } from './canh'
 
 const { Text, Paragraph } = Typography
 export const ANH = '.png,.jpg,.jpeg,.webp', PHIM = '.mp4,.mov,.webm,.mkv,.m4v', NHAC = '.mp3,.wav,.m4a,.aac,.ogg,.flac'
@@ -63,7 +63,7 @@ export function Hinh({ d, c, mau }) {
   return clip ? <video src={clip + '#t=0.5'} muted preload="metadata" tabIndex={-1} aria-hidden /> : anh ? <img src={anh} alt="" loading="lazy" /> : null
 }
 
-/** Dải cảnh: rộng theo số giây, câu đọc nằm ngay dưới các cảnh nó chạy qua */
+/** Dải cảnh, câu đọc nằm ngay dưới các cảnh nó chạy qua. Bước 2 (mau): các ô bằng nhau, ghi cách dựng; còn lại rộng theo số giây */
 export function Dai({ d, so, chon, mau, dang }) {
   const r = useRef(null), day = d.canh.find(c => c.so === so)
   useEffect(() => { // cuộn ngang tới cảnh đang chọn, không kéo cả trang
@@ -71,9 +71,9 @@ export function Dai({ d, so, chon, mau, dang }) {
     if (n && (n.offsetLeft < o.scrollLeft || n.offsetLeft + n.offsetWidth > o.scrollLeft + o.clientWidth)) o.scrollLeft = n.offsetLeft - o.clientWidth / 2
   }, [so])
   const cau = [...new Map(d.canh.map(c => [c.cau.so, c.cau])).values()]
-  return <div className="dai" ref={r}><div style={{ gridTemplateColumns: d.canh.map(c => `minmax(52px,${c.giay}fr)`).join(' ') }}>
+  return <div className="dai" ref={r}><div style={{ gridTemplateColumns: mau ? `repeat(${d.canh.length},minmax(60px,1fr))` : d.canh.map(c => `minmax(52px,${c.giay}fr)`).join(' ') }}>
     {d.canh.map(c => {
-      const [t, kieu] = nhan(d, c)
+      const [t0, kieu] = nhan(d, c), t = t0 || (mau ? GON[c.cong_cu] || '' : '')
       return <button key={c.so} className={`o ${kieu} ${c.so === so ? 'day' : ''} ${c.so === dang ? 'phat' : ''}`} aria-current={c.so === so || undefined}
         aria-label={`Cảnh ${c.so}, ${so1(c.giay)} giây${t && ', ' + t}`} onClick={() => chon(c.so)}>
         <Hinh d={d} c={c} mau={mau} /><span className="so">{c.so}</span>{t && <span className="gh">{t}</span>}</button>
